@@ -15,6 +15,12 @@ const runtimeLock = JSON.parse(
     "utf8",
   ),
 );
+const jaineCompatibility = JSON.parse(
+  fs.readFileSync(
+    fileURLToPath(new URL("../scripts/jaine-compatibility.json", import.meta.url)),
+    "utf8",
+  ),
+);
 
 it.skipIf(!archive)(
   "runs the packaged server without a globally installed Node.js",
@@ -41,6 +47,7 @@ it.skipIf(!archive)(
         build: process.env.MODELM8_BUILD ?? "local",
         target: "macos-arm64",
         runtime: { name: "node", version: runtimeLock.version, sha256: runtimeLock.sha256 },
+        compatibility: jaineCompatibility,
       });
       const bundledVersion = execFileSync(path.join(root, "runtime", "node"), ["--version"], {
         env: { PATH: emptyPath },
@@ -147,4 +154,35 @@ it.skipIf(
   expect(result.error).toBeUndefined();
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("Output archive or checksum already exists");
+});
+
+it("rejects an untested JAIne revision", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-revision-test-"));
+  try {
+    execFileSync("git", ["init", "--quiet", temp]);
+    execFileSync("git", [
+      "-C",
+      temp,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "-m",
+      "test",
+    ]);
+    const script = fileURLToPath(
+      new URL("../scripts/test-jaine-compatibility.mjs", import.meta.url),
+    );
+    const result = spawnSync(process.execPath, [script, path.join(temp, "unused.tar.gz"), temp], {
+      encoding: "utf8",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("JAIne revision mismatch");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });

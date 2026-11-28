@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadJaineCompatibility } from "./jaine-compatibility.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -30,6 +31,7 @@ const runtimeLock = JSON.parse(
 );
 const nodeVersion = readFileSync(path.join(root, ".nvmrc"), "utf8").trim();
 const build = process.env.MODELM8_BUILD ?? "local";
+const compatibility = loadJaineCompatibility();
 
 if (process.argv.length !== 3 || !outputArg?.endsWith(".tar.gz")) {
   throw new Error("Usage: node scripts/package-macos-arm64.mjs /path/to/output.tar.gz");
@@ -175,6 +177,7 @@ exec "$root/runtime/node" "$root/app/dist/index.js" "$@"
     target: "macos-arm64",
     runtime: { name: "node", version: nodeVersion, sha256: runtimeLock.sha256 },
     mcp: { transports: ["stdio", "http"] },
+    compatibility,
   };
   writeFileSync(path.join(packageRoot, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 

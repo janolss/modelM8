@@ -49,6 +49,24 @@ jobs:
           MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz
           MODELM8_BUILD: ${{ github.ref_name }}
 
+      - name: Read tested JAIne revision
+        id: jaine
+        run: echo "revision=$(node -p "require('./scripts/jaine-compatibility.json').jaineRevision")" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tested JAIne
+        uses: actions/checkout@v7
+        with:
+          repository: janolss/jaine
+          ref: ${{ steps.jaine.outputs.revision }}
+          path: jaine-compat-check
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install 1.98.1 --profile minimal
+
+      - name: Test JAIne compatibility
+        run: node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz" "$GITHUB_WORKSPACE/jaine-compat-check"
+
       - name: Upload release assets
         uses: actions/upload-artifact@v4
         with:

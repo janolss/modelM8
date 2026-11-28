@@ -88,6 +88,25 @@ identify themselves as `local`. A SHA-256 checksum is written alongside the arch
 package twice and checks for identical bytes on the same macOS runner and toolchain; this does not
 guarantee identical bytes across different operating-system or compression-tool versions.
 
+The manifest's `compatibility.jaine` is an exact version constraint, not a version range.
+`compatibility.jaineRevision` identifies the JAIne source commit tested with the package.
+The current declaration is `=0.3.0` at that revision; it does not establish compatibility with
+other revisions carrying the same development version or with other JAIne versions.
+Both CI and the release workflow check out the pinned public JAIne commit and run its packaged
+modelM8 integration test against the newly built archive before publishing. To update the
+declaration, change `scripts/jaine-compatibility.json` and verify the corresponding JAIne
+integration; do not broaden the constraint based on untested versions. Existing modelM8 releases
+do not acquire this metadata, and JAIne does not yet enforce it at startup. A local package
+includes the declaration but has not necessarily passed the cross-project test.
+
+To run the same cross-project test locally, use Rust 1.98.1 and a clean checkout of the pinned
+JAIne revision:
+
+```bash
+node scripts/test-jaine-compatibility.mjs /absolute/path/modelm8-runtime-macos-arm64.tar.gz \
+  /absolute/path/to/jaine
+```
+
 Pushing a version tag matching the package version (for example, `v1.6.0`) starts the release
 workflow. It builds and tests the macOS ARM64 package, then attaches the archive and checksum to a
 GitHub Release. The release manifest records the tag as its build identifier. Release archives are
