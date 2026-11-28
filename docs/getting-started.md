@@ -90,17 +90,23 @@ guarantee identical bytes across different operating-system or compression-tool 
 
 The manifest's `compatibility.jaine` is an exact version constraint, not a version range.
 `compatibility.jaineRevision` identifies the JAIne source commit tested with the package.
+Additional tested versions can be declared in `compatibility.additionalJaine` as an array
+of objects with the same `jaine` and `jaineRevision` fields. Each version and revision must be
+unique. The primary entry remains available for older agents.
 The current declaration is `=0.3.0` at that revision; it does not establish compatibility with
 other revisions carrying the same development version or with other JAIne versions.
-Both CI and the release workflow check out the pinned public JAIne commit and run its packaged
-modelM8 integration test against the newly built archive before publishing. To update the
-declaration, change `scripts/jaine-compatibility.json` and verify the corresponding JAIne
+Both CI and the release workflow check out each pinned public JAIne commit and run its packaged
+modelM8 integration test and distribution startup test against the newly built archive before
+publishing. Each commit must be
+reachable from a public branch or tag. To update the declaration, change
+`scripts/jaine-compatibility.json` and verify each corresponding JAIne
 integration; do not broaden the constraint based on untested versions. Existing modelM8 releases
-do not acquire this metadata, and JAIne does not yet enforce it at startup. A local package
+do not acquire this metadata. JAIne checks the declared version before starting the bundled
+modelM8. A local package
 includes the declaration but has not necessarily passed the cross-project test.
 
-To run the same cross-project test locally, use Rust 1.98.1 and a clean checkout of the pinned
-JAIne revision:
+To run the cross-project test locally for each entry, use Rust 1.98.1 and a clean checkout of
+the corresponding pinned JAIne revision:
 
 ```bash
 node scripts/test-jaine-compatibility.mjs /absolute/path/modelm8-runtime-macos-arm64.tar.gz \

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it } from "vitest";
+import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
 const runtimeLock = JSON.parse(
@@ -21,6 +22,26 @@ const jaineCompatibility = JSON.parse(
     "utf8",
   ),
 );
+
+it("validates additional exact JAIne versions and revisions without changing the primary entry", () => {
+  const primary = { jaine: "=0.3.0", jaineRevision: "a".repeat(40) };
+  const additional = { jaine: "=0.3.1", jaineRevision: "b".repeat(40) };
+  expect(validateJaineCompatibility(primary)).toEqual(primary);
+  expect(validateJaineCompatibility({ ...primary, additionalJaine: [additional] })).toEqual({
+    ...primary,
+    additionalJaine: [additional],
+  });
+  for (const invalid of [
+    null,
+    [{ ...additional, jaine: ">=0.3.1" }],
+    [{ ...additional, jaineRevision: "bad" }],
+    [primary],
+    [{ ...additional, jaineRevision: primary.jaineRevision }],
+    [{}],
+  ]) {
+    expect(() => validateJaineCompatibility({ ...primary, additionalJaine: invalid })).toThrow();
+  }
+});
 
 it.skipIf(!archive)(
   "runs the packaged server without a globally installed Node.js",
@@ -182,6 +203,122 @@ it("rejects an untested JAIne revision", () => {
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("JAIne revision mismatch");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("tests each declared revision and rejects a package with different compatibility metadata", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-versions-test-"));
+  try {
+    const checkout = path.join(temp, "jaine");
+    const agent = path.join(checkout, "agent-rs");
+    const scripts = path.join(temp, "scripts");
+    const binaries = path.join(temp, "bin");
+    const packageRoot = path.join(temp, "modelm8");
+    const archivePath = path.join(temp, "package.tar.gz");
+    const log = path.join(temp, "cargo-test-log");
+    fs.mkdirSync(agent, { recursive: true });
+    fs.mkdirSync(path.join(agent, "scripts"));
+    fs.writeFileSync(
+      path.join(agent, "scripts", "verify_distribution.py"),
+      `import json
+import os
+import sys
+with open(os.path.join(sys.argv[1], "modelm8", "manifest.json")) as f:
+    compatibility = json.load(f)["compatibility"]
+assert os.path.isfile(os.path.join(sys.argv[1], "bin", "jaine-agent"))
+assert compatibility["jaineRevision"]
+`,
+    );
+    fs.mkdirSync(scripts);
+    fs.mkdirSync(binaries);
+    fs.mkdirSync(packageRoot);
+    execFileSync("git", ["init", "--quiet", checkout]);
+    const commitVersion = (version: string) => {
+      fs.writeFileSync(path.join(agent, "version"), version);
+      execFileSync("git", ["-C", checkout, "add", "agent-rs"]);
+      execFileSync("git", [
+        "-C",
+        checkout,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "--quiet",
+        "-m",
+        version,
+      ]);
+      return execFileSync("git", ["-C", checkout, "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).trim();
+    };
+    const first = commitVersion("0.3.0");
+    const second = commitVersion("0.3.1");
+    const compatibility = {
+      jaine: "=0.3.0",
+      jaineRevision: first,
+      additionalJaine: [{ jaine: "=0.3.1", jaineRevision: second }],
+    };
+    for (const name of ["jaine-compatibility.mjs", "test-jaine-compatibility.mjs"]) {
+      fs.copyFileSync(
+        fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)),
+        path.join(scripts, name),
+      );
+    }
+    fs.writeFileSync(path.join(scripts, "jaine-compatibility.json"), JSON.stringify(compatibility));
+    fs.writeFileSync(
+      path.join(binaries, "cargo"),
+      `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv.includes("metadata")) {
+  console.log(JSON.stringify({packages: [{name: "jaine-agent", version: fs.readFileSync("version", "utf8")}], target_directory: process.env.TEST_TARGET}));
+} else if (process.argv.includes("test")) {
+  fs.appendFileSync(process.env.TEST_LOG, fs.readFileSync("version", "utf8") + "\\n");
+} else if (process.argv.includes("build")) {
+  fs.mkdirSync(process.env.TEST_TARGET + "/debug", { recursive: true });
+  fs.writeFileSync(process.env.TEST_TARGET + "/debug/jaine-agent", "fixture");
+} else process.exit(1);
+`,
+      { mode: 0o755 },
+    );
+    const makeArchive = (metadata: unknown) => {
+      fs.writeFileSync(
+        path.join(packageRoot, "manifest.json"),
+        JSON.stringify({ compatibility: metadata }),
+      );
+      execFileSync("tar", ["-czf", archivePath, "-C", temp, "modelm8"]);
+      const checksum = createHash("sha256").update(fs.readFileSync(archivePath)).digest("hex");
+      fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  package.tar.gz\n`);
+    };
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [path.join(scripts, "test-jaine-compatibility.mjs"), archivePath, checkout],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${binaries}${path.delimiter}${process.env.PATH}`,
+            TEST_LOG: log,
+            TEST_TARGET: path.join(temp, "target"),
+          },
+        },
+      );
+    makeArchive(compatibility);
+    for (const revision of [first, second]) {
+      execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", revision]);
+      const result = run();
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+    }
+    expect(fs.readFileSync(log, "utf8")).toBe("0.3.0\n0.3.1\n");
+    makeArchive({ ...compatibility, additionalJaine: [] });
+    const mismatch = run();
+    expect(mismatch.status).not.toBe(0);
+    expect(mismatch.stderr).toContain("Package compatibility metadata does not match");
+    expect(fs.readFileSync(log, "utf8")).toBe("0.3.0\n0.3.1\n");
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

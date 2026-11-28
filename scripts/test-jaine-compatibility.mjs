@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadJaineCompatibility } from "./jaine-compatibility.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { loadJaineCompatibility, validateJaineCompatibility } from "./jaine-compatibility.mjs";
 
 if (process.argv.length !== 4) {
   throw new Error("Usage: node scripts/test-jaine-compatibility.mjs /path/to/package.tar.gz /path/to/jaine");
@@ -12,12 +13,15 @@ if (process.argv.length !== 4) {
 
 const archive = path.resolve(process.argv[2]);
 const jaine = path.resolve(process.argv[3]);
-const expected = loadJaineCompatibility();
+const compatibility = loadJaineCompatibility();
 const revision = execFileSync("git", ["-C", jaine, "rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
-if (revision !== expected.jaineRevision) {
-  throw new Error(`JAIne revision mismatch: expected ${expected.jaineRevision}, got ${revision}`);
+const expected = [compatibility, ...(compatibility.additionalJaine ?? [])].find(
+  (entry) => entry.jaineRevision === revision,
+);
+if (!expected) {
+  throw new Error(`JAIne revision mismatch: ${revision} is not declared`);
 }
 const changes = execFileSync("git", ["-C", jaine, "status", "--porcelain", "--", "agent-rs"], {
   encoding: "utf8",
@@ -47,10 +51,7 @@ try {
   execFileSync("tar", ["-xzf", archive, "-C", temp], { stdio: "inherit" });
   const packageRoot = path.join(temp, "modelm8");
   const manifest = JSON.parse(readFileSync(path.join(packageRoot, "manifest.json"), "utf8"));
-  if (
-    manifest.compatibility?.jaine !== expected.jaine ||
-    manifest.compatibility?.jaineRevision !== expected.jaineRevision
-  ) {
+  if (!isDeepStrictEqual(validateJaineCompatibility(manifest.compatibility), compatibility)) {
     throw new Error("Package compatibility metadata does not match the JAIne test");
   }
   execFileSync(
@@ -65,6 +66,16 @@ try {
       stdio: "inherit",
     },
   );
+  execFileSync("cargo", ["+1.98.1", "build", "--locked"], {
+    cwd: path.join(jaine, "agent-rs"),
+    stdio: "inherit",
+  });
+  const bin = path.join(temp, "bin");
+  mkdirSync(bin);
+  copyFileSync(path.join(metadata.target_directory, "debug", "jaine-agent"), path.join(bin, "jaine-agent"));
+  execFileSync("/usr/bin/python3", [path.join(jaine, "agent-rs/scripts/verify_distribution.py"), temp], {
+    stdio: "inherit",
+  });
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
