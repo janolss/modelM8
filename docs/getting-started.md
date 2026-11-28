@@ -38,6 +38,11 @@ TWO_C8_WRITE_MODE=direct
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
+| `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
+
+Without `KNOWLEDGE_DIR`, modelM8 loads the `knowledge` directory bundled with the application,
+not a `knowledge` directory in the current working directory. Set `KNOWLEDGE_DIR` explicitly
+to use a different pack.
 
 ## Build and start
 
@@ -52,6 +57,42 @@ npm start
 ```
 
 Health check: `GET http://127.0.0.1:3000/health` → `{ "ok": true }` (no write-scope or policy fields).
+
+## Local macOS ARM64 package
+
+For development, a local package can be built on macOS ARM64 using the exact native Node.js
+version in `.nvmrc`, npm, and the project's installed development dependencies:
+
+```bash
+node scripts/package-macos-arm64.mjs /absolute/path/modelm8-runtime-macos-arm64.tar.gz
+MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-macos-arm64.tar.gz \
+  npm test -- src/package.test.ts
+```
+
+The builder downloads the exact macOS ARM64 Node.js archive from `nodejs.org` and verifies its
+SHA-256 against `scripts/node-runtime-lock.json` before extraction. It uses that runtime and its npm
+to install locked production dependencies into an isolated directory without running install
+scripts, then compiles the application. It needs access to Node.js and the npm registry; it does not
+use the user's npm configuration. For an offline runtime download, `MODELM8_NODE_ARCHIVE` may point
+to an existing Node.js archive, which is checked against the same locked checksum.
+
+The locked checksum for Node.js 26.8.1 was checked against Node.js's signed release manifest using
+the release key fingerprint recorded in the lock file and the
+[Node.js release keys](https://github.com/nodejs/release-keys). When updating the lock, verify the
+new signed manifest and release key before recording the new checksum; the builder verifies the
+pinned checksum, not the PGP signature on each run.
+
+The builder refuses to overwrite an existing archive or checksum. The archive contains
+`modelm8/bin/modelm8`, the runtime, application resources, licenses, and a local-build manifest.
+A SHA-256 checksum is written alongside the archive. CI builds the package twice and checks for
+identical bytes on the same macOS runner and toolchain; this does not guarantee identical bytes
+across different operating-system or compression-tool versions.
+
+After extraction, set `TWO_C8_BASE_URL` and `TWO_C8_API_KEY` in the environment and run
+`modelm8/bin/modelm8` for STDIO, or pass `--http` for HTTP. The package does not require a
+separately installed Node.js runtime. The resulting archive is not signed or published. Production
+releases still require tested platform compatibility and the release process described in the
+distribution plan.
 
 ## Next steps
 

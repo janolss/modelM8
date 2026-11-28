@@ -2,7 +2,7 @@
 
 > **Reader:** AI agent with MCP server **modelM8**, filesystem and shell.  
 > **Names:** **modelM8** = the MCP tool you call. **2c8** = Modeling Tool, repos, models and methodology (unchanged). Never say that the models “live in modelM8”.  
-> **Origin:** Generated from `TechSeed-IMS/Create-2c8-IMS.md` + lessons learned (`TechSeed-IMS/_2c8-work/SLUTRAPPORT.md`, 2026-11-22) and modelM8 v1.2+ quality/write tools.  
+
 > **How to use this template:** Copy to the project folder (e.g. `<ORG>-IMS/Create-2c8-IMS.md`), fill in all `{{PLACEHOLDERS}}`, remove sections that do not apply, and let the agent run the plan.
 
 ---
@@ -79,50 +79,56 @@ If confirmation is missing: **one** consolidated question. Languages must be set
 7. **Handoff = same UUID**, never “similar title”.
 8. **Vägval draws the choice; the activity does the work.** Pattern: `activity → BO → or → next activity`. Never Join/gateway. Call `resolve_branching_object_type`.
 9. Process-wide documents on the **process symbol**, not fan-out onto every activity.
-10. `link_breakdown` **immediately** after every non-root model — do not wait for final checks.
-11. **Stop rules (hard):**
+10. **Document links (mandatory flow):**
+    1. `create_document_root` (`value` = absolute base → `file:///…/`).
+    2. `link_document(documentRootKey, relativePath, title, languageId, titles:{…})` — stores **full absolute URL per language** (same file → same URL on every active language). Never bare relative `content` or `file://relative`.
+    3. API `prefix` is free-text id, **not** a document-root FK.
+    4. After mass create: **user** runs 2c8 UI “match document roots”; `verify_document_links` **without** `languageId`. Wrong link → `unlink_document`.
+11. `link_breakdown` **immediately** after every non-root model — do not wait for final checks.
+12. **Stop rules (hard):**
     - Same tool + same error class **×3** → stop **all** tool calls; ask the user. No “one more try”, guessed args, or other repositories.
     - User correction (“stop”, “MCP only”, “do not read code”, …) → stop immediately; no further exploratory calls.
     - Write-scope / deny errors → stop; do not unlock or switch repos.
     - Also stop and ask on: unconfirmed parameters, completed pilot, structure-affecting contradiction, destructive action.
-12. **STATE is binding.** Copy `templates/STATE.md` → `WORK_DIR/STATE.md` in phase 0. Update after **every lasting write**. A phase may be marked `complete` only when its **Gate evidence** block is filled. Do not start phase *n+1* without gate *n* evidence.
-13. **`MCP_DEBUG` friction log:** When `MCP_DEBUG=Yes`, if a trigger in `TOOL-FRICTION.md` fires (especially rejecting `propose_model_from_text` / skipping `apply_model_proposal` / manual redraw, or stop-rule ×3), **append an entry before the workaround**. Silent strategy switches are forbidden while debug is on. When `No`, do not write the file.
-14. **Write scope:** after repo create / before writes, `get_write_scope` must show locked to the target `repositoryId`. Never write to other repos.
+13. **STATE is binding.** Copy `templates/STATE.md` → `WORK_DIR/STATE.md` in phase 0. Update after **every lasting write**. A phase may be marked `complete` only when its **Gate evidence** block is filled. Do not start phase *n+1* without gate *n* evidence.
+14. **`MCP_DEBUG` friction log:** When `MCP_DEBUG=Yes`, if a trigger in `TOOL-FRICTION.md` fires (especially rejecting `propose_model_from_text` / skipping `apply_model_proposal` / manual redraw, or stop-rule ×3), **append an entry before the workaround**. Silent strategy switches are forbidden while debug is on. When `No`, do not write the file.
+15. **Write scope:** after repo create / before writes, `get_write_scope` must show locked to the target `repositoryId`. Never write to other repos.
 
 ---
 
-## 4. Environment and tools (modelM8 ≥ 1.2)
+## 4. Environment and tools (modelM8 ≥ **1.4.0**)
 
 All tool names below are invoked via the MCP server **modelM8**. Results are written to / read from **2c8**.
 
 ### 4.1 Verify at start
 
-Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check write mode (`direct`/`draft`), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`).
+Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check write mode (`direct`/`draft`), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`). Draft mode: `accept_draft_model` after approve.
 
 ### 4.2 Tool map (selection)
 
 | Purpose | Tools |
 |---|---|
-| Orientation | `list_repositories`, `list_languages`, `list_description_types`, `list_document_types`, `list_allowed_types` (at most 1×) |
+| Orientation | `list_repositories`, `list_languages`, `list_description_types`, `list_document_types`, `list_document_roots`, `list_allowed_types` (at most 1×) |
 | Write scope | `get_write_scope`, `lock_write_repository`, `unlock_write_repository` (operator unlock only) |
 | Methodology | `get_methodology`, `resolve_branching_object_type`, `validate_against_methodology` |
-| Consume | `find_models`, `describe_process`, `describe_process_map`, `get_detail_process_scope`, `search_symbols`, `find_symbol_usage`, `describe_role` |
-| Propose/write | `propose_model_from_text`, `apply_model_proposal`, `create_process_model`, `create_process_map`, `add_process_step`, `reuse_symbol`, `set_activity_performer`, `set_step_io`, `link_breakdown`, `link_document`, `create_document_type`, `create_document_root`, `update_titles`, `update_model_description`, `update_symbol_description` |
+| Consume | `find_models`, `describe_process`, `describe_process_map`, `get_detail_process_scope`, `search_symbols`, `find_symbol_usage`, `describe_role`, `get_object_documents` |
+| Propose/write | `propose_model_from_text`, `propose_model_from_document`, `apply_model_proposal`, `create_process_model`, `accept_draft_model`, `create_process_map`, `add_process_step`, `reuse_symbol`, `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io`, `link_breakdown`, `delete_breakdown`, `link_document`, `unlink_document`, `create_document_type`, `create_document_root`, `create_description_type`, `update_titles`, `update_model_description`, `update_symbol_description` |
 | Fix layout | `delete_canvas_edge`, `move_canvas_vertices` (auto-reortho), `update_canvas_edges`, `delete_canvas_vertex`, `retarget_vertex_symbol` |
-| Quality (v1.2+) | `review_process_model`, `list_untranslated_symbols`, `verify_handoffs`, `get_navigation_tree`, `verify_process_coverage`, `verify_document_links` |
+| Quality | `review_process_model`, `list_untranslated_symbols`, `list_orphan_symbols`, `verify_handoffs`, `get_navigation_tree`, `verify_process_coverage`, `verify_document_links`, `validate_process_map_bridges` |
 
 ### 4.3 Known limitations
 
 | # | Limitation | Handling |
 |---|---|---|
 | 1 | `review_process_model` assumes a horizontal spine | L0 three bands / parallelTracks → approved exceptions (10.3) |
-| 2 | `create_process_map` linear/parallelTracks need shared BO between peers | L1: `layout: { mode: "peerRows" }` + `detailModelIds`. L0: `coreDetailModelIds` = only linear shared-BO spine; peer områdes-L1 via `coreProcessIds` (core-band chevrons without FLOW) — do **not** put kärna in support band. Review `layoutMode: "threeBand"` |
+| 2 | `create_process_map` linear/parallelTracks need shared BO between peers | L1: `layout: { mode: "peerRows" }` + `detailModelIds`. L0: `coreDetailModelIds` = only linear shared-BO spine; peer områdes-L1 via `coreProcessIds` (core-band chevrons without FLOW) — do **not** put kärna in support band. Review `layoutMode: "threeBand"` / `"peerRows"` |
 | 3 | Breakdowns live on the **detail** (`broken-down-from`); overview often returns empty/404 | Use `get_navigation_tree`, not `get_breakdowns(L0)` |
-| 4 | New repo may lack description/document types until the client has been opened | Smoke test in phase 2; `create_document_type` as needed |
-| 5 | MT documents require `type: URL\|file` + link via `{id, source:"mt.documents"}` | See `link_document`; test on a dummy before mass linking |
-| 6 | Empty HTTP 200 on PATCH = OK (`{ok:true}`) | Do not interpret as an error |
-| 7 | Join is sometimes mentioned in older methodology text | Follow `resolve_branching_object_type` / policy: never Join |
-| 8 | EMF/Visio images in source are hard to Q2 | Require PNG/SVG in extract or convert in phase 0 |
+| 4 | New repo may lack description/document types until the client has been opened | Smoke test in phase 2; `create_document_type` / `create_description_type` as needed |
+| 5 | MT documents: `type: URL\|file` + `{id, source:"mt.documents"}`; API `prefix` ≠ document root; URL is **language-specific** | Full absolute URL via `link_document(documentRootKey, relativePath, titles:{all languages})`; UI-match roots after mass create |
+| 6 | No API to bind documents to a root | Root created in MCP; binding in 2c8 UI “match document roots” |
+| 7 | Empty HTTP 200 on PATCH = OK (`{ok:true}`) | Do not interpret as an error |
+| 8 | Join is sometimes mentioned in older methodology text | Follow `resolve_branching_object_type` / policy: never Join; kind = `or`, never `gateway` |
+| 9 | EMF/Visio images in source are hard to Q2 | Require PNG/SVG in extract or convert in phase 0 |
 
 Log modelM8/API deviations in `WORK_DIR/MCP-FEEDBACK.md`.  
 When `MCP_DEBUG=Yes`, log tool bypass/reject/thrash in `WORK_DIR/TOOL-FRICTION.md` (see that file’s triggers).
@@ -193,10 +199,11 @@ Create/reuse UUID before detail cards are locked. Verify later with `verify_hand
 
 - **Names:** infinitive + noun (process/activity). BO = value/artefact, not a status echo of the activity.
 - **Performer:** `RACI_RESPONSIBLE` per activity (`set_activity_performer`). Role under each activity — not one vertex to many.
-- **Documents:** CONTROLS / IS_USED_BY step-specific; process-wide on the process symbol.
+- **IT/template / controls:** prefer `set_activity_used_by` (IS_USED_BY) and `set_activity_controls` (CONTROLS) over raw `create_canvas_edge`. Process-wide documents on the process symbol — not fan-out.
+- **Documents:** step-specific CONTROLS / IS_USED_BY; MT links = full absolute URL via `link_document(documentRootKey, relativePath, titles:{…})`; UI-match to document root after mass create (rule 10).
 - **Document roots:** shared base → `create_document_root`; links store full absolute URLs (`documentRootKey` + `relativePath` joins root.value). User matches roots in 2c8 UI after create (API `prefix` ≠ root FK).
 - **`usedByTypes`:** templates/registers = `core_document`; systems = `application` (fix English “Template” before apply).
-- **Layout:** left→right, FLOW in left / out right; multi-IO stacked under primary (same X); vägval No below the spine.
+- **Layout:** left→right, FLOW in left / out right; multi-IO stacked under primary (same X); vägval No = real activity below the spine (never `Nej: Output:…`).
 - **Descriptions (activity):** complement the canvas — do not repeat RACI, control/support documents or BO in/out. Short purpose/why + important considerations **only** if present in source material (`update_symbol_description`; see `get_methodology` topic `activity` → `descriptionGuidance`). Do not invent. Model/process description: purpose, scope, owner, source, metrics, ISO clause where source material exists.
 - **Translation:** `update_titles` with `titles: { primaryId, secondaryId }` in the same call when possible.
 
@@ -235,9 +242,9 @@ Create/reuse UUID before detail cards are locked. Verify later with `verify_hand
 1. `list_repositories` — does the name already exist? (repos often cannot be deleted).
 2. `create_repository` with languages (primary default + secondary).
 3. `list_languages`, `list_description_types`, `list_document_types`, `list_document_roots`.
-4. If document type missing: `create_document_type`.
+4. If document type missing: `create_document_type`. If description field missing: `create_description_type(title, languageId)` — server fills rich-text + connectedTo (do not send `entries`).
 5. **Document roots:** create proposed roots with `create_document_root` (`key` + `value`). If `DOC_BASE_URL` was empty, still create a root whose `value` is `{{SOURCE_DIR}}` (or the inventoried library folder). Verify with `list_document_roots`.
-6. **Smoke test (mandatory — do not defer):** minimal path does **not** require a finished process model. Create root + types → attach `link_document` on a disposable/dummy symbol to a known file under `SOURCE_DIR` → `titles` for **all** languages (same absolute URL) → `verify_document_links` **without** `languageId` must `allPass`. **Forbidden:** skipping smoke “until the pilot model exists”. Note in STATE: after mass linking, user runs 2c8 UI “match document roots”. Never bare relative `createDocumentBody.content`.
+6. **Smoke test (mandatory — do not defer):** minimal path does **not** require a finished process model. Create root + types → attach `link_document` on a disposable/dummy symbol to a known file under `SOURCE_DIR` → expect `reused=true` on second link to same URL → `titles` for **all** languages (same absolute URL) → `verify_document_links` **without** `languageId` must `allPass`. **Forbidden:** skipping smoke “until the pilot model exists”. Note in STATE: after mass linking, user runs 2c8 UI “match document roots”. Never bare relative `createDocumentBody.content`.
 7. `find_models` = 0 (or reconciled against STATE on resume).
 8. Confirm `get_write_scope` locked to the new `repositoryId`.
 
@@ -266,15 +273,15 @@ Build/complete L0; `link_breakdown` for all chevrons; `get_navigation_tree(rootM
 ### Phase 6 — Consolidation (not “start translating”)
 
 1. `verify_handoffs` on all of 6.4.
-2. Duplicates / aliases → `retarget_vertex_symbol` or reuse.
-3. `list_untranslated_symbols` (secondary vs primary) — schedule time for **BO + ROLE** EN (not only ACTIVITY) before Q4 if Q6 must be empty earlier.
+2. Duplicates / aliases → `retarget_vertex_symbol` or reuse; `list_orphan_symbols` (e.g. `titlePrefix: ZZ_`).
+3. `list_untranslated_symbols` (secondary vs primary; same-as-compare = fail) — schedule time for **BO + ROLE** secondary titles (not only ACTIVITY) before Q4 if Q6 must be empty earlier.
 4. Role spot-check `describe_role`.
-5. Document panels / `get_object_documents`.
+5. Document panels / `get_object_documents` / **`verify_document_links`** (whole repo, all languages).
 6. Keep running outside the MCP repo (`WORK_DIR` external) when the plan says so; always `list_languages` before writes.
 
 ### Phase 7 — Final check
 
-Q4–Q5 + final report (section 12).
+Q4–Q5 + final report (section 12). `verify_document_links` must `allPass` (all languages).
 
 ---
 
@@ -286,7 +293,7 @@ Q4–Q5 + final report (section 12).
 |---|---|---|
 | 1 | `find_models` | No duplicate |
 | 2 | `search_symbols` (roles, systems, BO, documents) | Note UUID; handoff BO from 6.4 |
-| 3 | Prefixed text → `propose_model_from_text` | Activity:/Output: in document order; Nej: = real activity |
+| 3 | Prefixed text → `propose_model_from_text` | Activity:/Output: in document order; Nej: = real activity (**never** `Nej: Output:…`); kind = `or` |
 | 4 | Review proposal | BO↔activity; namingChecks; `or`; performers; usedByTypes. On fail: use `repairHints` / `suggestedPrefixedText` + propose again. **Same model:** after 2× `proposal-rejected`, log TOOL-FRICTION then **one** hand-JSON apply allowed. **Forbidden:** blanket bypass of propose for a whole area/Fas 4 without a new propose per model |
 | 5 | `apply_model_proposal` (+ `reuseHints` from CATALOG) | `businessObjectCount > 0`. Reuse handoff UUIDs. If 0 or major rebuild → `proposal-useless` when debug on |
 | 6 | `describe_process` vs card | |
@@ -310,8 +317,8 @@ Layout fix: `move_canvas_vertices` (reortho default); symbol swap: `retarget_ver
 4. Fix handoffs in details first — no overview-only BOs.
 5. Prefer `create_process_map({ detailModelIds })` when scopes share UUIDs. Peers with **distinct** inputs → `create_process_map({ layout: { mode: "peerRows" }, detailModelIds })`. Manual rows only if peerRows fails — log TOOL-FRICTION when `MCP_DEBUG=Yes`.
 5b. **L0 first choice:** `create_process_map({ layout: { mode: "threeBand", coreDetailModelIds: [linear shared-BO details], coreProcessIds: [peer L1 areas], managementProcessIds, supportProcessIds } })`. Document STATE BESLUT if only a short L2 handoff stays on FLOW and peers use `coreProcessIds`.
-6. `describe_process_map(detailModelIds)` → `scopeOk`; `review_process_model` **with** `detailModelIds` and `layoutMode: "peerRows"` when applicable (review without details is insufficient); L0 review with `layoutMode: "threeBand"`; `get_navigation_tree` / breakdowns on details.
-6b. `verify_process_coverage`: SV `title`/`titleContains` matches all language titles by default (no EN workaround needed after translation).
+6. `describe_process_map(detailModelIds)` → `scopeOk`; `validate_process_map_bridges` when scopes exist; `review_process_model` **with** `detailModelIds` and `layoutMode: "peerRows"` when applicable (review without details is insufficient); L0 review with `layoutMode: "threeBand"`; `get_navigation_tree` / breakdowns on details.
+6b. `verify_process_coverage`: expected titles match **all** language titles by default (no secondary-language workaround needed after translation).
 
 ---
 
@@ -322,7 +329,7 @@ Layout fix: `move_canvas_vertices` (reortho default); symbol swap: `retarget_ver
 | **Q1** | Every model | `review_process_model` 0 errors / exception; overviews **with** `detailModelIds` |
 | **Q2** | Detail | **Spot-check + risk-based** (new areas, vägval, handoffs). Activity descriptions: if source material exists → filled per `descriptionGuidance`; if no source material → empty (not invented). Full line-by-line only if budgeted. |
 | **Q3** | Area | scopeOk; breakdowns; `list_untranslated_symbols` empty; handoffs for the area; **`verify_document_links`** (all languages) `allPass` after area `link_document`; §10.4 checklist |
-| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage` + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) |
+| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage` + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) + `list_orphan_symbols` + `list_untranslated_symbols` |
 | **Q5** | Phase 7 | SOURCE-MAP complete |
 
 ### 10.3 Approved exceptions (log)
@@ -401,11 +408,14 @@ Input: Kundbehov
 Aktivitet: Ta emot förfrågan — ansvarig: Säljare — används: CRM
 Output: Registrerad förfrågan
 Aktivitet: Kvalificera lead — ansvarig: Säljare
+Output: Go/No-Go Decision Record
 Vägval: Är leaden kvalificerad?
-Ja: Output: Kvalificerad möjlighet
-Aktivitet: Ta fram offert — ansvarig: Säljare — styrdokument: Offertrutin
-Nej: Output: Avvisad förfrågan
+Ja: Aktivitet: Ta fram offert — ansvarig: Säljare — styrdokument: Offertrutin
+Output: Offertpaket
+Aktivitet: Förbereda överlämning — ansvarig: Säljare
 Output: Överlämningspaket
+Nej: Aktivitet: Avvisa förfrågan — ansvarig: Säljare
+Output: Avvisad förfrågan
 ```
 
 ## Appendix C — Common errors → action
@@ -415,12 +425,20 @@ Output: Överlämningspaket
 | `businessObjectCount = 0` | Fix proposal chain BO↔activity; apply again |
 | activity→activity / BO→BO | `delete_canvas_edge` + `set_step_io` |
 | Missing performer | `set_activity_performer` |
-| EN == SV with åäö | `list_untranslated_symbols` → `update_titles` |
+| Missing app/template / step CONTROLS | `set_activity_used_by` / `set_activity_controls` |
+| Missing Nej branch / `Nej: Output:` | Re-propose with `Nej: <activity>`; check `branches[]` before apply |
+| Secondary == primary (same-as-compare) | `list_untranslated_symbols` → `update_titles` with real target-language text |
 | Alias system on canvas | `retarget_vertex_symbol` |
 | Overview without children | `link_breakdown` + `get_navigation_tree` |
+| Wrong breakdown parent | `delete_breakdown` then `link_breakdown` again |
 | Document type must be provided | `type: URL\|file` + possibly `create_document_type` |
-| 400 after move | `move_canvas_vertices` with default reortho |
+| Doc only on one language / not clickable | `link_document` with `titles` for **all** languages; `verify_document_links` without languageId |
+| 400 after move | `move_canvas_vertices` with default reortho (move+edges in same PATCH) |
+| Write blocked / outside write scope | Stop; ask the user — do not unlock or switch repos |
+| Same tool error ×3 | Stop all calls; ask the user |
+| Duplicate overview same title | Repair existing; do not create another |
+| Green review without source check | Run §10.4 before “OK” |
 
 ---
 
-*Template version: 2026-11-22 · modelM8 1.2+ (2c8 Modeling Tool)*
+*Template version: 2026-11-26 · modelM8 **1.4.0** (write scope, docs/URL per language, `or`/vägval, threeBand `coreProcessIds`, satellite helpers, verify_*)*

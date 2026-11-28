@@ -6,21 +6,18 @@ import { fileURLToPath } from "node:url";
  * Resolve the knowledge pack directory (project-root/knowledge).
  */
 export function resolveKnowledgeDir(override?: string): string {
-  if (override && fs.existsSync(override)) {
-    return path.resolve(override);
-  }
-
-  const candidates = [
-    path.resolve(process.cwd(), "knowledge"),
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../knowledge"),
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../knowledge"),
-  ];
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  if (override) {
+    const resolved = path.resolve(override);
+    if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error(`KNOWLEDGE_DIR is not a directory: ${resolved}`);
     }
+    return resolved;
   }
 
-  throw new Error(`Knowledge directory not found. Checked: ${candidates.join(", ")}`);
+  const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../knowledge");
+  if (fs.statSync(candidate, { throwIfNoEntry: false })?.isDirectory()) {
+    return candidate;
+  }
+
+  throw new Error(`Knowledge directory not found: ${candidate}`);
 }
