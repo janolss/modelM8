@@ -29,6 +29,7 @@ const runtimeLock = JSON.parse(
   readFileSync(path.join(root, "scripts/node-runtime-lock.json"), "utf8"),
 );
 const nodeVersion = readFileSync(path.join(root, ".nvmrc"), "utf8").trim();
+const build = process.env.MODELM8_BUILD ?? "local";
 
 if (process.argv.length !== 3 || !outputArg?.endsWith(".tar.gz")) {
   throw new Error("Usage: node scripts/package-macos-arm64.mjs /path/to/output.tar.gz");
@@ -170,7 +171,7 @@ exec "$root/runtime/node" "$root/app/dist/index.js" "$@"
   const manifest = {
     name: "modelM8",
     version: packageJson.version,
-    build: "local",
+    build,
     target: "macos-arm64",
     runtime: { name: "node", version: nodeVersion, sha256: runtimeLock.sha256 },
     mcp: { transports: ["stdio", "http"] },

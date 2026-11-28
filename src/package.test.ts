@@ -38,6 +38,7 @@ it.skipIf(!archive)(
       const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
       expect(manifest).toMatchObject({
         name: "modelM8",
+        build: process.env.MODELM8_BUILD ?? "local",
         target: "macos-arm64",
         runtime: { name: "node", version: runtimeLock.version, sha256: runtimeLock.sha256 },
       });

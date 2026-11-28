@@ -83,14 +83,19 @@ new signed manifest and release key before recording the new checksum; the build
 pinned checksum, not the PGP signature on each run.
 
 The builder refuses to overwrite an existing archive or checksum. The archive contains
-`modelm8/bin/modelm8`, the runtime, application resources, licenses, and a local-build manifest.
-A SHA-256 checksum is written alongside the archive. CI builds the package twice and checks for
-identical bytes on the same macOS runner and toolchain; this does not guarantee identical bytes
-across different operating-system or compression-tool versions.
+`modelm8/bin/modelm8`, the runtime, application resources, licenses, and a manifest. Local builds
+identify themselves as `local`. A SHA-256 checksum is written alongside the archive. CI builds the
+package twice and checks for identical bytes on the same macOS runner and toolchain; this does not
+guarantee identical bytes across different operating-system or compression-tool versions.
+
+Pushing a version tag matching the package version (for example, `v1.6.0`) starts the release
+workflow. It builds and tests the macOS ARM64 package, then attaches the archive and checksum to a
+GitHub Release. The release manifest records the tag as its build identifier. Release archives are
+not cryptographically signed; verify their published SHA-256 checksum before use.
 
 After extraction, set `TWO_C8_BASE_URL` and `TWO_C8_API_KEY` in the environment and run
 `modelm8/bin/modelm8` for STDIO, or pass `--http` for HTTP. The package does not require a
-separately installed Node.js runtime. The resulting archive is not signed or published. Production
+separately installed Node.js runtime. Locally built archives are not signed or published. Production
 releases still require tested platform compatibility and the release process described in the
 distribution plan.
 
