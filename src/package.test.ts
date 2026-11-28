@@ -9,6 +9,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { expect, it } from "vitest";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
+const runtimeLock = JSON.parse(
+  fs.readFileSync(
+    fileURLToPath(new URL("../scripts/node-runtime-lock.json", import.meta.url)),
+    "utf8",
+  ),
+);
 
 it.skipIf(!archive)(
   "runs the packaged server without a globally installed Node.js",
@@ -33,7 +39,7 @@ it.skipIf(!archive)(
       expect(manifest).toMatchObject({
         name: "modelM8",
         target: "macos-arm64",
-        runtime: { name: "node", version: expect.stringMatching(/^26\./) },
+        runtime: { name: "node", version: runtimeLock.version, sha256: runtimeLock.sha256 },
       });
       const bundledVersion = execFileSync(path.join(root, "runtime", "node"), ["--version"], {
         env: { PATH: emptyPath },
@@ -100,18 +106,44 @@ it.skipIf(!archive)(
   30000,
 );
 
-it.skipIf(!archive || process.platform !== "darwin" || process.arch !== "arm64")(
-  "does not overwrite an existing package",
-  () => {
-    if (!archive) {
-      throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
-    }
-    const script = new URL("../scripts/package-macos-arm64.mjs", import.meta.url);
-    const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
+it.skipIf(
+  process.platform !== "darwin" ||
+    process.arch !== "arm64" ||
+    process.versions.node !== runtimeLock.version,
+)("rejects a Node archive whose checksum differs from the lock", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
+  try {
+    const badArchive = path.join(temp, "node.tar.xz");
+    const output = path.join(temp, "modelm8.tar.gz");
+    fs.writeFileSync(badArchive, "invalid archive");
+    const script = fileURLToPath(new URL("../scripts/package-macos-arm64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, output], {
       encoding: "utf8",
+      env: { ...process.env, MODELM8_NODE_ARCHIVE: badArchive },
     });
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("Output archive or checksum already exists");
-  },
-);
+    expect(result.stderr).toContain("Node.js archive checksum mismatch");
+    expect(fs.existsSync(output)).toBe(false);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(
+  !archive ||
+    process.platform !== "darwin" ||
+    process.arch !== "arm64" ||
+    process.versions.node !== runtimeLock.version,
+)("does not overwrite an existing package", () => {
+  if (!archive) {
+    throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
+  }
+  const script = new URL("../scripts/package-macos-arm64.mjs", import.meta.url);
+  const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
+    encoding: "utf8",
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("Output archive or checksum already exists");
+});

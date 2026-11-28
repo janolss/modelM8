@@ -60,9 +60,8 @@ Health check: `GET http://127.0.0.1:3000/health` → `{ "ok": true }` (no write-
 
 ## Local macOS ARM64 package
 
-For development, a local package can be built on macOS ARM64 using a native Node.js 26
-installation, npm, the project's installed development dependencies, and a Node installation
-with its `LICENSE` file next to the `bin` directory:
+For development, a local package can be built on macOS ARM64 using the exact native Node.js
+version in `.nvmrc`, npm, and the project's installed development dependencies:
 
 ```bash
 node scripts/package-macos-arm64.mjs /absolute/path/modelm8-runtime-macos-arm64.tar.gz
@@ -70,19 +69,30 @@ MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-macos-arm64.tar.gz \
   npm test -- src/package.test.ts
 ```
 
-The builder copies the current Node executable and license, installs locked production
-dependencies into an isolated directory without running install scripts, and compiles the
-application. It may need access to the npm registry; it does not use the user's npm configuration.
-It refuses to overwrite an existing archive or checksum. The archive contains `modelm8/bin/modelm8`,
-the runtime, application resources, licenses, and a local-build manifest. A SHA-256 checksum is
-written alongside the archive.
+The builder downloads the exact macOS ARM64 Node.js archive from `nodejs.org` and verifies its
+SHA-256 against `scripts/node-runtime-lock.json` before extraction. It uses that runtime and its npm
+to install locked production dependencies into an isolated directory without running install
+scripts, then compiles the application. It needs access to Node.js and the npm registry; it does not
+use the user's npm configuration. For an offline runtime download, `MODELM8_NODE_ARCHIVE` may point
+to an existing Node.js archive, which is checked against the same locked checksum.
+
+The locked checksum for Node.js 26.8.1 was checked against Node.js's signed release manifest using
+the release key fingerprint recorded in the lock file and the
+[Node.js release keys](https://github.com/nodejs/release-keys). When updating the lock, verify the
+new signed manifest and release key before recording the new checksum; the builder verifies the
+pinned checksum, not the PGP signature on each run.
+
+The builder refuses to overwrite an existing archive or checksum. The archive contains
+`modelm8/bin/modelm8`, the runtime, application resources, licenses, and a local-build manifest.
+A SHA-256 checksum is written alongside the archive. CI builds the package twice and checks for
+identical bytes on the same macOS runner and toolchain; this does not guarantee identical bytes
+across different operating-system or compression-tool versions.
 
 After extraction, set `TWO_C8_BASE_URL` and `TWO_C8_API_KEY` in the environment and run
 `modelm8/bin/modelm8` for STDIO, or pass `--http` for HTTP. The package does not require a
-separately installed Node.js runtime. This is a local development package: the copied Node runtime
-is not independently authenticated by the builder, and the archive is not signed or published.
-Production releases require a separately verified runtime, tested platform compatibility, and the
-release process described in the distribution plan.
+separately installed Node.js runtime. The resulting archive is not signed or published. Production
+releases still require tested platform compatibility and the release process described in the
+distribution plan.
 
 ## Next steps
 

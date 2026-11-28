@@ -27,3 +27,31 @@ jobs:
 
       - name: Typecheck, lint, test
         run: npm run ci
+
+  macos-package:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and verify reproducibility
+        run: |
+          node scripts/package-macos-arm64.mjs "$RUNNER_TEMP/modelm8-a.tar.gz"
+          node scripts/package-macos-arm64.mjs "$RUNNER_TEMP/modelm8-b.tar.gz"
+          cmp "$RUNNER_TEMP/modelm8-a.tar.gz" "$RUNNER_TEMP/modelm8-b.tar.gz"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c modelm8-a.tar.gz.sha256
+
+      - name: Test packaged server
+        run: npm test -- src/package.test.ts
+        env:
+          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-a.tar.gz

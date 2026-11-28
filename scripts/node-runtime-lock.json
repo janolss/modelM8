@@ -1,0 +1,7 @@
+{
+  "version": "26.8.1",
+  "target": "darwin-arm64",
+  "sha256": "b32047d86467497d3f59b8cf81f422c06938cf5f36ece2b36f6e7c024a0a3e5b",
+  "signedManifest": "https://nodejs.org/dist/v26.8.1/SHASUMS256.txt.asc",
+  "signerFingerprint": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356"
+}
