@@ -109,8 +109,11 @@ node scripts/test-jaine-compatibility.mjs /absolute/path/modelm8-runtime-macos-a
 
 Pushing a version tag matching the package version (for example, `v1.6.0`) starts the release
 workflow. It builds and tests the macOS ARM64 package, then attaches the archive and checksum to a
-GitHub Release. The release manifest records the tag as its build identifier. Release archives are
-not cryptographically signed; verify their published SHA-256 checksum before use.
+GitHub Release. If the release already exists, its notes are preserved and only missing assets
+are uploaded. Existing assets must match the locally verified SHA-256 digests; mismatches stop
+publication rather than overwriting them. The release manifest records the tag as its build
+identifier. Release archives are not cryptographically signed; verify their published SHA-256
+checksum before use.
 
 After extraction, set `TWO_C8_BASE_URL` and `TWO_C8_API_KEY` in the environment and run
 `modelm8/bin/modelm8` for STDIO, or pass `--http` for HTTP. The package does not require a
