@@ -93,8 +93,9 @@ The manifest's `compatibility.jaine` is an exact version constraint, not a versi
 Additional tested versions can be declared in `compatibility.additionalJaine` as an array
 of objects with the same `jaine` and `jaineRevision` fields. Each version and revision must be
 unique. The primary entry remains available for older agents.
-The current declaration is `=0.3.0` at that revision; it does not establish compatibility with
-other revisions carrying the same development version or with other JAIne versions.
+The current declaration covers `=0.3.0` and `=0.3.1` at their recorded revisions; it does
+not establish compatibility with other revisions carrying the same development version or with
+other JAIne versions.
 Both CI and the release workflow check out each pinned public JAIne commit and run its packaged
 modelM8 integration test and distribution startup test against the newly built archive before
 publishing. Each commit must be

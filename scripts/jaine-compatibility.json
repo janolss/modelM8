@@ -1,4 +1,10 @@
 {
   "jaine": "=0.3.0",
-  "jaineRevision": "aa16729db7b3c0fa9be2c81e27c5ce695ce01cfb"
+  "jaineRevision": "aa16729db7b3c0fa9be2c81e27c5ce695ce01cfb",
+  "additionalJaine": [
+    {
+      "jaine": "=0.3.1",
+      "jaineRevision": "fd79f704b3b02872a05cfee5742e5083f4dd814f"
+    }
+  ]
 }
