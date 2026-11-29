@@ -248,6 +248,30 @@ export function reviewProcessCanvas(args: {
   const activities = steps.filter((s) => ACTIVITY_TYPES.has(normType(s.objectType)));
   const processes = steps.filter((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)));
   const bos = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+  const activityPerformers = new Set<string>();
+  const roleToActivities = new Map<string, Map<string, string>>();
+  const recordAssignment = (performer: VertexView, activity: VertexView) => {
+    const performerId = performer.uuid;
+    const activityId = activity.uuid;
+    if (!performerId || !activityId) return;
+    activityPerformers.add(activityId);
+    const activitiesById = roleToActivities.get(performerId) ?? new Map<string, string>();
+    activitiesById.set(activityId, stepById.get(activityId)?.title ?? vertexTitle(activity));
+    roleToActivities.set(performerId, activitiesById);
+  };
+  for (const edge of edges) {
+    if (!isRaciEdge(edge.edgeType)) continue;
+    const from = byId.get(edge.fromVertex ?? "");
+    const to = byId.get(edge.toVertex ?? "");
+    if (!from?.uuid || !to?.uuid) continue;
+    const fromType = normType(objectTypeOf(from, stepById));
+    const toType = normType(objectTypeOf(to, stepById));
+    if (RESPONSIBILITY_TYPES.has(fromType) && ACTIVITY_TYPES.has(toType)) {
+      recordAssignment(from, to);
+    } else if (ACTIVITY_TYPES.has(fromType) && RESPONSIBILITY_TYPES.has(toType)) {
+      recordAssignment(to, from);
+    }
+  }
   const isMap =
     args.modelKind === "process-map" || (processes.length > 0 && activities.length === 0);
   const layoutMode: ReviewLayoutMode = args.layoutMode ?? "auto";
@@ -309,7 +333,7 @@ export function reviewProcessCanvas(args: {
           vertexIds: a.vertexId ? [a.vertexId] : [],
         });
       }
-      if (!(a.responsible ?? []).length) {
+      if (!a.vertexId || !activityPerformers.has(a.vertexId)) {
         findings.push({
           id: "activity-missing-performer",
           severity: "warning",
@@ -482,42 +506,18 @@ export function reviewProcessCanvas(args: {
     }
   }
 
-  // Role fan-out: one role vertex → multiple activities via RACI
-  const roleToActivities = new Map<string, string[]>();
-  for (const e of edges) {
-    if (!isRaciEdge(e.edgeType)) continue;
-    const from = byId.get(e.fromVertex ?? "");
-    const to = byId.get(e.toVertex ?? "");
-    if (!from || !to) continue;
-    const fromOt = normType(
-      typeof from.objectType === "string"
-        ? from.objectType
-        : (from as { objectType?: string }).objectType,
-    );
-    // objectType may live on symbol; use step map
-    const fromStep = from.uuid ? stepById.get(from.uuid) : undefined;
-    const toStep = to.uuid ? stepById.get(to.uuid) : undefined;
-    if (!RESPONSIBILITY_TYPES.has(normType(fromStep?.objectType ?? fromOt))) {
-      continue;
-    }
-    if (!ACTIVITY_TYPES.has(normType(toStep?.objectType))) continue;
-    const key = from.uuid!;
-    const list = roleToActivities.get(key) ?? [];
-    list.push(toStep?.title ?? to.uuid!);
-    roleToActivities.set(key, list);
-  }
   for (const [vid, acts] of roleToActivities) {
-    const uniq = [...new Set(acts)];
-    if (uniq.length > 1) {
+    if (acts.size > 1) {
       const role = stepById.get(vid);
+      const titles = [...acts.values()];
       findings.push({
         id: "role-fan-out",
         severity: "error",
         category: "methodology",
-        message: `Role "${role?.title ?? vid}" is linked to multiple activities from one canvas placement: ${uniq.join(", ")}.`,
+        message: `Role "${role?.title ?? vid}" is linked to multiple activities from one canvas placement: ${titles.join(", ")}.`,
         suggestion:
           "Place a separate role vertex under each activity (shared symbol UUID, separate placements).",
-        titles: [role?.title ?? "", ...uniq],
+        titles: [role?.title ?? "", ...titles],
         vertexIds: [vid],
       });
     }

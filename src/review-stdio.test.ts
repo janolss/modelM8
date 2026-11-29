@@ -24,7 +24,7 @@ const activity = {
 
 it("reviews a synthetic model over MCP stdio and reports backend failures", async () => {
   const requests: Array<{ method?: string; url?: string; key?: string | string[] }> = [];
-  let canvasMode: "incomplete" | "complete" | "failure" = "incomplete";
+  let canvasMode: "incomplete" | "accountable" | "complete" | "failure" = "incomplete";
   const backend = http.createServer((req, res) => {
     requests.push({ method: req.method, url: req.url, key: req.headers["x-api-key"] });
     res.setHeader("Content-Type", "application/json");
@@ -44,7 +44,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       if (canvasMode === "failure") {
         res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable", apiKey }));
       } else {
-        const complete = canvasMode === "complete";
+        const complete = canvasMode === "complete" || canvasMode === "accountable";
         res.end(
           JSON.stringify({
             vertices: complete
@@ -85,7 +85,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
                   { uuid: "out", edgeType: "flow", fromVertex: activity.uuid, toVertex: "output" },
                   {
                     uuid: "raci",
-                    edgeType: "raciresponsible",
+                    edgeType: canvasMode === "accountable" ? "raciaccountable" : "raciresponsible",
                     fromVertex: "role",
                     toVertex: activity.uuid,
                   },
@@ -165,6 +165,18 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       ]),
     });
 
+    canvasMode = "accountable";
+    const accountable = await review();
+    expect(accountable.isError).not.toBe(true);
+    const accountableText = accountable.content as Array<{ type: string; text: string }>;
+    const accountableResult = JSON.parse(accountableText[0].text);
+    expect(accountableResult.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "activity-missing-performer", vertexIds: [activity.uuid] }),
+        expect.objectContaining({ id: "orphan-performer-vertex", vertexIds: ["role"] }),
+      ]),
+    );
+
     canvasMode = "complete";
     const complete = await review();
     expect(complete.isError).not.toBe(true);
@@ -203,8 +215,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         request.url,
       );
     }
-    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(4);
-    expect(requests.filter((request) => request.url === configPath)).toHaveLength(3);
+    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);
+    expect(requests.filter((request) => request.url === configPath)).toHaveLength(4);
   } finally {
     try {
       await client?.close();

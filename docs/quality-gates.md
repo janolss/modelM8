@@ -9,6 +9,8 @@ Use these after every model and before closing an area / IMS.
 3. Re-run review until OK or a logged exception  
 4. **Activity descriptions** (detail models): if source material gives purpose/why/considerations → `update_symbol_description` per `activity.descriptionGuidance` (complement the canvas; no guessing). Otherwise leave empty.
 
+Activity performer checks require an explicit RACI_RESPONSIBLE edge between a performer and an activity; other RACI relations and inferred role associations do not count. Missing performers and performer vertices without a RACI_RESPONSIBLE edge are warnings, so `ok: true` alone does not mean that no warnings remain. Review checks the canvas, not source fidelity or whether the chosen performer is correct.
+
 ## Translations
 
 1. `update_titles` with the secondary language → sets `translated: true`  

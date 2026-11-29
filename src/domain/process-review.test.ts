@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CanvasDto, FlowStep } from "../api/types.js";
 import { reviewProcessCanvas } from "./process-review.js";
+import { buildFlowFromCanvas } from "./reader/flow-from-canvas.js";
 
 function vertex(
   uuid: string,
@@ -21,6 +22,71 @@ function vertex(
 }
 
 describe("reviewProcessCanvas", () => {
+  it("only credits a responsible edge between an activity and a performer", () => {
+    const vertices = [
+      vertex("act", "activity", 200, 120, "Handlägg"),
+      vertex("role", "role", 200, 220, "Handläggare"),
+      vertex("bo", "businessObject", 320, 120, "Ärende"),
+    ];
+    const review = (edges: NonNullable<CanvasDto["edges"]>) => {
+      const canvas = { vertices, edges };
+      return reviewProcessCanvas({
+        canvas,
+        steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+        modelKind: "process",
+      }).findings.map((finding) => finding.id);
+    };
+    for (const edge of [
+      { uuid: "e", edgeType: "raciaccountable", fromVertex: "role", toVertex: "act" },
+      { uuid: "e", edgeType: "raciresponsible", fromVertex: "bo", toVertex: "act" },
+      { uuid: "e", edgeType: "raciresponsible", fromVertex: "role", toVertex: "bo" },
+      { uuid: "e", edgeType: "raciresponsible", fromVertex: "missing", toVertex: "act" },
+    ]) {
+      const findings = review([edge]);
+      expect(findings).toContain("activity-missing-performer");
+    }
+    for (const [fromVertex, toVertex] of [
+      ["role", "act"],
+      ["act", "role"],
+    ]) {
+      const findings = review([{ uuid: "e", edgeType: "RACI_RESPONSIBLE", fromVertex, toVertex }]);
+      expect(findings).not.toContain("activity-missing-performer");
+      expect(findings).not.toContain("orphan-performer-vertex");
+    }
+  });
+
+  it("detects performer fan-out by activity vertex, including reversed edges and equal titles", () => {
+    const canvas: CanvasDto = {
+      vertices: [
+        vertex("role", "role", 100, 220, "Handläggare"),
+        vertex("act1", "activity", 100, 120, "Handlägg"),
+        vertex("act2", "activity", 300, 120, "Handlägg"),
+      ],
+      edges: [
+        { uuid: "e1", edgeType: "responsible", fromVertex: "role", toVertex: "act1" },
+        { uuid: "e2", edgeType: "responsible", fromVertex: "act2", toVertex: "role" },
+      ],
+    };
+    const result = reviewProcessCanvas({
+      canvas,
+      steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+      modelKind: "process",
+    });
+    expect(result.findings).toContainEqual(
+      expect.objectContaining({ id: "role-fan-out", vertexIds: ["role"] }),
+    );
+    canvas.edges = [
+      { uuid: "e1", edgeType: "responsible", fromVertex: "role", toVertex: "act1" },
+      { uuid: "duplicate", edgeType: "responsible", fromVertex: "role", toVertex: "act1" },
+    ];
+    const single = reviewProcessCanvas({
+      canvas,
+      steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+      modelKind: "process",
+    });
+    expect(single.findings.map((finding) => finding.id)).not.toContain("role-fan-out");
+  });
+
   it("flags missing performer and missing BO I/O on a lone activity", () => {
     const steps: FlowStep[] = [
       {
