@@ -3,11 +3,15 @@ export class TwoC8ApiError extends Error {
   readonly body: string;
 
   constructor(status: number, _body: string, method: string, path: string, cleanupFailed = false) {
-    super(
-      `2c8 API ${method} ${path} failed with ${status} (response body omitted)${
-        cleanupFailed ? "; response cleanup failed" : ""
-      }`,
-    );
+    const redirect = status >= 300 && status < 400;
+    const message = redirect
+      ? `2c8 API ${method} returned HTTP ${status} (3xx response not followed; response body omitted)`
+      : `2c8 API ${method} ${path} failed with ${status} (response body omitted)`;
+    const writeWarning =
+      redirect && ["POST", "PUT", "PATCH", "DELETE"].includes(method)
+        ? "; write outcome is unknown: the origin server may already have applied the change; verify before retrying"
+        : "";
+    super(`${message}${writeWarning}${cleanupFailed ? "; response cleanup failed" : ""}`);
     this.name = "TwoC8ApiError";
     this.status = status;
     this.body = "[omitted]";
@@ -67,7 +71,7 @@ export class TwoC8Client {
       }
     }
 
-    const init: RequestInit = { method, headers };
+    const init: RequestInit = { method, headers, redirect: "manual" };
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(options.body);

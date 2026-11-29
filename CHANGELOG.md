@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Authenticated 2c8 client requests now reject HTTP 3xx responses instead of following
+  redirects, including same-origin redirects and writes. Configure the final backend URL;
+  redirect URLs and response bodies are omitted from errors. For POST/PUT/PATCH/DELETE,
+  a 3xx means the write outcome is unknown: the origin may already have applied it.
+  Verify the backend state before retrying.
 - HTTP document-fetch and parsing errors no longer include URL, DNS, transport, or parser details.
   Malformed file-link and unsupported-scheme notes also omit the link. Resolved document metadata
   and successful content sources still include links; this does not redact other responses or logs.

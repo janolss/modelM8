@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { checkBackend } from "./doctor-backend.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -147,3 +148,48 @@ it("checks a backend only on explicit request and never exposes response or cred
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 }, 30000);
+
+it("doctor does not follow a cross-origin backend redirect", async () => {
+  let destinationCalls = 0;
+  const destination = http.createServer((_req, res) => {
+    destinationCalls++;
+    res.end("unexpected");
+  });
+  let location = "";
+  const source = http.createServer((_req, res) => {
+    res.writeHead(307, { Location: location });
+    res.end("synthetic-body-secret");
+  });
+  try {
+    await Promise.all([
+      new Promise<void>((resolve) => source.listen(0, "127.0.0.1", resolve)),
+      new Promise<void>((resolve) => destination.listen(0, "127.0.0.1", resolve)),
+    ]);
+    const sourceAddress = source.address();
+    const targetAddress = destination.address();
+    if (
+      !sourceAddress ||
+      typeof sourceAddress === "string" ||
+      sourceAddress.address !== "127.0.0.1" ||
+      !targetAddress ||
+      typeof targetAddress === "string" ||
+      targetAddress.address !== "127.0.0.1"
+    ) {
+      throw new Error("Test servers must bind to IPv4 loopback");
+    }
+    const base = `http://127.0.0.1:${sourceAddress.port}`;
+    location = `http://127.0.0.1:${targetAddress.port}/synthetic-url-secret`;
+    const result = await checkBackend(base, "synthetic-api-secret");
+    expect(result).toBe("backend returned a redirect (HTTP 307); not followed");
+    expect(result).not.toContain("synthetic");
+    expect(result).not.toContain(base);
+    expect(destinationCalls).toBe(0);
+  } finally {
+    source.closeAllConnections();
+    destination.closeAllConnections();
+    await Promise.all([
+      new Promise<void>((resolve) => source.close(() => resolve())),
+      new Promise<void>((resolve) => destination.close(() => resolve())),
+    ]);
+  }
+});
