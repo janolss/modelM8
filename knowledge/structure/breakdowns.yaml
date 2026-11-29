@@ -10,7 +10,10 @@ guidance:
   - >
     Overview FLOW business objects between processes must match detail handoffs
     (previous detail OUTPUT = next detail INPUT, same symbol). Validate with
-    validate_process_map_bridges before create_process_map.
+    validate_process_map_bridges before create_process_map. A handoff between
+    two detailed processes cannot be verified by matching titles: the overview
+    BO and both detail scopes must provide the same symbol UUID. Missing UUIDs
+    leave the handoff unverified.
 writeFormat:
   description: >
     POST body on the DETAIL model (broken-down-from). The symbol UUID is the

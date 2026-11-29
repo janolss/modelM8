@@ -1363,8 +1363,12 @@ export class ProcessReader {
       if (prevDetail && nextDetail) {
         const prevIo = await loadScope(prevDetail);
         const nextIo = await loadScope(nextDetail);
-        const inPrevAsOutput = this.matchBo(node, prevIo.outputs);
-        const inNextAsInput = this.matchBo(node, nextIo.inputs);
+        const matchSymbolId = (candidates: Array<{ symbolId?: string }>) =>
+          node.symbolId && candidates.some((candidate) => candidate.symbolId === node.symbolId)
+            ? { hit: true, by: "symbolId" as const }
+            : { hit: false, by: null };
+        const inPrevAsOutput = matchSymbolId(prevIo.outputs);
+        const inNextAsInput = matchSymbolId(nextIo.inputs);
         const strictOk = inPrevAsOutput.hit && inNextAsInput.hit;
         checks.push({
           kind: "handoff",
@@ -1380,10 +1384,11 @@ export class ProcessReader {
         });
         if (!strictOk) {
           errors.push(
-            `HANDOFF: overview BO "${node.title}" between "${prev?.title}" and "${next?.title}" ` +
-              `must be OUTPUT of detail ${prevDetail} AND INPUT of detail ${nextDetail} ` +
-              `(same symbol). prevOutputs=[${prevIo.outputs.map((o) => o.title).join(", ")}]; ` +
-              `nextInputs=[${nextIo.inputs.map((o) => o.title).join(", ")}].`,
+            `HANDOFF: cannot verify overview BO "${node.title}" between "${prev?.title}" and "${next?.title}" ` +
+              `as OUTPUT of detail ${prevDetail} AND INPUT of detail ${nextDetail} with the same symbol UUID. ` +
+              `Overview symbolId=${node.symbolId ?? "missing"}; ` +
+              `prevOutputs=[${prevIo.outputs.map((o) => `${o.title} (${o.symbolId ?? "missing UUID"})`).join(", ")}]; ` +
+              `nextInputs=[${nextIo.inputs.map((o) => `${o.title} (${o.symbolId ?? "missing UUID"})`).join(", ")}].`,
           );
         }
       }

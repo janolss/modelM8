@@ -139,7 +139,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
     "validate_process_map_bridges",
     {
       description:
-        "Validate overview SCOPE: each process's left/right BO must match that detail's inputs/outputs; handoff BO = prev OUTPUT ∩ next INPUT (same symbol). Call before create if building chain manually; prefer create_process_map(detailModelIds) instead.",
+        "Validate overview SCOPE: each process's left/right BO must match that detail's inputs/outputs; a handoff between two detailed processes is verified only when its symbolId matches both detail scopes. Matching titles or missing UUIDs do not establish the same symbol. Call before create if building chain manually; prefer create_process_map(detailModelIds) instead.",
       inputSchema: {
         repositoryId,
         chain: z
@@ -147,7 +147,11 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
             z.object({
               kind: z.enum(["businessObject", "process"]),
               title: z.string().min(1),
-              symbolId: uuid.optional(),
+              symbolId: uuid
+                .optional()
+                .describe(
+                  "Symbol UUID; required to verify a handoff between two detailed processes",
+                ),
               detailModelId: uuid.optional(),
             }),
           )
