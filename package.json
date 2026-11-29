@@ -1,6 +1,6 @@
 {
   "name": "modelm8",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "modelM8 — methodology-driven MCP server for consuming and creating 2c8 process models",
   "type": "module",
   "main": "dist/index.js",
