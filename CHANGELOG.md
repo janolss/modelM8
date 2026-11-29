@@ -54,6 +54,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 
+## [2.0.2] - 2026-11-29
+
+### Fixed
+
+- Process reviews use explicit responsibility edges when checking activity performers and role branches.
+- Process-map bridge validation requires shared symbol UUIDs in the overview and both detail models;
+  matching titles alone are not sufficient.
+
+### Changed
+
+- Added synthetic packaged STDIO tests for write-scope enforcement and bridge identity. These tests
+  do not verify real 2c8 backend semantics or writes through JAIne.
+
 ## [2.0.1] - 2026-11-29
 
 ### Added
