@@ -37,7 +37,8 @@ any optional settings. See the [migration guide](docs/getting-started.md#migrati
 After building, `node dist/index.js --version` prints the installed package version, and
 `node dist/index.js doctor` checks local prerequisites without starting MCP. The installed
 `modelm8` command and bundled launcher accept the same arguments; see
-[diagnostics](docs/getting-started.md#diagnostics).
+[diagnostics](docs/getting-started.md#diagnostics). To explicitly request a read-only backend
+check, use `modelm8 doctor --check-connection`; the default remains offline.
 
 | Variable | Default | Description |
 |----------|---------|-------------|

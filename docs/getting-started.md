@@ -78,8 +78,9 @@ requirement, dotenv configuration, required environment variables, application c
 and methodology pack. The installed `modelm8` command and the bundled `bin/modelm8` launcher
 support the same arguments.
 
-`doctor` runs offline and does not start MCP, bind a port, contact the backend, or validate the
-API key. Standalone development runs (`npm start`, `npm run start:http`, or `npm run dev`) load
+Without options, `doctor` runs offline and does not start MCP, bind a port, contact the backend,
+or validate the API key. Standalone development runs
+(`npm start`, `npm run start:http`, or `npm run dev`) load
 `.env` from the working directory; existing environment variables take precedence. The bundled
 production launcher does not read a working-directory `.env` file. Supply its configuration
 through environment variables, for example via the process manager or container. In both modes,
@@ -88,6 +89,28 @@ not a failure; unreadable development configuration, missing required variables,
 application configuration, an unsupported Node.js version, or an unloadable knowledge pack cause
 exit status 1. Otherwise it exits 0. Status lines go to stdout without configuration values. Do not
 treat success as proof of backend connectivity or full resource integrity.
+
+For an explicit, non-mutating connection check, run
+`node dist/index.js doctor --check-connection` (or `bin/modelm8 doctor --check-connection`).
+After the local checks pass, this sends one GET to
+`<TWO_C8_BASE_URL>/api/v1/repositories?maxResults=1` with `x-api-key`, using the same read-only
+repository listing as the `list_repositories` tool. The tool describes the result as repositories
+available to the API key; the repository's [API gap analysis](dev/API-GAP-ANALYSIS.md) maps
+this tool to the backend OpenAPI. No response body or repository data is read or printed.
+The request times out after three seconds, redirects are not followed, and URLs containing
+credentials, a query, or a fragment are rejected. Only HTTP(S) URLs are accepted. Use HTTPS
+on untrusted networks; HTTP transmits the key in cleartext.
+
+An HTTP 2xx is reported as a successful response with the key sent, **not proof** that the
+backend enforced authentication: a proxy or different endpoint could also respond 2xx. HTTP
+401/403 indicate rejected access, other HTTP statuses are reported as failures, and network
+errors and timeout are reported without their underlying details. The check does not verify
+repository permissions, write access, or other API operations. It skips the request when local
+prerequisites fail, exits 1 on failure, and never starts MCP. Do not run it in unattended CI
+against a real backend or against a real backend during development. CI runs the connection
+test against a synthetic server bound to `127.0.0.1` with a synthetic API key and an isolated
+child-process environment; it never uses the real backend or inherited credentials. Run the same
+test locally with `npm test -- src/doctor-backend.test.ts`.
 
 ## Local macOS ARM64 and Linux x86_64 packages
 

@@ -9,13 +9,14 @@ import { createServer } from "./server.js";
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] === "--version" || args[0] === "doctor") {
-    if (args.length !== 1) {
-      throw new Error(`Usage: modelm8 ${args[0]}`);
-    }
     if (args[0] === "--version") {
+      if (args.length !== 1) throw new Error("Usage: modelm8 --version");
       console.log(getPackageMetadata().version);
     } else {
-      process.exitCode = runDoctor() ? 0 : 1;
+      if (args.length > 2 || (args.length === 2 && args[1] !== "--check-connection")) {
+        throw new Error("Usage: modelm8 doctor [--check-connection]");
+      }
+      process.exitCode = (await runDoctor(args.length === 2)) ? 0 : 1;
     }
     return;
   }
