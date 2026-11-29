@@ -5,6 +5,10 @@
     {
       "jaine": "=0.3.1",
       "jaineRevision": "fd79f704b3b02872a05cfee5742e5083f4dd814f"
+    },
+    {
+      "jaine": "=0.3.2",
+      "jaineRevision": "3053441ed97b68dd1772eddd3911840f508fb83c"
     }
   ]
 }
