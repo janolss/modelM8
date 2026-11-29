@@ -380,7 +380,7 @@ export class DocumentsService {
       if (link.startsWith("file:")) {
         const filePath = fileUrlToPath(link);
         if (!filePath) {
-          return { note: `Could not parse file URL: ${link}` };
+          return { note: "Could not parse file URL" };
         }
         try {
           const allowedPath = await assertFilePathAllowed(filePath, allowedFileRoots);
@@ -400,11 +400,11 @@ export class DocumentsService {
           source = link;
         } catch (error) {
           return {
-            note: error instanceof Error ? error.message : `HTTP fetch failed for ${link}`,
+            note: error instanceof Error ? error.message : "HTTP document fetch failed",
           };
         }
       } else {
-        return { note: `Unsupported link scheme: ${link}` };
+        return { note: "Unsupported document link scheme" };
       }
 
       if (!buffer) {
@@ -435,9 +435,12 @@ export class DocumentsService {
       return { text, source, truncated };
     } catch (error) {
       return {
-        note: `Failed to extract content: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        note:
+          link.startsWith("http://") || link.startsWith("https://")
+            ? "Failed to extract HTTP document content"
+            : `Failed to extract content: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
       };
     }
   }
