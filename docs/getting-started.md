@@ -145,8 +145,8 @@ CI checks each pinned public JAIne commit against each platform package using it
 modelM8 STDIO integration test with a synthetic backend. It runs the full bundled distribution
 startup test only on macOS ARM64: the specified JAIne 0.3.0 and 0.3.1 revisions explicitly
 reject Linux bundles. Passing the Linux STDIO test does not mean those JAIne revisions can run
-modelM8 as a bundled distribution on Linux. The existing release workflow still builds and checks
-only macOS ARM64; Linux packages are not published by it. Each commit must be
+modelM8 as a bundled distribution on Linux; a Linux JAIne bundle has not yet been released.
+Each commit must be
 reachable from a public branch or tag. To update the declaration, change
 `scripts/jaine-compatibility.json` and verify each corresponding JAIne
 integration; do not broaden the constraint based on untested versions. Existing modelM8 releases
@@ -163,10 +163,12 @@ node scripts/test-jaine-compatibility.mjs /absolute/path/modelm8-runtime-macos-a
 ```
 
 Pushing a version tag matching the package version (for example, `v1.6.0`) starts the release
-workflow. It builds and tests the macOS ARM64 package, then attaches the archive and checksum to a
-GitHub Release. If the release already exists, its notes are preserved and only missing assets
-are uploaded. Existing assets must match the locally verified SHA-256 digests; mismatches stop
-publication rather than overwriting them. The release manifest records the tag as its build
+workflow. It builds and tests both macOS ARM64 and Linux x86_64 packages on their native runners,
+including the JAIne checks above, before attaching both archives and their checksums to a GitHub
+Release. Existing releases are not retroactively updated. If the release already exists, its notes
+are preserved and only missing assets are uploaded. Existing assets must be fully uploaded and
+match the locally verified SHA-256 digests; duplicate or mismatched assets stop publication
+rather than being overwritten. The release manifest records the tag as its build
 identifier. Release archives are not cryptographically signed; verify their published SHA-256
 checksum before use.
 
