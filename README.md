@@ -115,6 +115,12 @@ Requires Node.js 26+. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security
 
 PRs / pushes to `main` run `.github/workflows/ci.yml`.
 
+The `review-stdio` integration test starts a real MCP STDIO process against a
+strict, read-only synthetic loopback backend. It exercises process review findings,
+a corrected canvas, and a backend failure. It does not test a real 2c8 server,
+JAIne, bundled distribution, document enrichment, overview scope, or writes; it
+does not validate the synthetic responses against a live 2c8 API.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).  
