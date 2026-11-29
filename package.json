@@ -21,6 +21,7 @@
     "dev": "tsx src/index.ts",
     "dev:http": "tsx src/index.ts --http",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "npm run build",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome check .",

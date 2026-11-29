@@ -114,7 +114,7 @@ remains read-only.
 npm run dev:http
 npm run typecheck
 npm run lint            # Biome
-npm run test            # Vitest
+npm run test            # build + Vitest
 npm run ci              # typecheck + lint + test (same as PR CI)
 ```
 
@@ -131,6 +131,10 @@ strict, read-only synthetic loopback backend. It exercises process review findin
 a corrected canvas, and a backend failure. It does not test a real 2c8 server,
 JAIne, bundled distribution, document enrichment, overview scope, or writes; it
 does not validate the synthetic responses against a live 2c8 API.
+
+The `bridges-stdio` test runs the built MCP server against a read-only synthetic
+loopback backend, checking bridge identity, conflicting UUIDs and missing UUIDs.
+It verifies modelM8's handling of synthetic responses, not actual 2c8 API semantics.
 
 ## License
 
