@@ -22,7 +22,10 @@ it("serves MCP over stdio with bundled knowledge from another working directory"
     const cwd = path.join(temp, "working");
     fs.mkdirSync(app);
     fs.mkdirSync(path.join(cwd, "knowledge"), { recursive: true });
-    fs.writeFileSync(path.join(cwd, ".env"), "MODELM8_TEST_ENV=loaded\n");
+    fs.writeFileSync(
+      path.join(cwd, ".env"),
+      "TWO_C8_BASE_URL=https://example.invalid/mt-backend\nTWO_C8_API_KEY=test-key\n",
+    );
     fs.copyFileSync(path.join(root, "package.json"), path.join(app, "package.json"));
     fs.cpSync(path.join(root, "knowledge"), path.join(app, "knowledge"), { recursive: true });
     fs.symlinkSync(path.join(root, "node_modules"), path.join(app, "node_modules"), "junction");
@@ -38,12 +41,26 @@ it("serves MCP over stdio with bundled knowledge from another working directory"
       { cwd: root, stdio: "pipe" },
     );
 
+    const productionEnv = { PATH: process.env.PATH, MODELM8_ENV: "production" };
+    for (const args of [[], ["--http"]]) {
+      const missingEnv = spawnSync(
+        process.execPath,
+        [path.join(app, "dist", "index.js"), ...args],
+        {
+          cwd,
+          env: productionEnv,
+          encoding: "utf8",
+          timeout: 5000,
+        },
+      );
+      expect(missingEnv.status).toBe(1);
+      expect(missingEnv.stderr).toContain("Missing required environment variable: TWO_C8_BASE_URL");
+      expect(missingEnv.stdout).toBe("");
+    }
+
     const child = spawn(process.execPath, [path.join(app, "dist", "index.js")], {
       cwd,
-      env: {
-        TWO_C8_BASE_URL: "https://example.invalid/mt-backend",
-        TWO_C8_API_KEY: "test-key",
-      },
+      env: { PATH: process.env.PATH },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const closed = new Promise<void>((resolve, reject) => {
@@ -140,8 +157,7 @@ it("serves MCP over stdio with bundled knowledge from another working directory"
     const http = spawn(process.execPath, [path.join(app, "dist", "index.js"), "--http"], {
       cwd,
       env: {
-        TWO_C8_BASE_URL: "https://example.invalid/mt-backend",
-        TWO_C8_API_KEY: "test-key",
+        PATH: process.env.PATH,
         PORT: String(address.port),
         HOST: "127.0.0.1",
       },

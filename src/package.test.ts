@@ -88,6 +88,44 @@ it.skipIf(!archive)(
       expect(fs.existsSync(path.join(app, "node_modules", "typescript"))).toBe(false);
       expect(fs.existsSync(path.join(root, "runtime", "LICENSE"))).toBe(true);
 
+      const command = path.join(root, "bin", "modelm8");
+      const secret = "packaged-dotenv-secret";
+      fs.writeFileSync(
+        path.join(cwd, ".env"),
+        `TWO_C8_BASE_URL=https://example.invalid/mt-backend\nTWO_C8_API_KEY=${secret}\n`,
+      );
+      const version = spawnSync(command, ["--version"], {
+        cwd,
+        env: { PATH: emptyPath },
+        encoding: "utf8",
+      });
+      expect(version.status).toBe(0);
+      expect(version.stdout).toBe(`${manifest.version}\n`);
+      expect(version.stderr).toBe("");
+      const dotenvIgnored = spawnSync(command, ["doctor"], {
+        cwd,
+        env: { PATH: emptyPath },
+        encoding: "utf8",
+      });
+      expect(dotenvIgnored.status).toBe(1);
+      expect(dotenvIgnored.stdout).toContain("OK dotenv loading disabled for packaged production");
+      expect(dotenvIgnored.stdout).toContain("FAIL TWO_C8_BASE_URL is missing");
+      expect(dotenvIgnored.stdout).toContain("FAIL TWO_C8_API_KEY is missing");
+      expect(dotenvIgnored.stdout).not.toContain(secret);
+      expect(dotenvIgnored.stderr).toBe("");
+      const doctor = spawnSync(command, ["doctor"], {
+        cwd,
+        env: {
+          PATH: emptyPath,
+          TWO_C8_BASE_URL: "https://example.invalid/mt-backend",
+          TWO_C8_API_KEY: "test-key",
+        },
+        encoding: "utf8",
+      });
+      expect(doctor.status).toBe(0);
+      expect(doctor.stdout).toContain("OK methodology knowledge pack loaded");
+      expect(doctor.stderr).toBe("");
+
       const transport = new StdioClientTransport({
         command: path.join(root, "bin", "modelm8"),
         cwd,

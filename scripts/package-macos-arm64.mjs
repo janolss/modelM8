@@ -163,6 +163,7 @@ try {
     path.join(bin, "modelm8"),
     `#!/bin/sh
 set -eu
+export MODELM8_ENV=production
 script_dir=\${0%/*}
 if [ "$script_dir" = "$0" ]; then script_dir=.; fi
 root=$(CDPATH= cd "$script_dir/.." && pwd -P)
