@@ -10,6 +10,12 @@ import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
+const target =
+  process.platform === "darwin" && process.arch === "arm64"
+    ? "macos-arm64"
+    : process.platform === "linux" && process.arch === "x64"
+      ? "linux-x64"
+      : undefined;
 const runtimeLock = JSON.parse(
   fs.readFileSync(
     fileURLToPath(new URL("../scripts/node-runtime-lock.json", import.meta.url)),
@@ -49,6 +55,7 @@ it.skipIf(!archive)(
     if (!archive) {
       throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
     }
+    if (!target) throw new Error("Unsupported package test platform");
     const checksum = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
     expect(fs.readFileSync(`${archive}.sha256`, "utf8")).toBe(
       `${checksum}  ${path.basename(archive)}\n`,
@@ -66,8 +73,13 @@ it.skipIf(!archive)(
       expect(manifest).toMatchObject({
         name: "modelM8",
         build: process.env.MODELM8_BUILD ?? "local",
-        target: "macos-arm64",
-        runtime: { name: "node", version: runtimeLock.version, sha256: runtimeLock.sha256 },
+        target,
+        runtime: {
+          name: "node",
+          version: runtimeLock.version,
+          sha256:
+            target === "macos-arm64" ? runtimeLock.sha256 : runtimeLock.additionalTargets[target],
+        },
         compatibility: jaineCompatibility,
       });
       const bundledVersion = execFileSync(path.join(root, "runtime", "node"), ["--version"], {
@@ -173,47 +185,65 @@ it.skipIf(!archive)(
   30000,
 );
 
-it.skipIf(
-  process.platform !== "darwin" ||
-    process.arch !== "arm64" ||
-    process.versions.node !== runtimeLock.version,
-)("rejects a Node archive whose checksum differs from the lock", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
-  try {
-    const badArchive = path.join(temp, "node.tar.xz");
-    const output = path.join(temp, "modelm8.tar.gz");
-    fs.writeFileSync(badArchive, "invalid archive");
-    const script = fileURLToPath(new URL("../scripts/package-macos-arm64.mjs", import.meta.url));
-    const result = spawnSync(process.execPath, [script, output], {
+it.skipIf(!target || process.versions.node !== runtimeLock.version)(
+  "rejects a Node archive whose checksum differs from the lock",
+  () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
+    try {
+      const badArchive = path.join(temp, "node.tar.xz");
+      const output = path.join(temp, "modelm8.tar.gz");
+      fs.writeFileSync(badArchive, "invalid archive");
+      const script = fileURLToPath(new URL(`../scripts/package-${target}.mjs`, import.meta.url));
+      const result = spawnSync(process.execPath, [script, output], {
+        encoding: "utf8",
+        env: { ...process.env, MODELM8_NODE_ARCHIVE: badArchive },
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("Node.js archive checksum mismatch");
+      expect(fs.existsSync(output)).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(!archive || !target || process.versions.node !== runtimeLock.version)(
+  "does not overwrite an existing package",
+  () => {
+    if (!archive) {
+      throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
+    }
+    const script = new URL(`../scripts/package-${target}.mjs`, import.meta.url);
+    const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
       encoding: "utf8",
-      env: { ...process.env, MODELM8_NODE_ARCHIVE: badArchive },
     });
+
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("Node.js archive checksum mismatch");
-    expect(fs.existsSync(output)).toBe(false);
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
+    expect(result.stderr).toContain("Output archive or checksum already exists");
+  },
+);
 
-it.skipIf(
-  !archive ||
-    process.platform !== "darwin" ||
-    process.arch !== "arm64" ||
-    process.versions.node !== runtimeLock.version,
-)("does not overwrite an existing package", () => {
-  if (!archive) {
-    throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
-  }
-  const script = new URL("../scripts/package-macos-arm64.mjs", import.meta.url);
-  const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
-    encoding: "utf8",
-  });
-  expect(result.error).toBeUndefined();
-  expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain("Output archive or checksum already exists");
-});
+it.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
+  "rejects Linux packaging on macOS",
+  () => {
+    const script = fileURLToPath(new URL("../scripts/package-linux-x64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "unused.tar.gz"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("requires a native linux x64");
+  },
+);
+
+it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
+  "rejects macOS packaging on Linux",
+  () => {
+    const script = fileURLToPath(new URL("../scripts/package-macos-arm64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "unused.tar.gz"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("requires a native darwin arm64");
+  },
+);
 
 it("rejects an untested JAIne revision", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-revision-test-"));
