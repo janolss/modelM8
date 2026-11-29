@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";
-import { getPackageMetadata, runDoctor } from "./doctor.js";
+import { runDoctor } from "./doctor.js";
 import { loadRuntimeEnvironment } from "./environment.js";
 import { startHttpServer } from "./http.js";
+import { getPackageMetadata } from "./package-metadata.js";
 import { createServer } from "./server.js";
 
 async function main(): Promise<void> {

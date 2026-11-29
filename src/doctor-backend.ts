@@ -1,3 +1,5 @@
+import { BACKEND_REDIRECT_MODE } from "./api/redirect-policy.js";
+
 const TIMEOUT_MS = 3000;
 
 export async function checkBackend(baseUrl: string, apiKey: string): Promise<string> {
@@ -29,7 +31,7 @@ export async function checkBackend(baseUrl: string, apiKey: string): Promise<str
     const response = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json", "x-api-key": apiKey },
-      redirect: "manual",
+      redirect: BACKEND_REDIRECT_MODE,
       signal: controller.signal,
     });
     controller.abort();

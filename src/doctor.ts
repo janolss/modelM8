@@ -1,14 +1,8 @@
-import { createRequire } from "node:module";
 import { loadConfig } from "./config.js";
 import { checkBackend } from "./doctor-backend.js";
 import { loadRuntimeEnvironment } from "./environment.js";
 import { loadMethodologyPack } from "./methodology/loader.js";
-
-const require = createRequire(import.meta.url);
-
-export function getPackageMetadata(): { version: string; engines: { node: string } } {
-  return require("../package.json") as { version: string; engines: { node: string } };
-}
+import { getPackageMetadata } from "./package-metadata.js";
 
 export async function runDoctor(checkConnection = false): Promise<boolean> {
   let ok = true;
