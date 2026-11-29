@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only MCP diagnostic capability resource reports the package version, CLI diagnostic
+  support and 2c8 API redirect policy without contacting the backend. Its declarations do
+  not authenticate the server or enable JAIne's 2c8 doctor check.
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
 - `verify_process_coverage`: match `title` / `titleContains` / `code` against **all** language titles by default (optional `languageId`); fixes SV register vs EN default after translation (Inera loop3)
 - `create_process_map` threeBand: `layout.coreProcessIds` — peer L1/areas as core-band chevrons without FLOW (no shared BO); band-append + create-only supported

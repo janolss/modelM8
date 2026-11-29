@@ -112,6 +112,45 @@ test against a synthetic server bound to `127.0.0.1` with a synthetic API key an
 child-process environment; it never uses the real backend or inherited credentials. Run the same
 test locally with `npm test -- src/doctor-backend.test.ts`.
 
+### MCP diagnostic capabilities
+
+Both STDIO and HTTP advertise the read-only JSON resource
+`modelm8://diagnostics/capabilities` through `resources/list`. Reading it does not call
+2c8, test authentication, expose configuration values, or change state. For schema version 1
+the response contains:
+
+```json
+{
+  "schemaVersion": 1,
+  "server": { "name": "modelM8", "version": "<installed package version>" },
+  "diagnostics": {
+    "offlineDoctor": { "interface": "cli", "default": true },
+    "backendCheck": { "interface": "cli", "optIn": true, "method": "GET" },
+    "mcpBackendCheck": false
+  },
+  "backendRedirects": {
+    "scope": ["2c8-api-client", "cli-backend-check"],
+    "fetchMode": "manual",
+    "response": "reject-3xx"
+  }
+}
+```
+
+The version comes from the same package metadata as MCP `serverInfo`; an unreleased build
+can have the same version as an older release. Detect the resource and schema explicitly;
+do not infer support from the version alone. The redirect policy describes this implementation's
+authenticated 2c8 API client and CLI backend check, not document fetching, HTTP MCP transport,
+proxies, or a backend's own actions. The CLI declaration does not mean that a remote MCP
+client can execute the CLI or perform a backend diagnostic through MCP.
+
+These are **server-reported claims**, not proof of server identity, deployment integrity,
+configuration, backend authentication, or safe behavior of an arbitrary endpoint. HTTP
+requests are stateless and can reach different instances; a separate STDIO process or restart
+can also differ. Clients must establish trust and binding independently and fail closed on
+missing, malformed, unknown or mismatched declarations. This resource does not enable
+JAIne's blocked 2c8 doctor check. HTTP access follows the existing MCP authorization
+configuration; an unprotected endpoint exposes this information to its callers.
+
 ## Local macOS ARM64 and Linux x86_64 packages
 
 For development, a local package can be built on macOS ARM64 or Linux x86_64 using the exact native Node.js

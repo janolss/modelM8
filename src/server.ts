@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TwoC8Client } from "./api/twoc8-client.js";
 import type { AppConfig } from "./config.js";
@@ -11,15 +10,14 @@ import {
   createWriteScopeFromConfig,
   type WriteScope,
 } from "./domain/write-scope.js";
+import { registerDiagnosticCapability } from "./mcp/diagnostic-capability.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerMethodologyPrompts } from "./mcp/prompts.js";
 import { registerMethodologyResources } from "./mcp/resources.js";
 import { loadMethodologyPack } from "./methodology/loader.js";
+import { getPackageMetadata } from "./package-metadata.js";
 import type { ToolContext } from "./tools/context.js";
 import { registerAllTools } from "./tools/index.js";
-
-const require = createRequire(import.meta.url);
-const packageJson = require("../package.json") as { version: string };
 
 export interface CreateServerOptions {
   /** Process-wide write scope. Required for HTTP so lock survives across requests. */
@@ -28,11 +26,12 @@ export interface CreateServerOptions {
 
 export function createServer(config: AppConfig, options: CreateServerOptions = {}): McpServer {
   const pack = loadMethodologyPack(config.knowledgeDir);
+  const version = getPackageMetadata().version;
 
   const server = new McpServer(
     {
       name: "modelM8",
-      version: packageJson.version,
+      version,
     },
     {
       instructions: SERVER_INSTRUCTIONS,
@@ -68,6 +67,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
   };
 
   registerMethodologyResources(server, pack);
+  registerDiagnosticCapability(server, version);
   registerMethodologyPrompts(server);
   registerAllTools(server, ctx);
 

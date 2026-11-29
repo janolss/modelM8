@@ -1,3 +1,5 @@
+import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
+
 export class TwoC8ApiError extends Error {
   readonly status: number;
   readonly body: string;
@@ -71,7 +73,7 @@ export class TwoC8Client {
       }
     }
 
-    const init: RequestInit = { method, headers, redirect: "manual" };
+    const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE };
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(options.body);
