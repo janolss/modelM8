@@ -54,6 +54,15 @@ try {
   if (!isDeepStrictEqual(validateJaineCompatibility(manifest.compatibility), compatibility)) {
     throw new Error("Package compatibility metadata does not match the JAIne test");
   }
+  const macos = process.platform === "darwin" && process.arch === "arm64";
+  const linux = process.platform === "linux" && process.arch === "x64";
+  if (!macos && !linux) {
+    throw new Error(`Unsupported JAIne test platform: ${process.platform}-${process.arch}`);
+  }
+  const target = macos ? "macos-arm64" : "linux-x64";
+  if (manifest.target !== target) {
+    throw new Error(`Package target mismatch: expected ${target}, got ${manifest.target}`);
+  }
   execFileSync(
     "cargo",
     ["+1.98.1", "test", "--locked", "packaged_modelm8_stdio_with_mock_backend", "--", "--ignored"],
@@ -66,16 +75,20 @@ try {
       stdio: "inherit",
     },
   );
-  execFileSync("cargo", ["+1.98.1", "build", "--locked"], {
-    cwd: path.join(jaine, "agent-rs"),
-    stdio: "inherit",
-  });
-  const bin = path.join(temp, "bin");
-  mkdirSync(bin);
-  copyFileSync(path.join(metadata.target_directory, "debug", "jaine-agent"), path.join(bin, "jaine-agent"));
-  execFileSync("/usr/bin/python3", [path.join(jaine, "agent-rs/scripts/verify_distribution.py"), temp], {
-    stdio: "inherit",
-  });
+  if (macos) {
+    execFileSync("cargo", ["+1.98.1", "build", "--locked"], {
+      cwd: path.join(jaine, "agent-rs"),
+      stdio: "inherit",
+    });
+    const bin = path.join(temp, "bin");
+    mkdirSync(bin);
+    copyFileSync(path.join(metadata.target_directory, "debug", "jaine-agent"), path.join(bin, "jaine-agent"));
+    execFileSync("/usr/bin/python3", [path.join(jaine, "agent-rs/scripts/verify_distribution.py"), temp], {
+      stdio: "inherit",
+    });
+  } else {
+    console.log("Bundled distribution verification skipped: declared JAIne revisions support only macOS ARM64 bundles; Linux STDIO integration was tested.");
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

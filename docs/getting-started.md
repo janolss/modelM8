@@ -89,9 +89,9 @@ application configuration, an unsupported Node.js version, or an unloadable know
 exit status 1. Otherwise it exits 0. Status lines go to stdout without configuration values. Do not
 treat success as proof of backend connectivity or full resource integrity.
 
-## Local macOS ARM64 package
+## Local macOS ARM64 and Linux x86_64 packages
 
-For development, a local package can be built on macOS ARM64 using the exact native Node.js
+For development, a local package can be built on macOS ARM64 or Linux x86_64 using the exact native Node.js
 version in `.nvmrc`, npm, and the project's installed development dependencies:
 
 ```bash
@@ -100,23 +100,37 @@ MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-macos-arm64.tar.gz \
   npm test -- src/package.test.ts
 ```
 
-The builder downloads the exact macOS ARM64 Node.js archive from `nodejs.org` and verifies its
+On Linux x86_64 (the CI job targets Ubuntu 24.04), use:
+
+```bash
+node scripts/package-linux-x64.mjs /absolute/path/modelm8-runtime-linux-x64.tar.gz
+MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-linux-x64.tar.gz \
+  npm test -- src/package.test.ts
+```
+
+The Linux package uses the official glibc-based Node.js runtime and native production
+dependencies. It is not a musl/Alpine package; support for other distributions, older glibc
+versions, and Linux ARM64 has not been established. Build and test on the target architecture;
+cross-compilation is not supported.
+
+The builder downloads the exact platform-specific Node.js archive from `nodejs.org` and verifies its
 SHA-256 against `scripts/node-runtime-lock.json` before extraction. It uses that runtime and its npm
 to install locked production dependencies into an isolated directory without running install
 scripts, then compiles the application. It needs access to Node.js and the npm registry; it does not
 use the user's npm configuration. For an offline runtime download, `MODELM8_NODE_ARCHIVE` may point
 to an existing Node.js archive, which is checked against the same locked checksum.
 
-The locked checksum for Node.js 26.8.1 was checked against Node.js's signed release manifest using
-the release key fingerprint recorded in the lock file and the
+The original macOS checksum for Node.js 26.8.1 was checked against Node.js's signed release
+manifest using the release key fingerprint recorded in the lock file and the
 [Node.js release keys](https://github.com/nodejs/release-keys). When updating the lock, verify the
 new signed manifest and release key before recording the new checksum; the builder verifies the
-pinned checksum, not the PGP signature on each run.
+pinned checksum, not the PGP signature on each run. The Linux checksum matches that upstream
+manifest but its signature has not been independently reverified for this change.
 
 The builder refuses to overwrite an existing archive or checksum. The archive contains
 `modelm8/bin/modelm8`, the runtime, application resources, licenses, and a manifest. Local builds
 identify themselves as `local`. A SHA-256 checksum is written alongside the archive. CI builds the
-package twice and checks for identical bytes on the same macOS runner and toolchain; this does not
+package twice and checks for identical bytes on the same runner and toolchain; this does not
 guarantee identical bytes across different operating-system or compression-tool versions.
 
 The manifest's `compatibility.jaine` is an exact version constraint, not a version range.
@@ -127,9 +141,12 @@ unique. The primary entry remains available for older agents.
 The current declaration covers `=0.3.0` and `=0.3.1` at their recorded revisions; it does
 not establish compatibility with other revisions carrying the same development version or with
 other JAIne versions.
-Both CI and the release workflow check out each pinned public JAIne commit and run its packaged
-modelM8 integration test and distribution startup test against the newly built archive before
-publishing. Each commit must be
+CI checks each pinned public JAIne commit against each platform package using its packaged
+modelM8 STDIO integration test with a synthetic backend. It runs the full bundled distribution
+startup test only on macOS ARM64: the specified JAIne 0.3.0 and 0.3.1 revisions explicitly
+reject Linux bundles. Passing the Linux STDIO test does not mean those JAIne revisions can run
+modelM8 as a bundled distribution on Linux. The existing release workflow still builds and checks
+only macOS ARM64; Linux packages are not published by it. Each commit must be
 reachable from a public branch or tag. To update the declaration, change
 `scripts/jaine-compatibility.json` and verify each corresponding JAIne
 integration; do not broaden the constraint based on untested versions. Existing modelM8 releases

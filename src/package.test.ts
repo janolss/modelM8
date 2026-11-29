@@ -10,6 +10,12 @@ import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
+const target =
+  process.platform === "darwin" && process.arch === "arm64"
+    ? "macos-arm64"
+    : process.platform === "linux" && process.arch === "x64"
+      ? "linux-x64"
+      : undefined;
 const runtimeLock = JSON.parse(
   fs.readFileSync(
     fileURLToPath(new URL("../scripts/node-runtime-lock.json", import.meta.url)),
@@ -49,6 +55,7 @@ it.skipIf(!archive)(
     if (!archive) {
       throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
     }
+    if (!target) throw new Error("Unsupported package test platform");
     const checksum = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
     expect(fs.readFileSync(`${archive}.sha256`, "utf8")).toBe(
       `${checksum}  ${path.basename(archive)}\n`,
@@ -66,8 +73,13 @@ it.skipIf(!archive)(
       expect(manifest).toMatchObject({
         name: "modelM8",
         build: process.env.MODELM8_BUILD ?? "local",
-        target: "macos-arm64",
-        runtime: { name: "node", version: runtimeLock.version, sha256: runtimeLock.sha256 },
+        target,
+        runtime: {
+          name: "node",
+          version: runtimeLock.version,
+          sha256:
+            target === "macos-arm64" ? runtimeLock.sha256 : runtimeLock.additionalTargets[target],
+        },
         compatibility: jaineCompatibility,
       });
       const bundledVersion = execFileSync(path.join(root, "runtime", "node"), ["--version"], {
@@ -173,47 +185,65 @@ it.skipIf(!archive)(
   30000,
 );
 
-it.skipIf(
-  process.platform !== "darwin" ||
-    process.arch !== "arm64" ||
-    process.versions.node !== runtimeLock.version,
-)("rejects a Node archive whose checksum differs from the lock", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
-  try {
-    const badArchive = path.join(temp, "node.tar.xz");
-    const output = path.join(temp, "modelm8.tar.gz");
-    fs.writeFileSync(badArchive, "invalid archive");
-    const script = fileURLToPath(new URL("../scripts/package-macos-arm64.mjs", import.meta.url));
-    const result = spawnSync(process.execPath, [script, output], {
+it.skipIf(!target || process.versions.node !== runtimeLock.version)(
+  "rejects a Node archive whose checksum differs from the lock",
+  () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
+    try {
+      const badArchive = path.join(temp, "node.tar.xz");
+      const output = path.join(temp, "modelm8.tar.gz");
+      fs.writeFileSync(badArchive, "invalid archive");
+      const script = fileURLToPath(new URL(`../scripts/package-${target}.mjs`, import.meta.url));
+      const result = spawnSync(process.execPath, [script, output], {
+        encoding: "utf8",
+        env: { ...process.env, MODELM8_NODE_ARCHIVE: badArchive },
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("Node.js archive checksum mismatch");
+      expect(fs.existsSync(output)).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(!archive || !target || process.versions.node !== runtimeLock.version)(
+  "does not overwrite an existing package",
+  () => {
+    if (!archive) {
+      throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
+    }
+    const script = new URL(`../scripts/package-${target}.mjs`, import.meta.url);
+    const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
       encoding: "utf8",
-      env: { ...process.env, MODELM8_NODE_ARCHIVE: badArchive },
     });
+
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("Node.js archive checksum mismatch");
-    expect(fs.existsSync(output)).toBe(false);
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
+    expect(result.stderr).toContain("Output archive or checksum already exists");
+  },
+);
 
-it.skipIf(
-  !archive ||
-    process.platform !== "darwin" ||
-    process.arch !== "arm64" ||
-    process.versions.node !== runtimeLock.version,
-)("does not overwrite an existing package", () => {
-  if (!archive) {
-    throw new Error("MODELM8_PACKAGE_ARCHIVE is required");
-  }
-  const script = new URL("../scripts/package-macos-arm64.mjs", import.meta.url);
-  const result = spawnSync(process.execPath, [fileURLToPath(script), archive], {
-    encoding: "utf8",
-  });
-  expect(result.error).toBeUndefined();
-  expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain("Output archive or checksum already exists");
-});
+it.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
+  "rejects Linux packaging on macOS",
+  () => {
+    const script = fileURLToPath(new URL("../scripts/package-linux-x64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "unused.tar.gz"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("requires a native linux x64");
+  },
+);
+
+it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
+  "rejects macOS packaging on Linux",
+  () => {
+    const script = fileURLToPath(new URL("../scripts/package-macos-arm64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "unused.tar.gz"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("requires a native darwin arm64");
+  },
+);
 
 it("rejects an untested JAIne revision", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-revision-test-"));
@@ -246,7 +276,7 @@ it("rejects an untested JAIne revision", () => {
   }
 });
 
-it("tests each declared revision and rejects a package with different compatibility metadata", () => {
+it("tests each declared revision and enforces platform-specific JAIne verification", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-versions-test-"));
   try {
     const checkout = path.join(temp, "jaine");
@@ -260,18 +290,23 @@ it("tests each declared revision and rejects a package with different compatibil
     fs.mkdirSync(path.join(agent, "scripts"));
     fs.writeFileSync(
       path.join(agent, "scripts", "verify_distribution.py"),
-      `import json
-import os
-import sys
-with open(os.path.join(sys.argv[1], "modelm8", "manifest.json")) as f:
-    compatibility = json.load(f)["compatibility"]
-assert os.path.isfile(os.path.join(sys.argv[1], "bin", "jaine-agent"))
-assert compatibility["jaineRevision"]
-`,
+      [
+        "import json, os, sys",
+        'if os.environ.get("TEST_FAIL_BUNDLE"): raise SystemExit("fixture bundle failed")',
+        'with open(os.path.join(sys.argv[1], "modelm8", "manifest.json")) as f:',
+        '    compatibility = json.load(f)["compatibility"]',
+        'assert os.path.isfile(os.path.join(sys.argv[1], "bin", "jaine-agent"))',
+        'assert compatibility["jaineRevision"]',
+        'with open(os.environ["TEST_LOG"], "a") as log:',
+        '    log.write("bundle\\n")',
+        "",
+      ].join("\n"),
     );
     fs.mkdirSync(scripts);
     fs.mkdirSync(binaries);
     fs.mkdirSync(packageRoot);
+    fs.mkdirSync(path.join(packageRoot, "bin"));
+    fs.writeFileSync(path.join(packageRoot, "bin", "modelm8"), "fixture");
     execFileSync("git", ["init", "--quiet", checkout]);
     const commitVersion = (version: string) => {
       fs.writeFileSync(path.join(agent, "version"), version);
@@ -313,27 +348,42 @@ const fs = require("node:fs");
 if (process.argv.includes("metadata")) {
   console.log(JSON.stringify({packages: [{name: "jaine-agent", version: fs.readFileSync("version", "utf8")}], target_directory: process.env.TEST_TARGET}));
 } else if (process.argv.includes("test")) {
-  fs.appendFileSync(process.env.TEST_LOG, fs.readFileSync("version", "utf8") + "\\n");
+  if (!process.argv.includes("packaged_modelm8_stdio_with_mock_backend") || !process.argv.includes("--ignored")) process.exit(2);
+  if (!process.env.JAINE_TEST_MODELM8_COMMAND || !fs.existsSync(process.env.JAINE_TEST_MODELM8_COMMAND)) process.exit(2);
+  fs.appendFileSync(process.env.TEST_LOG, "stdio:" + fs.readFileSync("version", "utf8") + "\\n");
+  if (process.env.TEST_FAIL_STDIO) process.exit(1);
 } else if (process.argv.includes("build")) {
+  fs.appendFileSync(process.env.TEST_LOG, "build\\n");
   fs.mkdirSync(process.env.TEST_TARGET + "/debug", { recursive: true });
   fs.writeFileSync(process.env.TEST_TARGET + "/debug/jaine-agent", "fixture");
 } else process.exit(1);
 `,
       { mode: 0o755 },
     );
-    const makeArchive = (metadata: unknown) => {
+    const makeArchive = (metadata: unknown, target: string) => {
       fs.writeFileSync(
         path.join(packageRoot, "manifest.json"),
-        JSON.stringify({ compatibility: metadata }),
+        JSON.stringify({ compatibility: metadata, target }),
       );
       execFileSync("tar", ["-czf", archivePath, "-C", temp, "modelm8"]);
       const checksum = createHash("sha256").update(fs.readFileSync(archivePath)).digest("hex");
       fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  package.tar.gz\n`);
     };
-    const run = () =>
-      spawnSync(
+    const preload = path.join(temp, "platform.mjs");
+    const run = (platform: string, arch: string, extraEnv: Record<string, string> = {}) => {
+      fs.writeFileSync(
+        preload,
+        `Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} });\nObject.defineProperty(process, "arch", { value: ${JSON.stringify(arch)} });\n`,
+      );
+      return spawnSync(
         process.execPath,
-        [path.join(scripts, "test-jaine-compatibility.mjs"), archivePath, checkout],
+        [
+          "--import",
+          preload,
+          path.join(scripts, "test-jaine-compatibility.mjs"),
+          archivePath,
+          checkout,
+        ],
         {
           encoding: "utf8",
           env: {
@@ -341,22 +391,52 @@ if (process.argv.includes("metadata")) {
             PATH: `${binaries}${path.delimiter}${process.env.PATH}`,
             TEST_LOG: log,
             TEST_TARGET: path.join(temp, "target"),
+            ...extraEnv,
           },
         },
       );
-    makeArchive(compatibility);
+    };
+    makeArchive(compatibility, "macos-arm64");
     for (const revision of [first, second]) {
       execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", revision]);
-      const result = run();
+      const result = run("darwin", "arm64");
       expect(result.stderr).toBe("");
       expect(result.status).toBe(0);
     }
-    expect(fs.readFileSync(log, "utf8")).toBe("0.3.0\n0.3.1\n");
-    makeArchive({ ...compatibility, additionalJaine: [] });
-    const mismatch = run();
+    expect(fs.readFileSync(log, "utf8")).toBe(
+      "stdio:0.3.0\nbuild\nbundle\nstdio:0.3.1\nbuild\nbundle\n",
+    );
+    fs.writeFileSync(log, "");
+    makeArchive(compatibility, "linux-x64");
+    for (const revision of [first, second]) {
+      execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", revision]);
+      const result = run("linux", "x64");
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Bundled distribution verification skipped");
+    }
+    expect(fs.readFileSync(log, "utf8")).toBe("stdio:0.3.0\nstdio:0.3.1\n");
+    const failedStdio = run("linux", "x64", { TEST_FAIL_STDIO: "1" });
+    expect(failedStdio.status).not.toBe(0);
+    expect(fs.readFileSync(log, "utf8")).toBe("stdio:0.3.0\nstdio:0.3.1\nstdio:0.3.1\n");
+    fs.writeFileSync(log, "");
+    const targetMismatch = run("darwin", "arm64");
+    expect(targetMismatch.status).not.toBe(0);
+    expect(targetMismatch.stderr).toContain("Package target mismatch");
+    const unsupported = run("linux", "arm64");
+    expect(unsupported.status).not.toBe(0);
+    expect(unsupported.stderr).toContain("Unsupported JAIne test platform");
+    expect(fs.readFileSync(log, "utf8")).toBe("");
+    makeArchive(compatibility, "macos-arm64");
+    const failedBundle = run("darwin", "arm64", { TEST_FAIL_BUNDLE: "1" });
+    expect(failedBundle.status).not.toBe(0);
+    expect(failedBundle.stderr).toContain("fixture bundle failed");
+    expect(fs.readFileSync(log, "utf8")).toBe("stdio:0.3.1\nbuild\n");
+    makeArchive({ ...compatibility, additionalJaine: [] }, "linux-x64");
+    const mismatch = run("linux", "x64");
     expect(mismatch.status).not.toBe(0);
     expect(mismatch.stderr).toContain("Package compatibility metadata does not match");
-    expect(fs.readFileSync(log, "utf8")).toBe("0.3.0\n0.3.1\n");
+    expect(fs.readFileSync(log, "utf8")).toBe("stdio:0.3.1\nbuild\n");
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
