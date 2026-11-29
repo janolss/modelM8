@@ -35,6 +35,7 @@ TWO_C8_WRITE_MODE=direct
 | `TWO_C8_WRITE_MODE` | `draft` (safer; still needs write-scope lock) or `direct` (sandbox/dev) |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | Default `true` — call `lock_write_repository` before writes |
 | `TWO_C8_ALLOW_DELETES` | Leave `false` unless you truly need `delete_model` |
+| `MODELM8_ENV` | `development` loads `.env`; the bundled launcher forces `production` and ignores it |
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
@@ -57,6 +58,25 @@ npm start
 ```
 
 Health check: `GET http://127.0.0.1:3000/health` → `{ "ok": true }` (no write-scope or policy fields).
+
+## Diagnostics
+
+After building, use `node dist/index.js --version` to print the version in the installed
+application's `package.json`. Use `node dist/index.js doctor` to check the Node.js engine
+requirement, dotenv configuration, required environment variables, application configuration
+and methodology pack. The installed `modelm8` command and the bundled `bin/modelm8` launcher
+support the same arguments.
+
+`doctor` runs offline and does not start MCP, bind a port, contact the backend, or validate the
+API key. Standalone development runs (`npm start`, `npm run start:http`, or `npm run dev`) load
+`.env` from the working directory; existing environment variables take precedence. The bundled
+production launcher does not read a working-directory `.env` file. Supply its configuration
+through environment variables, for example via the process manager or container. In both modes,
+explicit environment variables are read the same way. An absent development `.env` is a warning,
+not a failure; unreadable development configuration, missing required variables, invalid
+application configuration, an unsupported Node.js version, or an unloadable knowledge pack cause
+exit status 1. Otherwise it exits 0. Status lines go to stdout without configuration values. Do not
+treat success as proof of backend connectivity or full resource integrity.
 
 ## Local macOS ARM64 package
 

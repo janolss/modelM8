@@ -29,6 +29,14 @@ npm run build
 npm run start:http     # http://127.0.0.1:3000/mcp
 ```
 
+The standalone development commands load `.env` from the working directory. The bundled
+production launcher does not; provide its configuration through environment variables.
+
+After building, `node dist/index.js --version` prints the installed package version, and
+`node dist/index.js doctor` checks local prerequisites without starting MCP. The installed
+`modelm8` command and bundled launcher accept the same arguments; see
+[diagnostics](docs/getting-started.md#diagnostics).
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TWO_C8_BASE_URL` | *(required)* | MT backend |
@@ -42,6 +50,7 @@ npm run start:http     # http://127.0.0.1:3000/mcp
 | `TWO_C8_WRITE_UNLOCK_PHRASE` | *(empty)* | Operator phrase for unlock when mode is `confirm_phrase` |
 | `TWO_C8_WRITE_DENY_REPOSITORY_IDS` | *(empty)* | Comma-separated UUIDs that can never be written |
 | `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Comma-separated repo names that can never be locked/created |
+| `MODELM8_ENV` | `development` | `development` loads working-directory `.env`; the bundled launcher forces `production` and ignores it |
 | `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
 | `MCP_HTTP_AUTH_TOKEN` | *(empty)* | When set, `POST /mcp` requires `Authorization: Bearer …` |

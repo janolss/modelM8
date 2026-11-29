@@ -7,7 +7,7 @@ modelM8 speaks **MCP**. Any agent or IDE that can call an MCP server works.
 | Mode | When | Endpoint / start |
 |---|---|---|
 | **HTTP** | Client points at a URL | `http://127.0.0.1:3000/mcp` (or your host/port) |
-| **stdio** | Client starts `node dist/index.js` | Process reads env from `.env` / environment variables |
+| **stdio** | Client starts `node dist/index.js` | Development reads `.env` / environment variables; bundled production uses environment variables only |
 
 Start HTTP mode:
 
@@ -15,7 +15,7 @@ Start HTTP mode:
 npm run start:http
 ```
 
-If `.env` has `MCP_HTTP_AUTH_TOKEN`, the MCP client must send `Authorization: Bearer <token>` on `POST /mcp`. Loopback without a token is fine for local use; beyond loopback, set the token (see [getting-started](getting-started.md)).
+Standalone development runs load `.env` from the working directory in both HTTP and stdio modes. The bundled production launcher ignores that file and uses explicitly supplied environment variables. If `MCP_HTTP_AUTH_TOKEN` is configured, the MCP client must send `Authorization: Bearer <token>` on `POST /mcp`. Loopback without a token is fine for local use; beyond loopback, set the token (see [getting-started](getting-started.md)).
 
 ## Checklist after connecting
 
