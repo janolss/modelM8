@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolving documents, a read-only `POST`, no longer requires a write-scope lock. Only the exact document resolve path with plain path segments is exempt; all mutating calls remain gated.
+
 ### Added
 
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
