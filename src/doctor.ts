@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { loadConfig } from "./config.js";
+import { checkBackend } from "./doctor-backend.js";
 import { loadRuntimeEnvironment } from "./environment.js";
 import { loadMethodologyPack } from "./methodology/loader.js";
 
@@ -9,7 +10,7 @@ export function getPackageMetadata(): { version: string; engines: { node: string
   return require("../package.json") as { version: string; engines: { node: string } };
 }
 
-export function runDoctor(): boolean {
+export async function runDoctor(checkConnection = false): Promise<boolean> {
   let ok = true;
   function report(status: "OK" | "WARN" | "FAIL", message: string): void {
     console.log(`${status} ${message}`);
@@ -45,9 +46,10 @@ export function runDoctor(): boolean {
     }
   }
 
+  let config: ReturnType<typeof loadConfig> | undefined;
   if (!missing) {
     try {
-      loadConfig([]);
+      config = loadConfig([]);
       report("OK", "application configuration accepted");
     } catch {
       report("FAIL", "application configuration invalid; check PORT");
@@ -59,6 +61,19 @@ export function runDoctor(): boolean {
     report("OK", "methodology knowledge pack loaded");
   } catch {
     report("FAIL", "methodology knowledge pack could not be loaded; check KNOWLEDGE_DIR and files");
+  }
+
+  if (checkConnection) {
+    if (!ok || !config) {
+      report("FAIL", "backend check skipped because local prerequisites failed");
+    } else {
+      const error = await checkBackend(config.baseUrl, config.apiKey);
+      if (error) {
+        report("FAIL", error);
+      } else {
+        report("OK", "backend returned HTTP success for repository listing; API key sent");
+      }
+    }
   }
 
   return ok;
