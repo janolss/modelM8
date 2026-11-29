@@ -43,6 +43,8 @@ check, use `modelm8 doctor --check-connection`; the default remains offline.
 Authenticated 2c8 API requests, including writes, do not follow HTTP 3xx responses,
 even on the same origin. A redirect is reported as an error without its URL or body.
 Configure `TWO_C8_BASE_URL` to use the final backend endpoint rather than a redirecting URL.
+For POST, PUT, PATCH and DELETE, a 3xx response leaves the write outcome unknown: the
+origin server may already have applied the change. Verify the backend state before retrying.
 
 | Variable | Default | Description |
 |----------|---------|-------------|

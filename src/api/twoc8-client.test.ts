@@ -84,6 +84,13 @@ it("never follows same-origin or cross-origin 3xx responses for reads or mutatio
         expect((error as TwoC8ApiError).status).toBe(code);
         expect((error as Error).message).toContain(`HTTP ${code}`);
         expect((error as Error).message).toContain("not followed");
+        if (method === "GET") {
+          expect((error as Error).message).not.toContain("write outcome");
+        } else {
+          expect((error as Error).message).toContain("write outcome is unknown");
+          expect((error as Error).message).toContain("origin server may already have applied");
+          expect((error as Error).message).toContain("verify before retrying");
+        }
         expect(JSON.stringify(error)).not.toContain(secret);
         expect((error as Error).stack).not.toContain(secret);
         expect((error as Error).message).not.toContain(base);
@@ -123,6 +130,27 @@ it("never follows same-origin or cross-origin 3xx responses for reads or mutatio
 });
 
 describe("TwoC8Client errors", () => {
+  it("propagates the unknown write outcome to MCP without exposing redirect data", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        () =>
+          new Response(secret, {
+            status: 307,
+            headers: { Location: `https://${secret}/destination` },
+          }),
+      ),
+    );
+    const client = new TwoC8Client(`https://${secret}.invalid`, secret);
+    const result = await runTool(() =>
+      client.request({ method: "PATCH", path: `/private-${secret}`, body: { value: secret } }),
+    );
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain("write outcome is unknown");
+    expect(JSON.stringify(result)).toContain("verify before retrying");
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
   it("reports all 3xx statuses without exposing paths or cancellation errors", async () => {
     const response = new Response(secret, {
       status: 300,
