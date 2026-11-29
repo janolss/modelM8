@@ -40,6 +40,10 @@ After building, `node dist/index.js --version` prints the installed package vers
 [diagnostics](docs/getting-started.md#diagnostics). To explicitly request a read-only backend
 check, use `modelm8 doctor --check-connection`; the default remains offline.
 
+Authenticated 2c8 API requests, including writes, do not follow HTTP 3xx responses,
+even on the same origin. A redirect is reported as an error without its URL or body.
+Configure `TWO_C8_BASE_URL` to use the final backend endpoint rather than a redirecting URL.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TWO_C8_BASE_URL` | *(required)* | MT backend |
