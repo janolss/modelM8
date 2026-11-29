@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
+import { checkPackagedWrites } from "./packaged-write-check.js";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
 const target =
@@ -178,6 +179,7 @@ it.skipIf(!archive)(
         await client.close();
       }
       expect(errors).toEqual([]);
+      await checkPackagedWrites(command, cwd, emptyPath);
     } finally {
       fs.rmSync(temp, { recursive: true, force: true });
     }
