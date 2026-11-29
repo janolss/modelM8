@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TwoC8Client } from "../api/twoc8-client.js";
+import { TwoC8Client } from "../api/twoc8-client.js";
 import { DocumentsService } from "./documents.js";
+import { assertClientWriteScope, WriteScope } from "./write-scope.js";
 
 function mockClient(handler: (opts: Record<string, unknown>) => unknown): TwoC8Client {
   return {
@@ -13,6 +14,48 @@ describe("DocumentsService", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.doUnmock("pdf-parse");
+  });
+
+  it("resolves document names and links with writes enabled but no repository lock", async () => {
+    const scope = new WriteScope({
+      requireLockBeforeWrite: true,
+      autoLockOnCreate: true,
+      unlockMode: "restart",
+      denyRepositoryIds: [],
+      denyRepositoryNames: [],
+    });
+    const client = new TwoC8Client("https://example.invalid", "synthetic-key");
+    client.setBeforeMutatingRequest((options) => assertClientWriteScope(scope, options));
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            documentId: { source: "mt.documents", id: "document-key" },
+            title: "Synthetic document",
+            link: "https://example.invalid/document",
+          },
+        ]),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await new DocumentsService(client).resolveDocuments({
+      repositoryId: "repo",
+      languageId: "lang",
+      documentKeys: ["document-key"],
+    });
+    expect(result.documents[0]).toMatchObject({
+      id: "document-key",
+      title: "Synthetic document",
+      link: "https://example.invalid/document",
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledWith(
+      new URL(
+        "https://example.invalid/api/v1/repositories/repo/documents/sources/mt.documents/documents/resolve",
+      ),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(scope.snapshot().locked).toBe(false);
   });
 
   it("returns safe fetch notes without changing resolved links or successful content", async () => {
