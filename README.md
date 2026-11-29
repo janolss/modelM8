@@ -30,7 +30,9 @@ npm run start:http     # http://127.0.0.1:3000/mcp
 ```
 
 The standalone development commands load `.env` from the working directory. The bundled
-production launcher does not; provide its configuration through environment variables.
+production launcher does not. **Upgrading to 2.0.0:** move the settings previously supplied
+by `.env` into the launch environment, including `TWO_C8_BASE_URL`, `TWO_C8_API_KEY`, and
+any optional settings. See the [migration guide](docs/getting-started.md#migrating-to-200).
 
 After building, `node dist/index.js --version` prints the installed package version, and
 `node dist/index.js doctor` checks local prerequisites without starting MCP. The installed

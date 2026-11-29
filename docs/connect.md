@@ -15,7 +15,7 @@ Start HTTP mode:
 npm run start:http
 ```
 
-Standalone development runs load `.env` from the working directory in both HTTP and stdio modes. The bundled production launcher ignores that file and uses explicitly supplied environment variables. If `MCP_HTTP_AUTH_TOKEN` is configured, the MCP client must send `Authorization: Bearer <token>` on `POST /mcp`. Loopback without a token is fine for local use; beyond loopback, set the token (see [getting-started](getting-started.md)).
+Standalone development runs load `.env` from the working directory in both HTTP and stdio modes. As of 2.0.0, the bundled production launcher ignores that file and uses explicitly supplied environment variables; configure these in the MCP client's launch environment when migrating (see [migration guide](getting-started.md#migrating-to-200)). If `MCP_HTTP_AUTH_TOKEN` is configured, the MCP client must send `Authorization: Bearer <token>` on `POST /mcp`. Loopback without a token is fine for local use; beyond loopback, set the token (see [getting-started](getting-started.md)).
 
 ## Checklist after connecting
 
