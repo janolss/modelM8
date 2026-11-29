@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.2] - 2026-11-29
 
+### Added
+
+- The package compatibility manifest includes the JAIne 0.3.3 candidate revision.
+
 ### Fixed
 
 - Process reviews use explicit responsibility edges when checking activity performers and role branches.

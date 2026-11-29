@@ -9,6 +9,10 @@
     {
       "jaine": "=0.3.2",
       "jaineRevision": "3053441ed97b68dd1772eddd3911840f508fb83c"
+    },
+    {
+      "jaine": "=0.3.3",
+      "jaineRevision": "977cf6b4b3552cd4c21673eb6740944bbbc293d7"
     }
   ]
 }
