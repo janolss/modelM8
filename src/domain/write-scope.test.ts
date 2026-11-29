@@ -106,6 +106,38 @@ describe("extractCreatedRepositoryId", () => {
 });
 
 describe("assertClientWriteScope", () => {
+  it("allows document resolution without affecting write scope enforcement", () => {
+    const s = scope();
+    const path =
+      "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve";
+    const request = {
+      method: "POST",
+      path,
+      pathParams: { repositoryId: "repo-b", sourceId: "mt.documents" },
+    };
+    expect(() => assertClientWriteScope(s, request)).not.toThrow();
+    expect(s.snapshot().locked).toBe(false);
+    s.lock({ repositoryId: "repo-a" });
+    expect(() => assertClientWriteScope(s, request)).not.toThrow();
+    expect(() => assertClientWriteScope(s, { ...request, method: "DELETE" })).toThrow(
+      /outside write scope/,
+    );
+    expect(() => assertClientWriteScope(s, { ...request, path: `${path}/other` })).toThrow(
+      /outside write scope/,
+    );
+    for (const sourceId of ["..", "x/y", "%2e%2e", "x\\y"]) {
+      expect(() =>
+        assertClientWriteScope(s, { ...request, pathParams: { repositoryId: "repo-b", sourceId } }),
+      ).toThrow(/outside write scope/);
+    }
+    expect(() =>
+      assertClientWriteScope(s, {
+        ...request,
+        path: "/api/v1/repositories/{repositoryId}/mt-documents",
+      }),
+    ).toThrow(/outside write scope/);
+  });
+
   it("checks mutating pathParams and ignores GET", () => {
     const s = scope();
     s.lock({ repositoryId: "repo-a" });

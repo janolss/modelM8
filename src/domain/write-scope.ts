@@ -303,6 +303,10 @@ function normalizedApiPath(path: string | undefined): string {
   return (path ?? "").split("?")[0]?.replace(/\/+$/, "") || "";
 }
 
+function safePathSegment(value: string | undefined): boolean {
+  return Boolean(value && value !== "." && value !== ".." && !/[/%\\]/.test(value));
+}
+
 export function isDraftApiPath(path: string | undefined): boolean {
   return /\/repositories\/draft(\/|$)/i.test(path ?? "");
 }
@@ -325,7 +329,14 @@ export function assertClientWriteScope(
   },
 ): void {
   const method = (options.method ?? "GET").toUpperCase();
-  if (!MUTATING.has(method)) {
+  if (
+    !MUTATING.has(method) ||
+    (method === "POST" &&
+      options.path ===
+        "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve" &&
+      safePathSegment(options.pathParams?.repositoryId) &&
+      safePathSegment(options.pathParams?.sourceId))
+  ) {
     return;
   }
 
