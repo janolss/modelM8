@@ -45,6 +45,17 @@ Without `KNOWLEDGE_DIR`, modelM8 loads the `knowledge` directory bundled with th
 not a `knowledge` directory in the current working directory. Set `KNOWLEDGE_DIR` explicitly
 to use a different pack.
 
+## Migrating to 2.0.0
+
+The bundled production launcher no longer reads `.env` from the working directory. If you
+previously used that file, configure `TWO_C8_BASE_URL`, `TWO_C8_API_KEY`, and any optional
+settings in the environment passed to the launcher by your MCP client, process manager, or
+container, then restart it. Use the platform's secret management for the API key. Run
+`bin/modelm8 doctor` in that same environment to check the configuration without connecting to
+the backend. Setting `MODELM8_ENV=development` does not change the bundled launcher's behavior:
+it forces production mode. Standalone development commands still load `.env` by default;
+explicit environment variables take precedence.
+
 ## Build and start
 
 ```bash

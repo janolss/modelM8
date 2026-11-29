@@ -54,6 +54,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 
+## [2.0.0] - 2026-11-29
+
+### Breaking changes
+
+- The bundled production launcher no longer loads `.env` from the working directory. Before
+  upgrading, move required settings (`TWO_C8_BASE_URL`, `TWO_C8_API_KEY`) and any optional
+  settings into the environment supplied by the MCP client, process manager, or container.
+  Keep secrets in an appropriate secret store. The launcher forces `MODELM8_ENV=production`;
+  standalone development runs still load `.env` by default.
+
+### Added
+
+- `modelm8 --version` prints the installed package version.
+- `modelm8 doctor` checks local prerequisites offline without starting the MCP server or
+  exposing configuration values.
+
 ## [1.3.1] - 2026-11-22
 
 ### Fixed
