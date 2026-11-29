@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +12,9 @@ import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
 import { checkPackagedWrites } from "./test-support/packaged-write-check.js";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
+const packageVersion = JSON.parse(
+  fs.readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"),
+).version;
 const target =
   process.platform === "darwin" && process.arch === "arm64"
     ? "macos-arm64"
@@ -73,6 +77,7 @@ it.skipIf(!archive)(
       const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
       expect(manifest).toMatchObject({
         name: "modelM8",
+        version: packageVersion,
         build: process.env.MODELM8_BUILD ?? "local",
         target,
         runtime: {
@@ -141,12 +146,24 @@ it.skipIf(!archive)(
       expect(doctor.stdout).toContain("OK methodology knowledge pack loaded");
       expect(doctor.stderr).toBe("");
 
+      let backendRequests = 0;
+      const backend = http.createServer((_req, res) => {
+        backendRequests++;
+        res.writeHead(500).end();
+      });
+      await new Promise<void>((resolve, reject) => {
+        backend.once("error", reject);
+        backend.listen(0, "127.0.0.1", resolve);
+      });
+      const address = backend.address();
+      if (!address || typeof address === "string") throw new Error("Missing backend address");
+      const backendUrl = `http://127.0.0.1:${address.port}/synthetic`;
       const transport = new StdioClientTransport({
         command: path.join(root, "bin", "modelm8"),
         cwd,
         env: {
           PATH: emptyPath,
-          TWO_C8_BASE_URL: "https://example.invalid/mt-backend",
+          TWO_C8_BASE_URL: backendUrl,
           TWO_C8_API_KEY: "test-key",
         },
         stderr: "pipe",
@@ -160,6 +177,33 @@ it.skipIf(!archive)(
           name: "modelM8",
           version: manifest.version,
         });
+        const diagnostics = await client.readResource(
+          { uri: "modelm8://diagnostics/capabilities" },
+          { timeout: 5000 },
+        );
+        expect(diagnostics.contents).toHaveLength(1);
+        expect(diagnostics.contents[0]).toMatchObject({
+          uri: "modelm8://diagnostics/capabilities",
+          mimeType: "application/json",
+        });
+        const capability = JSON.parse(diagnostics.contents[0].text as string);
+        expect(capability).toEqual({
+          schemaVersion: 1,
+          server: { name: "modelM8", version: manifest.version },
+          diagnostics: {
+            offlineDoctor: { interface: "cli", default: true },
+            backendCheck: { interface: "cli", optIn: true, method: "GET" },
+            mcpBackendCheck: false,
+          },
+          backendRedirects: {
+            scope: ["2c8-api-client", "cli-backend-check"],
+            fetchMode: "manual",
+            response: "reject-3xx",
+          },
+        });
+        expect(JSON.stringify(diagnostics)).not.toContain("test-key");
+        expect(JSON.stringify(diagnostics)).not.toContain(backendUrl);
+        expect(backendRequests).toBe(0);
         expect(await client.listTools(undefined, { timeout: 5000 })).toMatchObject({
           tools: expect.arrayContaining([expect.objectContaining({ name: "list_repositories" })]),
         });
@@ -179,6 +223,10 @@ it.skipIf(!archive)(
         });
       } finally {
         await client.close();
+        backend.closeAllConnections();
+        await new Promise<void>((resolve, reject) =>
+          backend.close((error) => (error ? reject(error) : resolve())),
+        );
       }
       expect(errors).toEqual([]);
       await checkPackagedWrites(command, cwd, emptyPath);
