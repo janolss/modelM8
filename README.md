@@ -103,6 +103,11 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - Writes gated by `TWO_C8_ALLOW_WRITES`; deletes by `TWO_C8_ALLOW_DELETES`
 - Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — one target repo per process; draft creates and deletes also require the lock; `create_repository` only when unlocked
 
+The packaged MCP STDIO tests exercise one description update against a synthetic loopback
+backend, including disabled writes, scope rejection, an explicitly locked target and a 3xx
+with unknown outcome. They do not verify the real 2c8 API or writes through JAIne; JAIne
+remains read-only.
+
 ## Development
 
 ```bash
