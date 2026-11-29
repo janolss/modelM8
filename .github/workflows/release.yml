@@ -9,8 +9,18 @@ permissions:
   contents: read
 
 jobs:
-  macos-package:
-    runs-on: macos-15
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-15
+            checksum: shasum -a 256
+          - target: linux-x64
+            runner: ubuntu-24.04
+            checksum: sha256sum
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,17 +46,17 @@ jobs:
 
       - name: Build and verify package
         run: |
-          ASSET="modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz"
-          node scripts/package-macos-arm64.mjs "$RUNNER_TEMP/$ASSET"
+          ASSET="modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz"
+          node scripts/package-${{ matrix.target }}.mjs "$RUNNER_TEMP/$ASSET"
           cd "$RUNNER_TEMP"
-          shasum -a 256 -c "$ASSET.sha256"
+          ${{ matrix.checksum }} -c "$ASSET.sha256"
         env:
           MODELM8_BUILD: ${{ github.ref_name }}
 
       - name: Test packaged server
         run: npm test -- src/package.test.ts
         env:
-          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz
+          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz
           MODELM8_BUILD: ${{ github.ref_name }}
 
       - name: Read tested JAIne revision
@@ -70,18 +80,18 @@ jobs:
           node --input-type=module -e 'import { loadJaineCompatibility } from "./scripts/jaine-compatibility.mjs"; const c = loadJaineCompatibility(); for (const entry of [c, ...(c.additionalJaine ?? [])]) console.log(entry.jaineRevision);' > "$RUNNER_TEMP/jaine-revisions"
           while IFS= read -r revision; do
             git -C "$GITHUB_WORKSPACE/jaine-compat-check" checkout --detach "$revision"
-            node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz" "$GITHUB_WORKSPACE/jaine-compat-check"
+            node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz" "$GITHUB_WORKSPACE/jaine-compat-check"
           done < "$RUNNER_TEMP/jaine-revisions"
 
       - name: Upload release assets
         uses: actions/upload-artifact@v4
         with:
-          name: modelm8-macos-arm64-release
-          path: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-macos-arm64.tar.gz*
+          name: modelm8-${{ matrix.target }}-release
+          path: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz*
           if-no-files-found: error
 
   publish:
-    needs: macos-package
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -93,6 +103,12 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: modelm8-macos-arm64-release
+          path: ${{ runner.temp }}/release
+
+      - name: Download Linux release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: modelm8-linux-x64-release
           path: ${{ runner.temp }}/release
 
       - name: Publish GitHub Release

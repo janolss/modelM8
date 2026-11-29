@@ -58,22 +58,24 @@ export function publishRelease(repo, tag, directory, gh = runGh) {
   ) {
     throw new Error("Invalid release tag; expected a v-prefixed version");
   }
-  const asset = `modelm8-${tag.slice(1)}-macos-arm64.tar.gz`;
-  const archivePath = path.join(directory, asset);
-  const checksumPath = `${archivePath}.sha256`;
-  const sha256 = createHash("sha256").update(readFileSync(archivePath)).digest("hex");
-  const checksum = readFileSync(checksumPath);
-  if (checksum.toString("utf8") !== `${sha256}  ${asset}\n`) {
-    throw new Error("Local release archive checksum mismatch");
-  }
-  const files = [
-    { name: asset, path: archivePath, sha256 },
-    {
-      name: `${asset}.sha256`,
-      path: checksumPath,
-      sha256: createHash("sha256").update(checksum).digest("hex"),
-    },
-  ];
+  const files = ["macos-arm64", "linux-x64"].flatMap((target) => {
+    const asset = `modelm8-${tag.slice(1)}-${target}.tar.gz`;
+    const archivePath = path.join(directory, asset);
+    const checksumPath = `${archivePath}.sha256`;
+    const sha256 = createHash("sha256").update(readFileSync(archivePath)).digest("hex");
+    const checksum = readFileSync(checksumPath);
+    if (checksum.toString("utf8") !== `${sha256}  ${asset}\n`) {
+      throw new Error(`Local release archive checksum mismatch: ${asset}`);
+    }
+    return [
+      { name: asset, path: archivePath, sha256 },
+      {
+        name: `${asset}.sha256`,
+        path: checksumPath,
+        sha256: createHash("sha256").update(checksum).digest("hex"),
+      },
+    ];
+  });
 
   let release = getRelease(repo, tag, gh);
   if (!release) {
