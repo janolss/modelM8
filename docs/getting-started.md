@@ -142,8 +142,11 @@ The current declaration covers `=0.3.0` and `=0.3.1` at their recorded revisions
 not establish compatibility with other revisions carrying the same development version or with
 other JAIne versions.
 CI checks each pinned public JAIne commit against each platform package using its packaged
-modelM8 integration test and distribution startup test. The existing release workflow still
-builds and checks only macOS ARM64; Linux packages are not published by it. Each commit must be
+modelM8 STDIO integration test with a synthetic backend. It runs the full bundled distribution
+startup test only on macOS ARM64: the specified JAIne 0.3.0 and 0.3.1 revisions explicitly
+reject Linux bundles. Passing the Linux STDIO test does not mean those JAIne revisions can run
+modelM8 as a bundled distribution on Linux. The existing release workflow still builds and checks
+only macOS ARM64; Linux packages are not published by it. Each commit must be
 reachable from a public branch or tag. To update the declaration, change
 `scripts/jaine-compatibility.json` and verify each corresponding JAIne
 integration; do not broaden the constraint based on untested versions. Existing modelM8 releases
