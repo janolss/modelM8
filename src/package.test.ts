@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
-import { checkPackagedWrites } from "./packaged-write-check.js";
+import { checkPackagedWrites } from "./test-support/packaged-write-check.js";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
 const target =
@@ -99,6 +99,8 @@ it.skipIf(!archive)(
       );
       expect(fs.existsSync(path.join(app, ".env"))).toBe(false);
       expect(fs.existsSync(path.join(app, "node_modules", "typescript"))).toBe(false);
+      expect(fs.existsSync(path.join(app, "dist", "test-support"))).toBe(false);
+      expect(fs.existsSync(path.join(app, "dist", "packaged-write-check.js"))).toBe(false);
       expect(fs.existsSync(path.join(root, "runtime", "LICENSE"))).toBe(true);
 
       const command = path.join(root, "bin", "modelm8");
