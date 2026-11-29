@@ -9,7 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Future version-tag releases publish verified macOS ARM64 and Linux x86_64 modelM8 packages and checksums; a Linux JAIne bundle is not yet released.
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
 - `verify_process_coverage`: match `title` / `titleContains` / `code` against **all** language titles by default (optional `languageId`); fixes SV register vs EN default after translation (Inera loop3)
 - `create_process_map` threeBand: `layout.coreProcessIds` — peer L1/areas as core-band chevrons without FLOW (no shared BO); band-append + create-only supported
@@ -52,18 +51,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Authenticated 2c8 client requests now reject HTTP 3xx responses instead of following
-  redirects, including same-origin redirects and writes. Configure the final backend URL;
-  redirect URLs and response bodies are omitted from errors. For POST/PUT/PATCH/DELETE,
-  a 3xx means the write outcome is unknown: the origin may already have applied it.
-  Verify the backend state before retrying.
-- HTTP document-fetch and parsing errors no longer include URL, DNS, transport, or parser details.
-  Malformed file-link and unsupported-scheme notes also omit the link. Resolved document metadata
-  and successful content sources still include links; this does not redact other responses or logs.
-- If cancellation fails after a streamed document exceeds its byte limit, the error reports both
-  the limit and the cancellation failure without exposing its underlying details.
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
+
+## [2.0.1] - 2026-11-29
+
+### Added
+
+- The release workflow builds and verifies macOS ARM64 and Linux x86_64 packages and checksums.
+- The package compatibility manifest includes the tested JAIne 0.3.2 candidate revision.
+
+### Security
+
+- Authenticated 2c8 requests reject HTTP 3xx instead of forwarding the API key through redirects.
+  Configure the final backend URL. Redirect URLs and response bodies are omitted from errors.
+  For writes, the origin may already have applied the change; verify before retrying.
+- 2c8 errors omit backend response bodies and raw transport details.
+- Document-fetch errors omit URL, DNS, transport and parser details. Successful content sources
+  and document metadata may still contain links.
+- A failed cancellation after a document exceeds its byte limit is reported without raw details.
 
 ## [2.0.0] - 2026-11-29
 
