@@ -42,7 +42,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       res.end("{}");
     } else if (req.url === `${modelPath}/canvas`) {
       if (canvasMode === "failure") {
-        res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable" }));
+        res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable", apiKey }));
       } else {
         const complete = canvasMode === "complete";
         res.end(
@@ -184,11 +184,15 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
     const failed = await review();
     expect(failed).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: expect.stringContaining("failed with 503") }],
+      content: [
+        {
+          type: "text",
+          text: "2c8 API GET /api/v1/repositories/{repositoryId}/models/{modelId}/canvas failed with 503 (response body omitted)",
+        },
+      ],
     });
-    expect((failed.content as Array<{ text: string }>)[0].text).toContain(
-      "synthetic canvas unavailable",
-    );
+    expect(JSON.stringify(failed)).not.toContain(apiKey);
+    expect(JSON.stringify(failed)).not.toContain("synthetic canvas unavailable");
     canvasMode = "incomplete";
     expect((await review()).isError).not.toBe(true);
 

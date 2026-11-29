@@ -2,11 +2,11 @@ export class TwoC8ApiError extends Error {
   readonly status: number;
   readonly body: string;
 
-  constructor(status: number, body: string, method: string, path: string) {
-    super(`2c8 API ${method} ${path} failed with ${status}: ${body}`);
+  constructor(status: number, _body: string, method: string, path: string) {
+    super(`2c8 API ${method} ${path} failed with ${status} (response body omitted)`);
     this.name = "TwoC8ApiError";
     this.status = status;
-    this.body = body;
+    this.body = "[omitted]";
   }
 }
 
@@ -40,12 +40,17 @@ export class TwoC8Client {
       path = path.replace(`{${key}}`, encodeURIComponent(value));
     }
 
-    const url = new URL(`${this.baseUrl}${path}`);
-    for (const [key, value] of Object.entries(options.query ?? {})) {
-      if (value === undefined || value === null || value === "") {
-        continue;
+    let url: URL;
+    try {
+      url = new URL(`${this.baseUrl}${path}`);
+      for (const [key, value] of Object.entries(options.query ?? {})) {
+        if (value === undefined || value === null || value === "") {
+          continue;
+        }
+        url.searchParams.set(key, String(value));
       }
-      url.searchParams.set(key, String(value));
+    } catch (error) {
+      throw safeRequestError(error, method, options.path);
     }
 
     const headers: Record<string, string> = {
@@ -64,10 +69,22 @@ export class TwoC8Client {
       init.body = JSON.stringify(options.body);
     }
 
-    const response = await fetch(url, init);
-    const text = await response.text();
+    let response: Response;
+    try {
+      response = await fetch(url, init);
+    } catch (error) {
+      throw safeRequestError(error, method, options.path);
+    }
     if (!response.ok) {
-      throw new TwoC8ApiError(response.status, text || response.statusText, method, path);
+      void response.body?.cancel().catch(() => {});
+      throw new TwoC8ApiError(response.status, "", method, options.path);
+    }
+
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw safeRequestError(error, method, options.path);
     }
 
     // Empty HTTP 200/204 is success for many PATCH/DELETE endpoints.
@@ -82,4 +99,9 @@ export class TwoC8Client {
       return text as T;
     }
   }
+}
+
+function safeRequestError(error: unknown, method: string, path: string): Error {
+  const message = `2c8 API ${method} ${path} request failed (connection or response read error)`;
+  return error instanceof TypeError ? new TypeError(message) : new Error(message);
 }
