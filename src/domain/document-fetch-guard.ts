@@ -111,32 +111,32 @@ export async function assertHttpUrlSafeForFetch(urlString: string): Promise<void
   try {
     url = new URL(urlString);
   } catch {
-    throw new Error(`Invalid URL: ${urlString}`);
+    throw new Error("Invalid document URL");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`Unsupported URL scheme: ${url.protocol}`);
+    throw new Error("Unsupported document URL scheme");
   }
   const host = url.hostname;
   if (isBlockedHostnameLiteral(host)) {
-    throw new Error(`Refusing to fetch private/loopback host: ${host}`);
+    throw new Error("Refusing to fetch private/loopback host");
   }
   if (!net.isIP(host)) {
     let addresses: string[];
     try {
       const lookup = await dns.lookup(host, { all: true, verbatim: true });
       addresses = lookup.map((a) => a.address);
-    } catch (err) {
-      throw new Error(
-        `DNS lookup failed for ${host}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+    } catch {
+      throw new Error("DNS lookup failed for document host");
     }
     for (const addr of addresses) {
       if (isPrivateOrLoopbackIp(addr)) {
-        throw new Error(`Refusing to fetch ${host} — resolves to private/loopback address ${addr}`);
+        throw new Error("Refusing to fetch document host: resolves to private/loopback address");
       }
     }
   }
 }
+
+class DocumentFetchError extends Error {}
 
 /**
  * Fetch URL with timeout, no redirects, and hard byte cap.
@@ -159,19 +159,23 @@ export async function fetchDocumentBytes(
       headers: { Accept: "*/*" },
     });
     if (!res.ok) {
-      throw new Error(`HTTP fetch failed with ${res.status} for ${urlString}`);
+      throw new DocumentFetchError(`HTTP document fetch failed with status ${res.status}`);
     }
     const declared = res.headers.get("content-length");
     if (declared) {
       const n = Number(declared);
       if (Number.isFinite(n) && n > maxBytes) {
-        throw new Error(`Refusing download: Content-Length ${n} exceeds ${maxBytes} bytes`);
+        throw new DocumentFetchError(
+          `Refusing download: Content-Length ${n} exceeds ${maxBytes} bytes`,
+        );
       }
     }
     if (!res.body) {
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length > maxBytes) {
-        throw new Error(`Refusing download: body ${buf.length} exceeds ${maxBytes} bytes`);
+        throw new DocumentFetchError(
+          `Refusing download: body ${buf.length} exceeds ${maxBytes} bytes`,
+        );
       }
       return buf;
     }
@@ -185,11 +189,16 @@ export async function fetchDocumentBytes(
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
-        throw new Error(`Refusing download: body exceeds ${maxBytes} bytes`);
+        throw new DocumentFetchError(`Refusing download: body exceeds ${maxBytes} bytes`);
       }
       chunks.push(value);
     }
     return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  } catch (error) {
+    if (error instanceof DocumentFetchError) throw error;
+    throw new Error(
+      controller.signal.aborted ? "HTTP document fetch timed out" : "HTTP document fetch failed",
+    );
   } finally {
     clearTimeout(timer);
   }

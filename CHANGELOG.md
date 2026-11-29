@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- HTTP document-fetch and parsing errors no longer include URL, DNS, transport, or parser details.
+  Malformed file-link and unsupported-scheme notes also omit the link. Resolved document metadata
+  and successful content sources still include links; this does not redact other responses or logs.
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 

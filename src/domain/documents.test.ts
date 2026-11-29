@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import { DocumentsService } from "./documents.js";
 
@@ -9,6 +9,73 @@ function mockClient(handler: (opts: Record<string, unknown>) => unknown): TwoC8C
 }
 
 describe("DocumentsService", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.doUnmock("pdf-parse");
+  });
+
+  it("returns safe fetch notes without changing resolved links or successful content", async () => {
+    const links = [
+      "https://?token=synthetic-invalid",
+      "https://8.8.8.8/a?token=synthetic-status",
+      "https://8.8.8.8/b?token=synthetic-transport",
+      "https://8.8.8.8/c?token=synthetic-success",
+      "ftp://example.invalid/?token=synthetic-unsupported",
+      "file://%invalid/?token=synthetic-file",
+    ];
+    const client = mockClient((opts) =>
+      String(opts.path).endsWith("/documents/resolve")
+        ? links.map((link, index) => ({ documentId: { id: String(index) }, link }))
+        : { data: [] },
+    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 401 }))
+      .mockRejectedValueOnce(new Error(`failed ${links[2]}`))
+      .mockResolvedValueOnce(new Response("document text"));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await new DocumentsService(client).getDocumentContent({
+      repositoryId: "repo",
+      documentKeys: ["key"],
+      languageId: "lang",
+    });
+    const documents = result.documents as Array<Record<string, unknown>>;
+    expect(documents.map((doc) => doc.link)).toEqual(links);
+    expect(documents.map((doc) => doc.contentNote)).toEqual([
+      "Invalid document URL",
+      "HTTP document fetch failed with status 401",
+      "HTTP document fetch failed",
+      undefined,
+      "Unsupported document link scheme",
+      "Could not parse file URL",
+    ]);
+    expect(documents[3]).toMatchObject({ content: "document text", contentSource: links[3] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not expose HTTP PDF parser error details", async () => {
+    const link = "https://8.8.8.8/test.pdf?token=synthetic-secret";
+    vi.doMock("pdf-parse", () => ({
+      PDFParse: class {
+        async getText() {
+          throw new Error(`Parser failed for ${link}`);
+        }
+      },
+    }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("synthetic PDF")));
+    const client = mockClient((opts) =>
+      String(opts.path).endsWith("/documents/resolve") ? [{ link }] : { data: [] },
+    );
+    const result = await new DocumentsService(client).getDocumentContent({
+      repositoryId: "repo",
+      documentId: "doc",
+      languageId: "lang",
+    });
+    const documents = result.documents as Array<Record<string, unknown>>;
+    expect(documents[0].contentNote).toBe("Failed to extract HTTP document content");
+  });
+
   it("createMtDocument defaults showInPanel to false when omitted", async () => {
     let posted: unknown;
     const client = mockClient((opts) => {
