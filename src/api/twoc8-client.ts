@@ -2,8 +2,12 @@ export class TwoC8ApiError extends Error {
   readonly status: number;
   readonly body: string;
 
-  constructor(status: number, _body: string, method: string, path: string) {
-    super(`2c8 API ${method} ${path} failed with ${status} (response body omitted)`);
+  constructor(status: number, _body: string, method: string, path: string, cleanupFailed = false) {
+    super(
+      `2c8 API ${method} ${path} failed with ${status} (response body omitted)${
+        cleanupFailed ? "; response cleanup failed" : ""
+      }`,
+    );
     this.name = "TwoC8ApiError";
     this.status = status;
     this.body = "[omitted]";
@@ -76,8 +80,13 @@ export class TwoC8Client {
       throw safeRequestError(error, method, options.path);
     }
     if (!response.ok) {
-      void response.body?.cancel().catch(() => {});
-      throw new TwoC8ApiError(response.status, "", method, options.path);
+      let cleanupFailed = false;
+      try {
+        await response.body?.cancel();
+      } catch {
+        cleanupFailed = true;
+      }
+      throw new TwoC8ApiError(response.status, "", method, options.path, cleanupFailed);
     }
 
     let text: string;

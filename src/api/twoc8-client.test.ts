@@ -37,6 +37,35 @@ describe("TwoC8Client errors", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("awaits a failed response cancellation without exposing its details", async () => {
+    const response = new Response(secret, { status: 503 });
+    const cancellation = Promise.withResolvers<void>();
+    const cancel = vi
+      .spyOn(response.body as ReadableStream, "cancel")
+      .mockReturnValue(cancellation.promise);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const client = new TwoC8Client("https://example.invalid", secret);
+    let settled = false;
+    const result = client.request(options).catch((error: unknown) => {
+      settled = true;
+      return error;
+    });
+
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    expect(settled).toBe(false);
+    cancellation.reject(new Error(secret));
+    const error = await result;
+    expect(error).toBeInstanceOf(TwoC8ApiError);
+    expect(error).toMatchObject({
+      status: 503,
+      body: "[omitted]",
+      message: `2c8 API GET ${path} failed with 503 (response body omitted); response cleanup failed`,
+    });
+    expect(JSON.stringify(error)).not.toContain(secret);
+    expect((error as Error).stack).not.toContain(secret);
+    expect((error as Error).cause).toBeUndefined();
+  });
+
   it.each([new TypeError(secret), new Error(secret)])(
     "omits transport failure details without changing its error class",
     async (failure) => {
