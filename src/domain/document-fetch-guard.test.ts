@@ -97,6 +97,22 @@ describe("document-fetch-guard", () => {
     );
   });
 
+  it("reports cancellation failure without exposing its details when the body exceeds the limit", async () => {
+    const url = "https://8.8.8.8/doc?token=synthetic-secret";
+    const cancel = vi.fn().mockRejectedValue(new Error(`cancellation failed for ${url}`));
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("too long"));
+      },
+      cancel,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+    await expect(fetchDocumentBytes(url, { maxBytes: 3 })).rejects.toThrow(
+      /^Refusing download: body exceeds 3 bytes; stream cancellation failed$/,
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("detects private and loopback IPv4", () => {
     expect(isPrivateOrLoopbackIp("127.0.0.1")).toBe(true);
     expect(isPrivateOrLoopbackIp("10.1.2.3")).toBe(true);

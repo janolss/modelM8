@@ -188,7 +188,13 @@ export async function fetchDocumentBytes(
       if (!value) continue;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
+        try {
+          await reader.cancel();
+        } catch {
+          throw new DocumentFetchError(
+            `Refusing download: body exceeds ${maxBytes} bytes; stream cancellation failed`,
+          );
+        }
         throw new DocumentFetchError(`Refusing download: body exceeds ${maxBytes} bytes`);
       }
       chunks.push(value);
