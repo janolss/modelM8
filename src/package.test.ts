@@ -492,4 +492,5 @@ if (process.argv.includes("metadata")) {
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
-});
+  // Spawns many processes; slow macOS runners exceed the 5 s default.
+}, 30000);
