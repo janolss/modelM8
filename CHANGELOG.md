@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Resolving documents, a read-only `POST`, no longer requires a write-scope lock. Only the exact document resolve path with plain path segments is exempt; all mutating calls remain gated.
-
 ### Added
 
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
@@ -58,13 +54,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 
-## [2.0.3] - Unreleased
+## [2.0.3] - 2026-11-30
 
 ### Added
 
 - Read-only MCP diagnostic capability resource reports the package version, CLI diagnostic
   support and 2c8 API redirect policy without contacting the backend. Its declarations do
   not authenticate the server or enable JAIne's 2c8 doctor check.
+
+### Fixed
+
+- Resolving documents, a read-only `POST`, no longer requires a write-scope lock. Only the exact
+  document resolve path with plain path segments is exempt; all mutating calls remain gated.
 
 ## [2.0.2] - 2026-11-29
 
