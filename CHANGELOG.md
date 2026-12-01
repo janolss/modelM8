@@ -54,6 +54,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 
+## [2.0.5] - 2026-12-01
+
+### Added
+
+- The package compatibility manifest includes the JAIne 0.5.0 candidate revision.
+  The server and its tools are unchanged from 2.0.4.
+
+### Changed
+
+- The bundled `cross-spawn` dependency is updated from 7.0.6 to 7.1.2. Its changes harden
+  argument escaping on Windows.
+
 ## [2.0.4] - 2026-12-01
 
 ### Added
