@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -83,9 +90,13 @@ try {
     const bin = path.join(temp, "bin");
     mkdirSync(bin);
     copyFileSync(path.join(metadata.target_directory, "debug", "jaine-agent"), path.join(bin, "jaine-agent"));
-    execFileSync("/usr/bin/python3", [path.join(jaine, "agent-rs/scripts/verify_distribution.py"), temp], {
-      stdio: "inherit",
-    });
+    // Later JAIne revisions verify a whole distribution with their lock and Copilot CLI,
+    // and have a separate check for the agent beside a package they do not pin yet.
+    const pairCheck = path.join(jaine, "agent-rs/scripts/verify_modelm8_pair.py");
+    const verification = existsSync(pairCheck)
+      ? pairCheck
+      : path.join(jaine, "agent-rs/scripts/verify_distribution.py");
+    execFileSync("/usr/bin/python3", [verification, temp], { stdio: "inherit" });
   } else {
     console.log("Bundled distribution verification skipped: declared JAIne revisions support only macOS ARM64 bundles; Linux STDIO integration was tested.");
   }
