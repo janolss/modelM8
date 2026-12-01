@@ -340,20 +340,22 @@ it("tests each declared revision and enforces platform-specific JAIne verificati
     const log = path.join(temp, "cargo-test-log");
     fs.mkdirSync(agent, { recursive: true });
     fs.mkdirSync(path.join(agent, "scripts"));
-    fs.writeFileSync(
-      path.join(agent, "scripts", "verify_distribution.py"),
+    const verification = (name: string, entry: string) =>
       [
-        "import json, os, sys",
-        'if os.environ.get("TEST_FAIL_BUNDLE"): raise SystemExit("fixture bundle failed")',
-        'with open(os.path.join(sys.argv[1], "modelm8", "manifest.json")) as f:',
-        '    compatibility = json.load(f)["compatibility"]',
-        'assert os.path.isfile(os.path.join(sys.argv[1], "bin", "jaine-agent"))',
-        'assert compatibility["jaineRevision"]',
-        'with open(os.environ["TEST_LOG"], "a") as log:',
-        '    log.write("bundle\\n")',
-        "",
-      ].join("\n"),
-    );
+        path.join(agent, "scripts", name),
+        [
+          "import json, os, sys",
+          'if os.environ.get("TEST_FAIL_BUNDLE"): raise SystemExit("fixture bundle failed")',
+          'with open(os.path.join(sys.argv[1], "modelm8", "manifest.json")) as f:',
+          '    compatibility = json.load(f)["compatibility"]',
+          'assert os.path.isfile(os.path.join(sys.argv[1], "bin", "jaine-agent"))',
+          'assert compatibility["jaineRevision"]',
+          'with open(os.environ["TEST_LOG"], "a") as log:',
+          `    log.write("${entry}\\n")`,
+          "",
+        ].join("\n"),
+      ] as const;
+    fs.writeFileSync(...verification("verify_distribution.py", "bundle"));
     fs.mkdirSync(scripts);
     fs.mkdirSync(binaries);
     fs.mkdirSync(packageRoot);
@@ -380,6 +382,8 @@ it("tests each declared revision and enforces platform-specific JAIne verificati
       }).trim();
     };
     const first = commitVersion("0.3.0");
+    // A revision with a check of its own for the agent and modelM8 is checked with that.
+    fs.writeFileSync(...verification("verify_modelm8_pair.py", "pair"));
     const second = commitVersion("0.3.1");
     const compatibility = {
       jaine: "=0.3.0",
@@ -456,7 +460,7 @@ if (process.argv.includes("metadata")) {
       expect(result.status).toBe(0);
     }
     expect(fs.readFileSync(log, "utf8")).toBe(
-      "stdio:0.3.0\nbuild\nbundle\nstdio:0.3.1\nbuild\nbundle\n",
+      "stdio:0.3.0\nbuild\nbundle\nstdio:0.3.1\nbuild\npair\n",
     );
     fs.writeFileSync(log, "");
     makeArchive(compatibility, "linux-x64");

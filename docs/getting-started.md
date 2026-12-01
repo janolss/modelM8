@@ -216,6 +216,10 @@ do not acquire this metadata. JAIne checks the declared version before starting 
 modelM8. A local package
 includes the declaration but has not necessarily passed the cross-project test.
 
+On macOS ARM64 the test also runs the revision's own verification on the built agent and the
+package: `agent-rs/scripts/verify_modelm8_pair.py` when the revision has it, and otherwise
+`agent-rs/scripts/verify_distribution.py`.
+
 To run the cross-project test locally for each entry, use Rust 1.98.1 and a clean checkout of
 the corresponding pinned JAIne revision:
 
