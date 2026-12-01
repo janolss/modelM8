@@ -200,12 +200,12 @@ The manifest's `compatibility.jaine` is an exact version constraint, not a versi
 Additional tested versions can be declared in `compatibility.additionalJaine` as an array
 of objects with the same `jaine` and `jaineRevision` fields. Each version and revision must be
 unique. The primary entry remains available for older agents.
-The current declaration covers `=0.3.0` and `=0.3.1` at their recorded revisions; it does
-not establish compatibility with other revisions carrying the same development version or with
-other JAIne versions.
+`scripts/jaine-compatibility.json` lists the declared versions and their revisions; the
+declaration does not establish compatibility with other revisions carrying the same development
+version or with other JAIne versions.
 CI checks each pinned public JAIne commit against each platform package using its packaged
-modelM8 STDIO integration test with a synthetic backend. It runs the full bundled distribution
-startup test only on macOS ARM64: the specified JAIne 0.3.0 and 0.3.1 revisions explicitly
+modelM8 STDIO integration test with a synthetic backend. It also tests the built agent beside
+the package, only on macOS ARM64: the JAIne 0.3.0 and 0.3.1 revisions explicitly
 reject Linux bundles. Passing the Linux STDIO test does not mean those JAIne revisions can run
 modelM8 as a bundled distribution on Linux; a Linux JAIne bundle has not yet been released.
 Each commit must be
@@ -216,9 +216,12 @@ do not acquire this metadata. JAIne checks the declared version before starting 
 modelM8. A local package
 includes the declaration but has not necessarily passed the cross-project test.
 
-On macOS ARM64 the test also runs the revision's own verification on the built agent and the
+On macOS ARM64 the test runs the revision's own verification on the built agent and the
 package: `agent-rs/scripts/verify_modelm8_pair.py` when the revision has it, and otherwise
-`agent-rs/scripts/verify_distribution.py`.
+`agent-rs/scripts/verify_distribution.py`. The pair check covers the version gate, one chat
+turn against a synthetic backend and `jaine-agent doctor --modelm8`. It does not cover a whole
+JAIne distribution: its lock file, Copilot CLI, web mode or start file. JAIne verifies those
+after it has locked the published package.
 
 To run the cross-project test locally for each entry, use Rust 1.98.1 and a clean checkout of
 the corresponding pinned JAIne revision:
