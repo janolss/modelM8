@@ -146,6 +146,39 @@ describe("assertClientWriteScope", () => {
     ).toThrow(/outside write scope/);
   });
 
+  it("lets query, list, matrix and relation execution through while locked elsewhere or unlocked", () => {
+    for (const locked of [false, true]) {
+      const s = scope();
+      if (locked) s.lock({ repositoryId: "repo-a" });
+      for (const [path, pathParams] of [
+        ["/api/v1/repositories/{repositoryId}/queries/execute", { repositoryId: "repo-b" }],
+        ["/api/v1/repositories/{repositoryId}/lists/execute", { repositoryId: "repo-b" }],
+        [
+          "/api/v1/repositories/{repositoryId}/lists/{listId}/execute",
+          { repositoryId: "repo-b", listId: "l1" },
+        ],
+        [
+          "/api/v1/repositories/{repositoryId}/matrices/{matrixId}/execute",
+          { repositoryId: "repo-b", matrixId: "m1" },
+        ],
+        ["/api/v1/repositories/{repositoryId}/relations/execute", { repositoryId: "repo-b" }],
+        [
+          "/api/v1/repositories/{repositoryId}/relations/{relationId}/execute",
+          { repositoryId: "repo-b", relationId: "r1" },
+        ],
+      ] as const) {
+        expect(() => assertClientWriteScope(s, { method: "POST", path, pathParams })).not.toThrow();
+      }
+      expect(() =>
+        assertClientWriteScope(s, {
+          method: "POST",
+          path: "/api/v1/repositories/{repositoryId}/matrices",
+          pathParams: { repositoryId: "repo-b" },
+        }),
+      ).toThrow(/Write blocked/);
+    }
+  });
+
   it("allows document resolution without affecting write scope enforcement", () => {
     const s = scope();
     const path =

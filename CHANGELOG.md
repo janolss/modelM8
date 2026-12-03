@@ -75,11 +75,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The write scope refuses every mutating call to the 2c8 Lite draft repository, locked or not.
-- Relation script checks (`POST …/relations/check`, `…/relations/{relationId}/check`) pass the write scope like document resolution, since they only read.
+- Relation script checks and executing queries, lists, matrices and relations (`POST …/check`, `POST …/execute`) pass the write scope like document resolution, since they only read. Before, the `execute_*` tools were blocked whenever writes were on and no repository, or another one, was locked.
 
 ### Fixed
 
 - `get_relation_script` asks for `text/plain`; it failed with HTTP 406 before.
+- `execute_matrix` sends the required `language` (new `languageId`, default the repository's default language); it failed with HTTP 400 without a body.
 
 ## [2.0.5] - 2026-12-01
 

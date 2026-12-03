@@ -135,22 +135,34 @@ export function registerAnalysisTools(server: McpServer, ctx: ToolContext): void
     "execute_matrix",
     {
       description:
-        "Execute a matrix (analysis), e.g. for responsibility/coupling views. Allowed in read-only mode.",
+        "Execute a matrix (analysis), e.g. for responsibility/coupling views. Allowed in read-only mode. The backend requires a language; languageId (or body.language) defaults to the repository's default language. Cells hold the indexes of the matrix relations that hit.",
       inputSchema: {
         repositoryId,
         matrixId: uuid.describe("Matrix UUID"),
-        body: jsonBody.optional(),
+        languageId: uuid.optional().describe("Language for titles (list_languages)"),
+        body: jsonBody
+          .optional()
+          .describe(
+            "MtbExecuteMatrixDto: language, lockedRevisions, includeInitialRevisions, modelContext, filterOnModel",
+          ),
       },
     },
-    async ({ repositoryId: id, matrixId, body }) =>
-      runTool(() =>
-        ctx.client.request({
+    async ({ repositoryId: id, matrixId, languageId, body }) =>
+      runTool(async () => {
+        const language =
+          languageId ??
+          (typeof body?.language === "string" ? body.language : undefined) ??
+          (await ctx.documents.defaultLanguageId(id));
+        if (!language) {
+          throw new Error("No language found for the repository; pass languageId");
+        }
+        return ctx.client.request({
           method: "POST",
           path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}/execute",
           pathParams: { repositoryId: id, matrixId },
-          body: body ?? {},
-        }),
-      ),
+          body: { ...body, language },
+        });
+      }),
   );
 
   server.registerTool(

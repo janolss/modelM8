@@ -45,8 +45,8 @@ Exit: every row answered, or the operation is marked "not built" with the reason
 | Timestamps | Read only; e.g. `type: "mt-exp-imp"`, title "Auto-import: …". | Plain read tools. |
 | Configuration templates | The sandbox has none, so `config` could not be inspected. | Plain read tools; templates are not passed to `create_repository`. |
 | Custom relations | `POST` needs `uiGenerated` and at least one column. The backend **stores scripts that do not compile** (`compilable: false`). `PATCH` is partial with `MtbCustomRelationDto` fields and answers 200 with an empty body. `check` answers `compilable` and `resultType`, and `UNCOMPILABLE` for bad scripts. `GET …/script` serves `text/plain` only and answers 406 to `Accept: application/json`. | Create and update check the script first and refuse when it does not compile. `get_relation_script` was broken by the 406 and asks for `text/plain` now. |
-| Matrices | Create needs `xlist` (and `ylist`); unknown list ids make the backend fail with **500**. Matrix titles are plain strings per language. The spec has no way to create lists, and the sandbox repository has none, so a successful create, `PATCH` and `DELETE` could not be run live. | Lists are checked with `GET …/lists/{listId}` before create and update. Tested with mocks only. |
-| Repository | `PATCH { name }` works (200, empty body). No directories or colour schemes exist on the sandbox. `DELETE` was **not run**: the only repository available for testing is the one in use. | `update_repository` changes only the name. `delete_repository` is built with the guards in Phase 5 and tested with mocks only. |
+| Matrices | Create needs `xlist` (and `ylist`); unknown list ids make the backend fail with **500**. Matrix titles are plain strings per language. With two lists in the sandbox repository (Aktiviteter, Roller), create, partial `PATCH` (200, empty body) and `DELETE` work. `POST …/execute` needs `{ language }` and answers 400 without it. | Lists are checked with `GET …/lists/{listId}` before create and update. `execute_matrix` fills in the default language. |
+| Repository | `PATCH { name }` works (200, empty body). No directories or colour schemes exist on the sandbox. `DELETE` on a repository provided for the test succeeded; afterwards `GET` answers 404 and the repository is gone from the list. | `update_repository` changes only the name. `delete_repository` with the guards in Phase 5; live run: refused while locked to another repository and with a wrongly cased name, then deleted and released the lock. |
 | Document types / roots / description types | `PATCH` is partial (200, empty body). `DELETE` gives 200 (types), 204 (roots, description types), 404 on a second call. A document type **in use is deleted anyway**; the documents simply lose it. The only per-document trace is `mt.docTypes` with type *titles*, not ids. | Delete reads the item first, so a missing one fails cleanly. No usage check for document types (titles are not reliable); the tool description and result say what happens. |
 | Canvas vertices | `fields` trims the answer (e.g. `uuid,x,y`). `filter` matches nothing useful and `filterFields=title`, `sortBy=title` and `projection=SIMPLE` are rejected. | `list_canvas_vertices` offers `fields` and paging only. |
 
@@ -114,7 +114,7 @@ Exit: `grep -rni draft` in modelM8 `src/`, `docs/` and `templates/` hits only th
 | `get_description_type` | `GET …/description-types/{descriptionTypeId}` | consume | |
 | `check_relation_script` | `POST …/relations/check` (body) or `POST …/relations/{relationId}/check` | analysis | Read semantics over `POST`. Add both paths to the exemption in `assertClientWriteScope`, next to `…/documents/resolve`, so the check works when writes are on and the scope is unlocked. |
 
-The `POST …/execute` endpoints have the same issue: they are blocked when writes are on and the scope is unlocked or locked to another repository. That is today's behaviour and outside this plan. Decide separately whether they belong in the same exemption.
+The `POST …/execute` endpoints had the same issue: they were blocked when writes were on and the scope was unlocked or locked to another repository. As built, they are in the same exemption, since they only read.
 
 ## Phase 3 — update tools for repository, types and roots (`ALLOW_WRITES`)
 
@@ -204,7 +204,7 @@ Phases 0 and 1 are independent and can start in parallel.
 
 | Phase | Status |
 |-------|--------|
-| 0 | Done; results above. Not run live: successful matrix create/update/delete (no lists on the sandbox) and `delete_repository`. |
+| 0 | Done; results above. |
 | 1 | modelM8 done. JAIne items open. |
-| 2–5 | Done in modelM8 3.0.0: 12 read, 10 write and 6 + 1 delete tools. Live run through the MCP server against the sandbox for every tool except the ones above. |
+| 2–5 | Done in modelM8 3.0.0: 12 read, 10 write and 6 + 1 delete tools, each run live through the MCP server against the sandbox. The sandbox repository keeps the matrix "Ansvar" (activities × roles, RACI responsible). |
 | 6 | modelM8 done: unit tests, `src/openapi-coverage.test.ts` with `docs/dev/openapi-operations.txt`, documentation, CHANGELOG, version 3.0.0. JAIne items open; JAIne's `verify_web_writes.py` requires every offered tool to be in `READ_ONLY_TOOL_NAMES` or `CONFIRMED_TOOLS`, so JAIne must update both lists before it pins 3.0.0. Release not done (needs approval). |
