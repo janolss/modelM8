@@ -4,17 +4,17 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Updated: **2026-12-03** against modelM8 **v2.0.5** (tool/knowledge inventory) and the 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
+Updated: **2026-12-03** against modelM8 **v3.0.0** (tool/knowledge inventory) and the 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
 
-The plan for closing the gaps under [Uncovered, in scope](#uncovered-in-scope) is in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md).
+3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
-| OpenAPI operations used by modelM8 | **73** (`GET` 39, `POST` 21, `PATCH` 7, `DELETE` 6) |
-| MCP tools registered in code | **104** (64 always on, 3 scope, 34 write, 3 delete) |
+| OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
+| MCP tools registered in code | **132** (76 always on, 3 scope, 43 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
 | MCP resources | **22** (21 `methodology://…` + `modelm8://diagnostics/capabilities`) |
 | Knowledge object types / model types / rule files | **19** / **14** / **7** |
@@ -28,12 +28,13 @@ Tool registration gates (`src/tools/index.ts`):
 
 | Gate | Tools |
 |------|--------|
-| Always on | methodology, consume, analysis, quality, propose (64) |
+| Always on | methodology, consume, analysis, quality, propose, configuration read (76) |
 | `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
-| `TWO_C8_ALLOW_WRITES=true` | write tools (34) |
-| `TWO_C8_ALLOW_DELETES=true` | `delete_model`, `delete_symbol`, `delete_mt_document` |
+| `TWO_C8_ALLOW_WRITES=true` | write tools (33) + configuration write (10) |
+| `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
+| `TWO_C8_ALLOW_DELETES=true` **and** `TWO_C8_ALLOW_REPOSITORY_DELETE=true` | `delete_repository` |
 
-## Tool inventory (v2.0.5)
+## Tool inventory (v3.0.0)
 
 ### Methodology (5)
 
@@ -64,17 +65,29 @@ Tool registration gates (`src/tools/index.ts`):
 
 `propose_model_from_text`, `propose_model_from_document`, `propose_process_map_from_models`, `validate_process_map_bridges`, `apply_model_proposal`
 
+### Configuration read (12)
+
+| Group | Tools |
+|-------|--------|
+| Canvas | `list_canvas_vertices`, `get_canvas_vertex` |
+| Repository | `list_timestamps`, `get_timestamp`, `list_configuration_templates`, `get_configuration_template` |
+| Model contexts | `list_model_contexts`, `get_model_context` |
+| Types / roots | `get_document_type`, `get_document_root`, `get_description_type` |
+| Relations | `check_relation_script` |
+
+`list_model_contexts` leaves out contexts of other repositories, which the backend also returns under the repository's path.
+
 ### Write scope — when `ALLOW_WRITES` or `ALLOW_DELETES` (3)
 
 `get_write_scope`, `lock_write_repository`, `unlock_write_repository`
 
 These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`).
 
-### Write — when `ALLOW_WRITES` (34)
+### Write — when `ALLOW_WRITES` (33)
 
 | Group | Tools |
 |-------|--------|
-| Repo / model shell | `create_repository`, `create_process_model`, `create_process_map`, `accept_draft_model` |
+| Repo / model shell | `create_repository`, `create_process_model`, `create_process_map` |
 | Canvas / steps | `add_process_step`, `reuse_symbol`, `create_canvas_edge`, `update_canvas_edges`, `delete_canvas_edge`, `delete_canvas_vertex`, `move_canvas_vertices`, `retarget_vertex_symbol`, `place_in_swimlane` |
 | Activity satellites | `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io` |
 | Documents / types | `link_document`, `unlink_document`, `create_document_root`, `create_document_type`, `create_description_type` |
@@ -82,11 +95,17 @@ These tools call no 2c8 endpoint. They keep the runtime allowlist that the clien
 | Versions / layers | `create_model_version`, `update_model_version`, `create_layer`, `delete_layer`, `update_swimlane_settings` |
 | Titles / descriptions | `update_titles`, `confirm_translations`, `update_model_description`, `update_symbol_description` |
 
-`accept_draft_model` and the default write mode `draft` (`TWO_C8_WRITE_MODE`) belong to the 2c8 Lite draft flow. The IMS workflow writes directly to the target repository (`TWO_C8_WRITE_MODE=direct`) and does not use drafts.
+All writes go directly to the locked target repository. The write scope refuses every mutating call to the 2c8 Lite draft repository.
 
-### Delete — when `ALLOW_DELETES` (3)
+### Configuration write — when `ALLOW_WRITES` (10)
 
-`delete_model`, `delete_symbol`, `delete_mt_document`
+`update_repository` (name only), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_matrix`, `update_matrix`, `create_model_context`, `update_model_context`
+
+### Delete — when `ALLOW_DELETES` (9 + 1)
+
+`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`
+
+`delete_repository` also needs `TWO_C8_ALLOW_REPOSITORY_DELETE=true`, a lock on that repository and its exact name.
 
 ### Prompts (5)
 
@@ -104,6 +123,7 @@ These tools call no 2c8 endpoint. They keep the runtime allowlist that the clien
 | `create_process_map` / bridges / detail scope | models + canvas + breakdowns; I/O from detail scopes |
 | `list_allowed_types` / `get_methodology` | configuration + knowledge pack |
 | Analysis execute_* | lists / matrices / relations / query |
+| Configuration tools | model-contexts, relations, matrices, document-types/roots, description-types, repository, timestamps, configuration-templates, canvas/vertices |
 | Quality verify_* / navigation | models + symbols + canvas + languages |
 
 ## Consume highlights (still accurate)
@@ -125,24 +145,12 @@ These tools call no 2c8 endpoint. They keep the runtime allowlist that the clien
 
 ### Uncovered, in scope
 
-OpenAPI operations that modelM8 does not call and that are not out of scope. [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) plans tools for all of them.
-
-| Area | Operations not covered | Covered today |
-|------|------------------------|---------------|
-| Model contexts | `GET`/`POST …/model-contexts`, `GET`/`PUT`/`DELETE …/model-contexts/{modelContextId}` (the spec's only `PUT`) | — |
-| Timestamps | `GET …/timestamps`, `GET …/timestamps/{timestampId}` | — |
-| Configuration templates | `GET /configuration-templates`, `GET /configuration-templates/{configurationTemplateId}` | — |
-| Custom relations | `POST …/relations`, `PATCH`/`DELETE …/relations/{relationId}`, `POST …/relations/check`, `POST …/relations/{relationId}/check` | list, get, script, execute |
-| Matrices | `POST …/matrices`, `PATCH`/`DELETE …/matrices/{matrixId}` | list, get, execute |
-| Repository | `PATCH`/`DELETE /repositories/{repositoryId}` | list, get, create |
-| Document types | `GET`/`PATCH`/`DELETE …/document-types/{documentTypeId}` | list, create |
-| Document roots | `GET`/`PATCH`/`DELETE …/document-roots/{documentRootId}` | list, create |
-| Description types | `GET`/`PATCH`/`DELETE …/description-types/{descriptionTypeId}` | list, create |
-| Canvas vertices (read) | `GET …/canvas/vertices`, `GET …/canvas/vertices/{vertexId}` | whole canvas via `GET …/canvas`; vertex create/delete |
+None. The areas listed here before 3.0.0 (model contexts, timestamps, configuration templates, writing custom relations and matrices, changing and deleting the repository, single document types, document roots and description types, single canvas vertices) have tools now. See [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) for what the backend does that the spec does not say.
 
 ### Partially covered / incomplete
 
 - **Properties write** — the spec has only `GET` for model, symbol and vertex property providers (write exists only for user properties, which are out of scope). MCP exposes GET tools only (`get_*_properties`).
+- **Repository update** — `update_repository` changes only `name`, the one field verified on the backend; `directory`, `colorScheme` and the other `MtbRepositoryDto` fields are left out.
 - **Symbol version get-by-id** — `list_symbol_versions` exists; the spec also has `GET …/symbols/{symbolId}/versions/{versionNumber}`, which no tool calls.
 - **Layer types CRUD** — layer instances: `list/create/delete_layer`; the spec has full CRUD on `…/layer-types`, none of it covered.
 - **Swimlane geometry** — `place_in_swimlane` + `update_swimlane_settings`; not a full geometry API.
@@ -156,6 +164,7 @@ OpenAPI operations that modelM8 does not call and that are not out of scope. [AP
 - Plugins / plugin-data / plugin-relations
 - Publications / publish profiles / publish templates
 - Icons, images, reports, notifications, subscribers, settings, color schemes
+- 2c8 Lite drafts: `POST /repositories/draft/models`, `POST …/models/{modelId}/versions/accept`. Drafts are models a Lite user creates outside ordinary repositories; modelM8 refuses to write to the draft repository.
 
 ## Knowledge pack (loaded)
 
@@ -170,21 +179,22 @@ OpenAPI operations that modelM8 does not call and that are not out of scope. [AP
 
 | Check | Notes |
 |-------|--------|
-| Tool inventory | `registerTool` names in `src/tools/*-tools.ts`, including `scope-tools.ts` |
-| Operations used | Every `path:` literal in non-test `src/**/*.ts` matched by method and path against the spec; 73 match, 1 has no spec counterpart |
+| Tool inventory | `registerTool` names in `src/tools/*-tools.ts`, including `scope-tools.ts` and `configuration-tools.ts` |
+| Operations used | Every `path:` literal in non-test `src/**/*.ts` matched by method and path against the spec; 101 match, 1 has no spec counterpart. `src/openapi-coverage.test.ts` repeats the check in CI |
 | Knowledge counts | `loadMethodologyPack()` on 2026-12-03 |
 | OpenAPI | `GET …/api/v1/openapi.json` on 2026-12-03 → `info.version` 1.0.0, 214 ops / 128 paths |
 | Live E2E | Historical OK on sandbox repo `Utveckling MCP` (text→process with FLOW/RACI/CONTROLS/IS_USED_BY) |
 
-For live smoke: `TWO_C8_ALLOW_WRITES=true`, `TWO_C8_WRITE_MODE=direct` in a sandbox,
+For live smoke: `TWO_C8_ALLOW_WRITES=true` in a sandbox,
 `create_repository` → `propose_model_from_text` → `apply_model_proposal` → `describe_process` → `review_process_model`.
 
 ## Phase 1 definition of done
 
 - [x] Methodology pack with sources under `knowledge/`
 - [x] HTTP MCP with instructions, resources, prompts
-- [x] Consume + propose + write tools (draft and direct write modes)
+- [x] Consume + propose + write tools (direct writes to the locked repository)
 - [x] Rules engine (pack + configuration API)
 - [x] Text→model E2E in sandbox repo
 - [x] Quality gates, process maps / threeBand, translations, canvas fix-up tools (v1.2–v1.3)
 - [x] Write scope lock (`get_write_scope`, `lock_write_repository`, `unlock_write_repository`)
+- [x] Configuration tools for every in-scope endpoint (3.0.0)

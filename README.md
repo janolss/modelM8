@@ -56,7 +56,8 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_BASE_URL` | *(required)* | MT backend |
 | `TWO_C8_API_KEY` | *(required)* | `x-api-key` |
 | `TWO_C8_ALLOW_WRITES` | `false` | Write tools |
-| `TWO_C8_ALLOW_DELETES` | `false` | `delete_model`, `delete_symbol`, `delete_mt_document` |
+| `TWO_C8_ALLOW_DELETES` | `false` | Delete tools (`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`) |
+| `TWO_C8_ALLOW_REPOSITORY_DELETE` | `false` | Also registers `delete_repository` (needs `TWO_C8_ALLOW_DELETES` too) |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | `true` | Require `lock_write_repository` (or auto-lock) before mutating repo calls |
 | `TWO_C8_WRITE_AUTO_LOCK_ON_CREATE` | `true` | Auto-lock scope after `create_repository` when unlocked |
 | `TWO_C8_WRITE_UNLOCK_MODE` | `confirm_phrase` | `confirm_phrase` \| `restart` \| `open` |

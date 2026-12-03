@@ -17,6 +17,7 @@ function withBaseEnv() {
   process.env.TWO_C8_API_KEY = "test-key";
   delete process.env.TWO_C8_ALLOW_WRITES;
   delete process.env.TWO_C8_ALLOW_DELETES;
+  delete process.env.TWO_C8_ALLOW_REPOSITORY_DELETE;
   delete process.env.TWO_C8_WRITE_MODE;
   delete process.env.TWO_C8_WRITE_REQUIRE_LOCK;
   delete process.env.TWO_C8_WRITE_AUTO_LOCK_ON_CREATE;
@@ -38,6 +39,7 @@ describe("loadConfig", () => {
     expect(cfg.baseUrl).toBe("https://example.com/mt-backend");
     expect(cfg.allowWrites).toBe(false);
     expect(cfg.allowDeletes).toBe(false);
+    expect(cfg.allowRepositoryDelete).toBe(false);
     expect(cfg.transport).toBe("stdio");
     expect(cfg.port).toBe(3000);
     expect(cfg.host).toBe("127.0.0.1");

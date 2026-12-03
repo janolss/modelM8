@@ -1,6 +1,6 @@
 # Plan: align modelM8 with the 2c8 API
 
-Status: **plan, nothing implemented**. Written 2026-12-03 against modelM8 v2.0.5 and OpenAPI 3.0.1 (`info.version` 1.0.0, 214 operations).
+Status: **modelM8 part implemented in 3.0.0** (2026-12-03); the JAIne part (Phase 1 and 6) is open. Written against modelM8 v2.0.5 and OpenAPI 3.0.1 (`info.version` 1.0.0, 214 operations).
 
 This plan covers two things:
 
@@ -36,6 +36,19 @@ Record each result in this document (short table per area) before writing the to
 | Canvas vertices | `filter` / `filterFields` / `fields` syntax on `GET …/canvas/vertices`. Check whether it is cheaper than `GET …/canvas` for one vertex or a filtered set. |
 
 Exit: every row answered, or the operation is marked "not built" with the reason.
+
+### Phase 0 results (sandbox backend MT 2026.1-u4, 2026-12-03)
+
+| Area | Result | Consequence in the tools |
+|------|--------|--------------------------|
+| Model contexts | `POST` and `PUT` take `[{ uuid, version }]`; `PUT` replaces the whole list. Version `"0"` is the current working version. Unknown models or versions are **dropped silently** (201 with an empty list). `GET …/model-contexts` also returns **contexts of other repositories**. `DELETE` gives 204; a second `DELETE` gives 500. | Models and versions are checked before writing, and a context the backend stored incomplete is removed again. Lists are filtered to the repository; get, update and delete refuse another repository's context. |
+| Timestamps | Read only; e.g. `type: "mt-exp-imp"`, title "Auto-import: …". | Plain read tools. |
+| Configuration templates | The sandbox has none, so `config` could not be inspected. | Plain read tools; templates are not passed to `create_repository`. |
+| Custom relations | `POST` needs `uiGenerated` and at least one column. The backend **stores scripts that do not compile** (`compilable: false`). `PATCH` is partial with `MtbCustomRelationDto` fields and answers 200 with an empty body. `check` answers `compilable` and `resultType`, and `UNCOMPILABLE` for bad scripts. `GET …/script` serves `text/plain` only and answers 406 to `Accept: application/json`. | Create and update check the script first and refuse when it does not compile. `get_relation_script` was broken by the 406 and asks for `text/plain` now. |
+| Matrices | Create needs `xlist` (and `ylist`); unknown list ids make the backend fail with **500**. Matrix titles are plain strings per language. The spec has no way to create lists, and the sandbox repository has none, so a successful create, `PATCH` and `DELETE` could not be run live. | Lists are checked with `GET …/lists/{listId}` before create and update. Tested with mocks only. |
+| Repository | `PATCH { name }` works (200, empty body). No directories or colour schemes exist on the sandbox. `DELETE` was **not run**: the only repository available for testing is the one in use. | `update_repository` changes only the name. `delete_repository` is built with the guards in Phase 5 and tested with mocks only. |
+| Document types / roots / description types | `PATCH` is partial (200, empty body). `DELETE` gives 200 (types), 204 (roots, description types), 404 on a second call. A document type **in use is deleted anyway**; the documents simply lose it. The only per-document trace is `mt.docTypes` with type *titles*, not ids. | Delete reads the item first, so a missing one fails cleanly. No usage check for document types (titles are not reliable); the tool description and result say what happens. |
+| Canvas vertices | `fields` trims the answer (e.g. `uuid,x,y`). `filter` matches nothing useful and `filterFields=title`, `sortBy=title` and `projection=SIMPLE` are rejected. | `list_canvas_vertices` offers `fields` and paging only. |
 
 ## Phase 1 — remove the draft flow (breaking, 3.0.0)
 
@@ -88,7 +101,7 @@ Exit: `grep -rni draft` in modelM8 `src/`, `docs/` and `templates/` hits only th
 
 | Tool | Endpoint(s) | Module | Notes |
 |------|-------------|--------|-------|
-| `list_canvas_vertices` | `GET …/models/{modelId}/canvas/vertices` | consume | `filter`, `filterFields`, `fields`, `sortLanguage`, pagination. |
+| `list_canvas_vertices` | `GET …/models/{modelId}/canvas/vertices` | configuration | `fields` and paging (filter and sort turned out unusable). |
 | `get_canvas_vertex` | `GET …/models/{modelId}/canvas/vertices/{vertexId}` | consume | `fields`, `projection`. |
 | `list_timestamps` | `GET …/timestamps` | consume | Pagination + filter. |
 | `get_timestamp` | `GET …/timestamps/{timestampId}` | consume | |
@@ -105,18 +118,18 @@ The `POST …/execute` endpoints have the same issue: they are blocked when writ
 
 ## Phase 3 — update tools for repository, types and roots (`ALLOW_WRITES`)
 
-New file `src/tools/configuration-tools.ts`, registered in `src/tools/index.ts` under `allowWrites`. Domain code next to the existing create functions (`src/domain/documents.ts` for types and roots).
+As built: all new tools are in `src/tools/configuration-tools.ts` (read, write and delete registration functions, gated in `src/tools/index.ts`), with domain code in `src/domain/configuration.ts`.
 
 | Tool | Endpoint | Notes |
 |------|----------|-------|
-| `update_repository` | `PATCH /repositories/{repositoryId}` | Only fields verified in Phase 0, at first `name`, `directory`, `colorScheme`. Refuse `owner`, `template`, `templateRepository`, `configuration` and `uuid`. Language changes stay out until the language CRUD gap is planned. |
+| `update_repository` | `PATCH /repositories/{repositoryId}` | Only `name`, the one field verified in Phase 0. `directory` and `colorScheme` can follow once they can be tested; `owner`, `template`, `templateRepository`, `configuration` and languages stay out. |
 | `update_document_type` | `PATCH …/document-types/{documentTypeId}` | `titles`. |
 | `update_document_root` | `PATCH …/document-roots/{documentRootId}` | `titles`, `type`, `key`, `value`. Run the same absolute-URL checks as `create_document_root` / `verify_document_links`. |
 | `update_description_type` | `PATCH …/description-types/{descriptionTypeId}` | Reuse the normalisation from `create_description_type` (rich text, required `connectedTo`, no `entries`). |
 
 ## Phase 4 — relations, matrices and model contexts (`ALLOW_WRITES`)
 
-Same file as Phase 3; domain code in a new `src/domain/analysis-admin.ts`.
+Same files as Phase 3.
 
 | Tool | Endpoint | Notes |
 |------|----------|-------|
@@ -129,15 +142,15 @@ Same file as Phase 3; domain code in a new `src/domain/analysis-admin.ts`.
 
 ## Phase 5 — delete tools (`ALLOW_DELETES`)
 
-Add to `src/tools/delete-tools.ts`, same pattern as `delete_symbol`: irreversible, confirm ids with a read tool first, `runMutatingTool`.
+Same pattern as `delete_symbol` (irreversible, `runMutatingTool`), registered from `src/tools/configuration-tools.ts`.
 
 | Tool | Endpoint | Notes |
 |------|----------|-------|
 | `delete_relation` | `DELETE …/relations/{relationId}` | Warn if a matrix uses the relation (check via `get_matrices`). |
 | `delete_matrix` | `DELETE …/matrices/{matrixId}` | |
 | `delete_model_context` | `DELETE …/model-contexts/{modelContextId}` | |
-| `delete_document_type` | `DELETE …/document-types/{documentTypeId}` | Refuse while documents use the type, unless Phase 0 shows the backend refuses on its own. |
-| `delete_document_root` | `DELETE …/document-roots/{documentRootId}` | Same rule for documents under the root. |
+| `delete_document_type` | `DELETE …/document-types/{documentTypeId}` | Phase 0: the backend deletes a type in use, and documents expose only type titles. No usage check; the tool says documents lose the type. |
+| `delete_document_root` | `DELETE …/document-roots/{documentRootId}` | Documents store absolute URLs, so they keep working. |
 | `delete_description_type` | `DELETE …/description-types/{descriptionTypeId}` | |
 | `delete_repository` | `DELETE /repositories/{repositoryId}` | See below. |
 
@@ -186,3 +199,12 @@ Add to `src/tools/delete-tools.ts`, same pattern as `delete_symbol`: irreversibl
 | 6 Tests / docs / JAIne / release | 1–5 | medium |
 
 Phases 0 and 1 are independent and can start in parallel.
+
+## Status after implementation (2026-12-03)
+
+| Phase | Status |
+|-------|--------|
+| 0 | Done; results above. Not run live: successful matrix create/update/delete (no lists on the sandbox) and `delete_repository`. |
+| 1 | modelM8 done. JAIne items open. |
+| 2–5 | Done in modelM8 3.0.0: 12 read, 10 write and 6 + 1 delete tools. Live run through the MCP server against the sandbox for every tool except the ones above. |
+| 6 | modelM8 done: unit tests, `src/openapi-coverage.test.ts` with `docs/dev/openapi-operations.txt`, documentation, CHANGELOG, version 3.0.0. JAIne items open; JAIne's `verify_web_writes.py` requires every offered tool to be in `READ_ONLY_TOOL_NAMES` or `CONFIRMED_TOOLS`, so JAIne must update both lists before it pins 3.0.0. Release not done (needs approval). |

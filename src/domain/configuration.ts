@@ -45,8 +45,6 @@ export interface ModelVersionRef {
   version: string;
 }
 
-const REPO = "/api/v1/repositories/{repositoryId}";
-
 function pageQuery(args: PageArgs): RequestOptions["query"] {
   return { startAt: args.startAt, maxResults: args.maxResults };
 }
@@ -72,7 +70,7 @@ export class ConfigurationService {
     page?: PageArgs;
   }) {
     return this.client.request({
-      path: `${REPO}/models/{modelId}/canvas/vertices`,
+      path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas/vertices",
       pathParams: { repositoryId: args.repositoryId, modelId: args.modelId },
       query: { ...pageQuery(args.page ?? {}), fields: args.fields },
     });
@@ -85,7 +83,7 @@ export class ConfigurationService {
     fields?: string;
   }) {
     return this.client.request({
-      path: `${REPO}/models/{modelId}/canvas/vertices/{vertexId}`,
+      path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas/vertices/{vertexId}",
       pathParams: {
         repositoryId: args.repositoryId,
         modelId: args.modelId,
@@ -99,7 +97,7 @@ export class ConfigurationService {
 
   listTimestamps(args: { repositoryId: string; page?: PageArgs }) {
     return this.client.request({
-      path: `${REPO}/timestamps`,
+      path: "/api/v1/repositories/{repositoryId}/timestamps",
       pathParams: { repositoryId: args.repositoryId },
       query: pageQuery(args.page ?? {}),
     });
@@ -107,7 +105,7 @@ export class ConfigurationService {
 
   getTimestamp(args: { repositoryId: string; timestampId: string }) {
     return this.client.request({
-      path: `${REPO}/timestamps/{timestampId}`,
+      path: "/api/v1/repositories/{repositoryId}/timestamps/{timestampId}",
       pathParams: { repositoryId: args.repositoryId, timestampId: args.timestampId },
     });
   }
@@ -130,21 +128,21 @@ export class ConfigurationService {
 
   getDocumentType(args: { repositoryId: string; documentTypeId: string }) {
     return this.client.request<{ uuid?: string; titles?: Titles }>({
-      path: `${REPO}/document-types/{documentTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-types/{documentTypeId}",
       pathParams: { repositoryId: args.repositoryId, documentTypeId: args.documentTypeId },
     });
   }
 
   getDocumentRoot(args: { repositoryId: string; documentRootId: string }) {
     return this.client.request<{ uuid?: string; titles?: Titles; key?: string; value?: string }>({
-      path: `${REPO}/document-roots/{documentRootId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-roots/{documentRootId}",
       pathParams: { repositoryId: args.repositoryId, documentRootId: args.documentRootId },
     });
   }
 
   getDescriptionType(args: { repositoryId: string; descriptionTypeId: string }) {
     return this.client.request<{ uuid?: string; titles?: Titles }>({
-      path: `${REPO}/description-types/{descriptionTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/description-types/{descriptionTypeId}",
       pathParams: { repositoryId: args.repositoryId, descriptionTypeId: args.descriptionTypeId },
     });
   }
@@ -153,7 +151,7 @@ export class ConfigurationService {
   async updateDocumentType(args: { repositoryId: string; documentTypeId: string; titles: Titles }) {
     await this.client.request({
       method: "PATCH",
-      path: `${REPO}/document-types/{documentTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-types/{documentTypeId}",
       pathParams: { repositoryId: args.repositoryId, documentTypeId: args.documentTypeId },
       body: { titles: args.titles },
     });
@@ -176,7 +174,7 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "PATCH",
-      path: `${REPO}/document-roots/{documentRootId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-roots/{documentRootId}",
       pathParams: { repositoryId: args.repositoryId, documentRootId: args.documentRootId },
       body,
     });
@@ -212,7 +210,7 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "PATCH",
-      path: `${REPO}/description-types/{descriptionTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/description-types/{descriptionTypeId}",
       pathParams: { repositoryId: args.repositoryId, descriptionTypeId: args.descriptionTypeId },
       body,
     });
@@ -223,7 +221,7 @@ export class ConfigurationService {
     const existing = await this.getDocumentType(args);
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/document-types/{documentTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-types/{documentTypeId}",
       pathParams: { repositoryId: args.repositoryId, documentTypeId: args.documentTypeId },
     });
     return {
@@ -237,7 +235,7 @@ export class ConfigurationService {
     const existing = await this.getDocumentRoot(args);
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/document-roots/{documentRootId}`,
+      path: "/api/v1/repositories/{repositoryId}/document-roots/{documentRootId}",
       pathParams: { repositoryId: args.repositoryId, documentRootId: args.documentRootId },
     });
     return {
@@ -253,7 +251,7 @@ export class ConfigurationService {
     const existing = await this.getDescriptionType(args);
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/description-types/{descriptionTypeId}`,
+      path: "/api/v1/repositories/{repositoryId}/description-types/{descriptionTypeId}",
       pathParams: { repositoryId: args.repositoryId, descriptionTypeId: args.descriptionTypeId },
     });
     return { deleted: args.descriptionTypeId, title: pickTitle(existing.titles) };
@@ -269,7 +267,7 @@ export class ConfigurationService {
       status?: string;
       draft?: boolean;
     }>({
-      path: REPO,
+      path: "/api/v1/repositories/{repositoryId}",
       pathParams: { repositoryId },
     });
   }
@@ -282,7 +280,7 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "PATCH",
-      path: REPO,
+      path: "/api/v1/repositories/{repositoryId}",
       pathParams: { repositoryId: args.repositoryId },
       body: { name },
     });
@@ -308,7 +306,7 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "DELETE",
-      path: REPO,
+      path: "/api/v1/repositories/{repositoryId}",
       pathParams: { repositoryId: args.repositoryId },
     });
     return { deleted: args.repositoryId, name: repo.name };
@@ -322,7 +320,7 @@ export class ConfigurationService {
    */
   async listModelContexts(args: { repositoryId: string; page?: PageArgs }) {
     const page = await this.client.request<Page<ModelContextView>>({
-      path: `${REPO}/model-contexts`,
+      path: "/api/v1/repositories/{repositoryId}/model-contexts",
       pathParams: { repositoryId: args.repositoryId },
       query: pageQuery(args.page ?? {}),
     });
@@ -338,7 +336,7 @@ export class ConfigurationService {
 
   async getModelContext(args: { repositoryId: string; modelContextId: string }) {
     const context = await this.client.request<ModelContextView>({
-      path: `${REPO}/model-contexts/{modelContextId}`,
+      path: "/api/v1/repositories/{repositoryId}/model-contexts/{modelContextId}",
       pathParams: { repositoryId: args.repositoryId, modelContextId: args.modelContextId },
     });
     if (context.repository !== args.repositoryId) {
@@ -358,7 +356,7 @@ export class ConfigurationService {
     for (const m of models) {
       try {
         await this.client.request({
-          path: `${REPO}/models/{modelId}`,
+          path: "/api/v1/repositories/{repositoryId}/models/{modelId}",
           pathParams: { repositoryId, modelId: m.modelId },
           query: { fields: "uuid" },
         });
@@ -370,7 +368,7 @@ export class ConfigurationService {
       if (m.version !== "0") {
         try {
           await this.client.request({
-            path: `${REPO}/models/{modelId}/versions/{versionNumber}`,
+            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/versions/{versionNumber}",
             pathParams: { repositoryId, modelId: m.modelId, versionNumber: m.version },
           });
         } catch (error) {
@@ -395,7 +393,7 @@ export class ConfigurationService {
     await this.assertModelVersions(args.repositoryId, args.models);
     const created = await this.client.request<ModelContextView>({
       method: "POST",
-      path: `${REPO}/model-contexts`,
+      path: "/api/v1/repositories/{repositoryId}/model-contexts",
       pathParams: { repositoryId: args.repositoryId },
       body: args.models.map((m) => ({ uuid: m.modelId, version: m.version })),
     });
@@ -403,7 +401,7 @@ export class ConfigurationService {
     if (missing.length > 0 && created.uuid) {
       await this.client.request({
         method: "DELETE",
-        path: `${REPO}/model-contexts/{modelContextId}`,
+        path: "/api/v1/repositories/{repositoryId}/model-contexts/{modelContextId}",
         pathParams: { repositoryId: args.repositoryId, modelContextId: created.uuid },
       });
       throw new Error(
@@ -423,7 +421,7 @@ export class ConfigurationService {
     await this.assertModelVersions(args.repositoryId, args.models);
     const updated = await this.client.request<ModelContextView>({
       method: "PUT",
-      path: `${REPO}/model-contexts/{modelContextId}`,
+      path: "/api/v1/repositories/{repositoryId}/model-contexts/{modelContextId}",
       pathParams: { repositoryId: args.repositoryId, modelContextId: args.modelContextId },
       body: args.models.map((m) => ({ uuid: m.modelId, version: m.version })),
     });
@@ -441,7 +439,7 @@ export class ConfigurationService {
     await this.getModelContext(args);
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/model-contexts/{modelContextId}`,
+      path: "/api/v1/repositories/{repositoryId}/model-contexts/{modelContextId}",
       pathParams: { repositoryId: args.repositoryId, modelContextId: args.modelContextId },
     });
     return { deleted: args.modelContextId };
@@ -452,7 +450,7 @@ export class ConfigurationService {
   /** Script only; the endpoint serves text/plain and answers 406 to JSON. */
   async getRelationScript(args: { repositoryId: string; relationId: string }) {
     const script = await this.client.request<string>({
-      path: `${REPO}/relations/{relationId}/script`,
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/script",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
       headers: { Accept: "text/plain" },
     });
@@ -468,7 +466,7 @@ export class ConfigurationService {
     if (args.relationId) {
       return this.client.request<RelationCheck>({
         method: "POST",
-        path: `${REPO}/relations/{relationId}/check`,
+        path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/check",
         pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
       });
     }
@@ -477,7 +475,7 @@ export class ConfigurationService {
     }
     return this.client.request<RelationCheck>({
       method: "POST",
-      path: `${REPO}/relations/check`,
+      path: "/api/v1/repositories/{repositoryId}/relations/check",
       pathParams: { repositoryId: args.repositoryId },
       body: { actionObject: args.actionObject, script: args.script },
     });
@@ -508,7 +506,7 @@ export class ConfigurationService {
     const check = await this.assertCompilable(args.repositoryId, args.actionObject, args.script);
     const created = await this.client.request<RelationView>({
       method: "POST",
-      path: `${REPO}/relations`,
+      path: "/api/v1/repositories/{repositoryId}/relations",
       pathParams: { repositoryId: args.repositoryId },
       body: {
         titles: args.titles,
@@ -531,7 +529,7 @@ export class ConfigurationService {
     columns?: string[];
   }) {
     const current = await this.client.request<RelationView>({
-      path: `${REPO}/relations/{relationId}`,
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
     });
     const body: Record<string, unknown> = {};
@@ -553,12 +551,12 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "PATCH",
-      path: `${REPO}/relations/{relationId}`,
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
       body,
     });
     const relation = await this.client.request<RelationView>({
-      path: `${REPO}/relations/{relationId}`,
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
     });
     return { updated: true, relation, check };
@@ -576,7 +574,7 @@ export class ConfigurationService {
     }
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/relations/{relationId}`,
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
     });
     return { deleted: args.relationId };
@@ -584,7 +582,7 @@ export class ConfigurationService {
 
   private async matricesReferring(repositoryId: string, id: string): Promise<string[]> {
     const page = await this.client.request<Page<Record<string, unknown>>>({
-      path: `${REPO}/matrices`,
+      path: "/api/v1/repositories/{repositoryId}/matrices",
       pathParams: { repositoryId },
       query: { maxResults: 500 },
     });
@@ -605,7 +603,7 @@ export class ConfigurationService {
       }
       try {
         await this.client.request({
-          path: `${REPO}/lists/{listId}`,
+          path: "/api/v1/repositories/{repositoryId}/lists/{listId}",
           pathParams: { repositoryId, listId },
         });
       } catch (error) {
@@ -628,7 +626,7 @@ export class ConfigurationService {
     await this.assertListsExist(args.repositoryId, m);
     return this.client.request({
       method: "POST",
-      path: `${REPO}/matrices`,
+      path: "/api/v1/repositories/{repositoryId}/matrices",
       pathParams: { repositoryId: args.repositoryId },
       body: { ...m, uuid: undefined },
     });
@@ -642,7 +640,7 @@ export class ConfigurationService {
     await this.assertListsExist(args.repositoryId, args.matrix);
     const result = await this.client.request({
       method: "PATCH",
-      path: `${REPO}/matrices/{matrixId}`,
+      path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}",
       pathParams: { repositoryId: args.repositoryId, matrixId: args.matrixId },
       body: { ...args.matrix, uuid: undefined },
     });
@@ -652,7 +650,7 @@ export class ConfigurationService {
   async deleteMatrix(args: { repositoryId: string; matrixId: string }) {
     await this.client.request({
       method: "DELETE",
-      path: `${REPO}/matrices/{matrixId}`,
+      path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}",
       pathParams: { repositoryId: args.repositoryId, matrixId: args.matrixId },
     });
     return { deleted: args.matrixId };
