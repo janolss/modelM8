@@ -472,7 +472,12 @@ if (process.argv.includes("metadata")) {
         path.join(packageRoot, "manifest.json"),
         JSON.stringify({ compatibility: metadata, target }),
       );
-      execFileSync("tar", ["-czf", archivePath, "-C", temp, "modelm8"]);
+      // GNU tar from Git Bash reads "C:" in a path as a remote host; use Windows bsdtar there.
+      const tar =
+        process.platform === "win32"
+          ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+          : "tar";
+      execFileSync(tar, ["-czf", archivePath, "-C", temp, "modelm8"]);
       const checksum = createHash("sha256").update(fs.readFileSync(archivePath)).digest("hex");
       fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  package.tar.gz\n`);
     };
