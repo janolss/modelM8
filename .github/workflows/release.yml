@@ -17,10 +17,19 @@ jobs:
           - target: macos-arm64
             runner: macos-15
             checksum: shasum -a 256
+            extension: tar.gz
           - target: linux-x64
             runner: ubuntu-24.04
             checksum: sha256sum
+            extension: tar.gz
+          - target: windows-x64
+            runner: windows-2025
+            checksum: sha256sum
+            extension: zip
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -46,7 +55,7 @@ jobs:
 
       - name: Build and verify package
         run: |
-          ASSET="modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz"
+          ASSET="modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.${{ matrix.extension }}"
           node scripts/package-${{ matrix.target }}.mjs "$RUNNER_TEMP/$ASSET"
           cd "$RUNNER_TEMP"
           ${{ matrix.checksum }} -c "$ASSET.sha256"
@@ -56,7 +65,7 @@ jobs:
       - name: Test packaged server
         run: npm test -- src/package.test.ts
         env:
-          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz
+          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.${{ matrix.extension }}
           MODELM8_BUILD: ${{ github.ref_name }}
 
       - name: Read tested JAIne revision
@@ -77,17 +86,18 @@ jobs:
 
       - name: Test JAIne compatibility
         run: |
-          node --input-type=module -e 'import { loadJaineCompatibility } from "./scripts/jaine-compatibility.mjs"; const c = loadJaineCompatibility(); for (const entry of [c, ...(c.additionalJaine ?? [])]) console.log(entry.jaineRevision);' > "$RUNNER_TEMP/jaine-revisions"
+          # Windows runs only the newest JAIne revision; older ones have no Windows support.
+          node --input-type=module -e 'import { loadJaineCompatibility } from "./scripts/jaine-compatibility.mjs"; const c = loadJaineCompatibility(); const all = [c, ...(c.additionalJaine ?? [])]; for (const entry of process.platform === "win32" ? all.slice(-1) : all) console.log(entry.jaineRevision);' > "$RUNNER_TEMP/jaine-revisions"
           while IFS= read -r revision; do
             git -C "$GITHUB_WORKSPACE/jaine-compat-check" checkout --detach "$revision"
-            node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz" "$GITHUB_WORKSPACE/jaine-compat-check"
+            node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.${{ matrix.extension }}" "$GITHUB_WORKSPACE/jaine-compat-check"
           done < "$RUNNER_TEMP/jaine-revisions"
 
       - name: Upload release assets
         uses: actions/upload-artifact@v7
         with:
           name: modelm8-${{ matrix.target }}-release
-          path: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.tar.gz*
+          path: ${{ runner.temp }}/modelm8-${{ steps.release.outputs.version }}-${{ matrix.target }}.${{ matrix.extension }}*
           if-no-files-found: error
 
   publish:
@@ -109,6 +119,12 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: modelm8-linux-x64-release
+          path: ${{ runner.temp }}/release
+
+      - name: Download Windows release assets
+        uses: actions/download-artifact@v8
+        with:
+          name: modelm8-windows-x64-release
           path: ${{ runner.temp }}/release
 
       - name: Publish GitHub Release
