@@ -143,11 +143,10 @@ export async function packageTarget(target) {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "$s = Get-AuthenticodeSignature -LiteralPath $args[0]; " +
+            "$s = Get-AuthenticodeSignature -LiteralPath $env:MODELM8_NODE_BINARY; " +
               "@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress",
-            nodeBinary,
           ],
-          { encoding: "utf8" },
+          { encoding: "utf8", env: { ...process.env, MODELM8_NODE_BINARY: nodeBinary } },
         ),
       );
       if (signature.status !== "Valid" || !/OpenJS Foundation/.test(signature.subject)) {
