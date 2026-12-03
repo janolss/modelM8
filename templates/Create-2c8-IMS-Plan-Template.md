@@ -102,7 +102,7 @@ All tool names below are invoked via the MCP server **modelM8**. Results are wri
 
 ### 4.1 Verify at start
 
-Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check write mode (`direct`/`draft`), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`). Draft mode: `accept_draft_model` after approve.
+Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check that modelM8 is 3.0.0 or later (all models are written directly to the locked target repository; there is no draft mode), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`).
 
 ### 4.2 Tool map (selection)
 
@@ -112,7 +112,7 @@ Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; 
 | Write scope | `get_write_scope`, `lock_write_repository`, `unlock_write_repository` (operator unlock only) |
 | Methodology | `get_methodology`, `resolve_branching_object_type`, `validate_against_methodology` |
 | Consume | `find_models`, `describe_process`, `describe_process_map`, `get_detail_process_scope`, `search_symbols`, `find_symbol_usage`, `describe_role`, `get_object_documents` |
-| Propose/write | `propose_model_from_text`, `propose_model_from_document`, `apply_model_proposal`, `create_process_model`, `accept_draft_model`, `create_process_map`, `add_process_step`, `reuse_symbol`, `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io`, `link_breakdown`, `delete_breakdown`, `link_document`, `unlink_document`, `create_document_type`, `create_document_root`, `create_description_type`, `update_titles`, `update_model_description`, `update_symbol_description` |
+| Propose/write | `propose_model_from_text`, `propose_model_from_document`, `apply_model_proposal`, `create_process_model`, `create_process_map`, `add_process_step`, `reuse_symbol`, `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io`, `link_breakdown`, `delete_breakdown`, `link_document`, `unlink_document`, `create_document_type`, `create_document_root`, `create_description_type`, `update_titles`, `update_model_description`, `update_symbol_description` |
 | Fix layout | `delete_canvas_edge`, `move_canvas_vertices` (auto-reortho), `update_canvas_edges`, `delete_canvas_vertex`, `retarget_vertex_symbol` |
 | Quality | `review_process_model`, `list_untranslated_symbols`, `list_orphan_symbols`, `verify_handoffs`, `get_navigation_tree`, `verify_process_coverage`, `verify_document_links`, `validate_process_map_bridges` |
 

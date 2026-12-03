@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { WriteScopeError } from "../domain/write-scope.js";
+import { PROCESS_INSTANCE } from "../instance.js";
+import { getPackageMetadata } from "../package-metadata.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { repositoryId } from "./schemas.js";
@@ -17,16 +19,44 @@ async function fetchRepositoryName(ctx: ToolContext, id: string): Promise<string
   }
 }
 
+/**
+ * get_write_scope answer: the lock snapshot plus the loaded write configuration
+ * and the process identity. Values come from the parsed config, never from the
+ * environment, and carry no base URL, key or other secret.
+ */
+export function writeScopeReport(ctx: Pick<ToolContext, "config" | "writeScope">) {
+  const { config } = ctx;
+  return {
+    ...ctx.writeScope.snapshot(),
+    config: {
+      writeMode: config.writeMode,
+      writeModeSource: config.writeModeSource,
+      allowWrites: config.allowWrites,
+      allowDeletes: config.allowDeletes,
+      allowRepositoryDelete: config.allowRepositoryDelete,
+      requireLockBeforeWrite: config.requireLockBeforeWrite,
+      unlockMode: config.unlockMode,
+    },
+    instance: {
+      instanceId: PROCESS_INSTANCE.instanceId,
+      startedAt: PROCESS_INSTANCE.startedAt,
+      modelm8Version: getPackageMetadata().version,
+    },
+  };
+}
+
 export function registerScopeTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "get_write_scope",
     {
       description:
-        "Return the current write-scope lock (target repositoryId), deny lists, and unlock policy. " +
+        "Return the current write-scope lock (target repositoryId), deny lists and unlock policy, " +
+        "the effective write configuration (config: writeMode, allowWrites, allowDeletes, …) and " +
+        "this process's identity (instance: instanceId, startedAt, modelm8Version). " +
         "Call before writes when unsure. Read tools are never scoped.",
       inputSchema: {},
     },
-    async () => runTool(async () => ctx.writeScope.snapshot()),
+    async () => runTool(async () => writeScopeReport(ctx)),
   );
 
   server.registerTool(

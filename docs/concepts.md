@@ -20,12 +20,9 @@ All content belongs to a **repository** in 2c8. Create with `create_repository` 
 - Other languages: `translated: true` = confirmed translation (globe off in UI); `false` = not translated (globe on).
 - `update_titles` sets `translated: true`. Bulk confirm without new text: `confirm_translations` (includes edge labels).
 
-## Draft vs direct
+## Writes go to the target repository
 
-| `TWO_C8_WRITE_MODE` | Behaviour |
-|---|---|
-| `draft` | Models are created via the draft API; `accept_draft_model` brings them into the target repo. Draft creates still require an active write-scope lock (same as other writes). Failed populate rolls back via `DELETE …/repositories/draft/models/{id}`. |
-| `direct` | Writes directly into the target repo (good for sandboxes) |
+modelM8 creates and changes models directly in the locked target repository. It does not use 2c8 Lite drafts: those are models a Lite user creates outside ordinary repositories, and modelM8 refuses any write to the draft repository. (`TWO_C8_WRITE_MODE` was removed in 3.0.0; `draft` stops the server.)
 
 Write scope: every mutating tool (including deletes) asserts the locked `repositoryId` before running. `create_repository` is only allowed while unlocked (then auto-lock may apply).
 

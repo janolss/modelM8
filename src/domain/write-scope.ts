@@ -49,9 +49,14 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-export function isDraftAlias(repositoryId: string): boolean {
-  return repositoryId.trim().toLowerCase() === "draft";
+/** The 2c8 Lite draft repository alias. modelM8 never writes there. */
+function isDraftAlias(repositoryId: string | undefined): boolean {
+  return repositoryId?.trim().toLowerCase() === "draft";
 }
+
+const DRAFT_REFUSED =
+  "Write blocked: the 2c8 Lite draft repository is not a write target. " +
+  "modelM8 writes only to the locked target repository.";
 
 export class WriteScope {
   private repositoryId: string | null = null;
@@ -101,10 +106,8 @@ export class WriteScope {
       throw new WriteScopeError("invalid", "Write blocked: repositoryId is missing or empty.");
     }
 
-    // Draft alias is not a target repo — require an active lock instead.
     if (isDraftAlias(repositoryId)) {
-      this.assertLockedForUnscopedMutation("draft");
-      return;
+      throw new WriteScopeError("denied", DRAFT_REFUSED);
     }
 
     if (this.isDeniedId(repositoryId)) {
@@ -140,7 +143,7 @@ export class WriteScope {
   }
 
   /**
-   * Draft API paths and other mutations without pathParams.repositoryId still
+   * Mutations without pathParams.repositoryId still
    * require an active lock when requireLockBeforeWrite is enabled.
    */
   assertLockedForUnscopedMutation(context = "mutation"): void {
@@ -239,6 +242,20 @@ export class WriteScope {
     });
   }
 
+  /**
+   * Clear the lock after the locked repository itself was deleted, so the
+   * next write needs a new explicit lock. Does nothing for other repositories.
+   */
+  releaseDeletedRepository(repositoryId: string): WriteScopeSnapshot {
+    if (this.repositoryId === repositoryId) {
+      this.repositoryId = null;
+      this.repositoryName = null;
+      this.lockedAt = null;
+      this.lockSource = null;
+    }
+    return this.snapshot();
+  }
+
   unlock(confirm?: string): WriteScopeSnapshot {
     if (this.repositoryId === null) {
       return this.snapshot();
@@ -316,8 +333,37 @@ export function isCreateRepositoryApiPath(path: string | undefined): boolean {
 }
 
 /**
+ * POST endpoints that only read: resolving documents, checking relation
+ * scripts and executing queries, lists, matrices and relations. Read tools are
+ * never scoped, so these must not need a lock either. Every path parameter
+ * must be a plain segment.
+ */
+const READ_ONLY_POST_PATHS = new Set([
+  "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve",
+  "/api/v1/repositories/{repositoryId}/relations/check",
+  "/api/v1/repositories/{repositoryId}/relations/{relationId}/check",
+  "/api/v1/repositories/{repositoryId}/queries/execute",
+  "/api/v1/repositories/{repositoryId}/lists/execute",
+  "/api/v1/repositories/{repositoryId}/lists/{listId}/execute",
+  "/api/v1/repositories/{repositoryId}/matrices/{matrixId}/execute",
+  "/api/v1/repositories/{repositoryId}/relations/execute",
+  "/api/v1/repositories/{repositoryId}/relations/{relationId}/execute",
+]);
+
+function isReadOnlyPost(
+  method: string,
+  options: { path?: string; pathParams?: Record<string, string> },
+): boolean {
+  if (method !== "POST" || !options.path || !READ_ONLY_POST_PATHS.has(options.path)) {
+    return false;
+  }
+  const names = [...options.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] ?? "");
+  return names.every((name) => safePathSegment(options.pathParams?.[name]));
+}
+
+/**
  * Safetynet for TwoC8Client: assert pathParams.repositoryId on mutating calls.
- * Also checks draft/create_repository paths and common body target fields.
+ * Refuses draft paths, checks create_repository and common body target fields.
  */
 export function assertClientWriteScope(
   scope: WriteScope,
@@ -329,14 +375,7 @@ export function assertClientWriteScope(
   },
 ): void {
   const method = (options.method ?? "GET").toUpperCase();
-  if (
-    !MUTATING.has(method) ||
-    (method === "POST" &&
-      options.path ===
-        "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve" &&
-      safePathSegment(options.pathParams?.repositoryId) &&
-      safePathSegment(options.pathParams?.sourceId))
-  ) {
+  if (!MUTATING.has(method) || isReadOnlyPost(method, options)) {
     return;
   }
 
@@ -345,9 +384,8 @@ export function assertClientWriteScope(
     return;
   }
 
-  if (isDraftApiPath(options.path)) {
-    scope.assertLockedForUnscopedMutation("draft API");
-    return;
+  if (isDraftApiPath(options.path) || isDraftAlias(options.pathParams?.repositoryId)) {
+    throw new WriteScopeError("denied", DRAFT_REFUSED);
   }
 
   let asserted = false;

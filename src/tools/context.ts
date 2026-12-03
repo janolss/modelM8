@@ -1,5 +1,6 @@
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import type { AppConfig } from "../config.js";
+import type { ConfigurationService } from "../domain/configuration.js";
 import type { DocumentsService } from "../domain/documents.js";
 import type { ProcessReader } from "../domain/process-reader.js";
 import type { ProcessWriter } from "../domain/process-writer.js";
@@ -14,6 +15,7 @@ export interface ToolContext {
   reader: ProcessReader;
   writer: ProcessWriter | null;
   documents: DocumentsService;
+  configuration: ConfigurationService;
   quality: QualityService;
   writeScope: WriteScope;
 }

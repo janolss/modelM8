@@ -55,6 +55,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image no longer defaults to `HOST=0.0.0.0`; document unauthenticated HTTP `/mcp` exposure
 - Replace tenant-specific host in API gap docs with a generic example URL
 
+## [3.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the 2c8 Lite draft flow. `accept_draft_model` is gone, and `create_process_model` always creates the model in the locked target repository. Drafts are models a 2c8 Lite user creates outside ordinary repositories; modelM8 does not use them.
+- **Breaking:** `TWO_C8_WRITE_MODE`. Unset or `direct` is accepted and ignored; `draft` or any other value stops the server with a message saying to remove the variable.
+
+### Added
+
+- Read tools (always on): `list_canvas_vertices`, `get_canvas_vertex`, `list_timestamps`, `get_timestamp`, `list_configuration_templates`, `get_configuration_template`, `list_model_contexts`, `get_model_context`, `get_document_type`, `get_document_root`, `get_description_type`, `check_relation_script`.
+- Write tools (`TWO_C8_ALLOW_WRITES`): `update_repository` (name), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_model_context`, `update_model_context`. There are no tools to create or change matrices: the 2c8 UI (MT 2026.1-u4) cannot read matrices written through the API and drops their titles and relations when saved.
+- Delete tools (`TWO_C8_ALLOW_DELETES`): `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`.
+- `delete_repository`, registered only with the new `TWO_C8_ALLOW_REPOSITORY_DELETE=true` (and `TWO_C8_ALLOW_DELETES`). It needs a lock on that repository and its exact name, refuses templates and the draft repository, and releases the lock afterwards.
+- Guards for backend behaviour: relation scripts that do not compile are refused before saving; unknown models or versions in a model context are refused (the backend drops them silently); contexts of other repositories, which the backend also lists, are filtered out and cannot be read or deleted through another repository.
+- `get_write_scope` also answers `config` (`writeMode` — always `direct` —, `writeModeSource` `env`/`default`, `allowWrites`, `allowDeletes`, `allowRepositoryDelete`, `requireLockBeforeWrite`, `unlockMode`) and `instance` (`instanceId`, created once per process, `startedAt`, `modelm8Version`). Values come from the loaded configuration and contain no URL, key or phrase, so a client such as JAIne can record and recheck the write mode and notice a restart.
+- `src/openapi-coverage.test.ts` checks every 2c8 call against `docs/dev/openapi-operations.txt` (regenerate with `scripts/openapi-operations.mjs`); the one call outside the spec is listed with its reason.
+- `docs/dev/API-ALIGNMENT-PLAN.md`; `docs/dev/API-GAP-ANALYSIS.md` updated.
+
+### Changed
+
+- The write scope refuses every mutating call to the 2c8 Lite draft repository, locked or not.
+- Relation script checks and executing queries, lists, matrices and relations (`POST …/check`, `POST …/execute`) pass the write scope like document resolution, since they only read. Before, the `execute_*` tools were blocked whenever writes were on and no repository, or another one, was locked.
+
+### Fixed
+
+- `get_relation_script` asks for `text/plain`; it failed with HTTP 406 before.
+- `execute_matrix` sends the required `language` (new `languageId`, default the repository's default language); it failed with HTTP 400 without a body.
+
 ## [2.0.5] - 2026-12-01
 
 ### Added

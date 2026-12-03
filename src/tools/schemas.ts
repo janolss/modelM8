@@ -9,10 +9,7 @@ export const MAX_DOCUMENT_KEYS = 50;
 
 export const uuid = z.string().uuid().describe("UUID");
 
-export const repositoryId = z
-  .string()
-  .min(1)
-  .describe("Repository UUID, or draft alias where supported");
+export const repositoryId = z.string().min(1).describe("Repository UUID");
 
 export const projection = z
   .enum(["DEFAULT", "ALL", "SIMPLE"])

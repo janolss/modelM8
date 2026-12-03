@@ -104,7 +104,7 @@ export async function startHttpServer(config: AppConfig): Promise<void> {
         return;
       }
       console.error(
-        `modelM8 (HTTP) listening on http://${config.host}:${config.port}/mcp (writes=${config.allowWrites}, deletes=${config.allowDeletes}, writeMode=${config.writeMode}, requireLock=${config.requireLockBeforeWrite}, unlockMode=${config.unlockMode}, httpAuth=${config.httpAuthToken ? "bearer" : "off"})`,
+        `modelM8 (HTTP) listening on http://${config.host}:${config.port}/mcp (writes=${config.allowWrites}, deletes=${config.allowDeletes}, requireLock=${config.requireLockBeforeWrite}, unlockMode=${config.unlockMode}, httpAuth=${config.httpAuthToken ? "bearer" : "off"})`,
       );
       resolve();
     });

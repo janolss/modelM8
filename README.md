@@ -56,8 +56,8 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_BASE_URL` | *(required)* | MT backend |
 | `TWO_C8_API_KEY` | *(required)* | `x-api-key` |
 | `TWO_C8_ALLOW_WRITES` | `false` | Write tools |
-| `TWO_C8_ALLOW_DELETES` | `false` | `delete_model`, `delete_symbol`, `delete_mt_document` |
-| `TWO_C8_WRITE_MODE` | `draft` | `draft` \| `direct` |
+| `TWO_C8_ALLOW_DELETES` | `false` | Delete tools (`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`) |
+| `TWO_C8_ALLOW_REPOSITORY_DELETE` | `false` | Also registers `delete_repository` (needs `TWO_C8_ALLOW_DELETES` too) |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | `true` | Require `lock_write_repository` (or auto-lock) before mutating repo calls |
 | `TWO_C8_WRITE_AUTO_LOCK_ON_CREATE` | `true` | Auto-lock scope after `create_repository` when unlocked |
 | `TWO_C8_WRITE_UNLOCK_MODE` | `confirm_phrase` | `confirm_phrase` \| `restart` \| `open` |
@@ -106,7 +106,7 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - Domain tools (consume, propose/apply, quality gates) + analysis  
 - Resources `methodology://…`, prompts, server instructions  
 - Writes gated by `TWO_C8_ALLOW_WRITES`; deletes by `TWO_C8_ALLOW_DELETES`
-- Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — one target repo per process; draft creates and deletes also require the lock; `create_repository` only when unlocked
+- Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — one target repo per process; all writes and deletes require the lock and go directly to that repo; `create_repository` only when unlocked
 
 The packaged MCP STDIO tests exercise one description update against a synthetic loopback
 backend, including disabled writes, scope rejection, an explicitly locked target and a 3xx
