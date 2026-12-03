@@ -102,7 +102,7 @@ All tool names below are invoked via the MCP server **modelM8**. Results are wri
 
 ### 4.1 Verify at start
 
-Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check write mode (`direct`/`draft`), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`). Draft mode: `accept_draft_model` after approve.
+Confirm that modelM8 is connected. Run `list_repositories`, `get_api_versions`; check that write mode is `direct` (all models are written directly to the target repository), that `create_repository` exists, that `delete_model` is absent if deletes are off. When writes are enabled: `get_write_scope` — lock to target before mutating calls (`lock_write_repository` or auto-lock via `create_repository`).
 
 ### 4.2 Tool map (selection)
 
