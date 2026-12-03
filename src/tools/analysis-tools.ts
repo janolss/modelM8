@@ -196,19 +196,14 @@ export function registerAnalysisTools(server: McpServer, ctx: ToolContext): void
   server.registerTool(
     "get_relation_script",
     {
-      description: "Get the script for a custom relation",
+      description: "Get the script for a custom relation (plain text)",
       inputSchema: {
         repositoryId,
         relationId: uuid.describe("Relation UUID"),
       },
     },
     async ({ repositoryId: id, relationId }) =>
-      runTool(() =>
-        ctx.client.request({
-          path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/script",
-          pathParams: { repositoryId: id, relationId },
-        }),
-      ),
+      runTool(() => ctx.configuration.getRelationScript({ repositoryId: id, relationId })),
   );
 
   server.registerTool(

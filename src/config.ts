@@ -7,6 +7,8 @@ export interface AppConfig {
   allowWrites: boolean;
   /** Separate gate for destructive model delete tools. */
   allowDeletes: boolean;
+  /** Extra opt-in for delete_repository (also needs allowDeletes). */
+  allowRepositoryDelete: boolean;
   transport: TransportMode;
   port: number;
   host: string;
@@ -93,6 +95,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const apiKey = requireEnv("TWO_C8_API_KEY");
   const allowWrites = parseBool(process.env.TWO_C8_ALLOW_WRITES, false);
   const allowDeletes = parseBool(process.env.TWO_C8_ALLOW_DELETES, false);
+  const allowRepositoryDelete = parseBool(process.env.TWO_C8_ALLOW_REPOSITORY_DELETE, false);
   assertSupportedWriteMode(process.env.TWO_C8_WRITE_MODE);
   const port = Number.parseInt(process.env.PORT ?? "3000", 10);
   const host = process.env.HOST?.trim() || "127.0.0.1";
@@ -115,6 +118,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     apiKey,
     allowWrites,
     allowDeletes,
+    allowRepositoryDelete,
     transport: wantsHttp ? "http" : "stdio",
     port,
     host,

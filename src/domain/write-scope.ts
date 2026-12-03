@@ -242,6 +242,20 @@ export class WriteScope {
     });
   }
 
+  /**
+   * Clear the lock after the locked repository itself was deleted, so the
+   * next write needs a new explicit lock. Does nothing for other repositories.
+   */
+  releaseDeletedRepository(repositoryId: string): WriteScopeSnapshot {
+    if (this.repositoryId === repositoryId) {
+      this.repositoryId = null;
+      this.repositoryName = null;
+      this.lockedAt = null;
+      this.lockSource = null;
+    }
+    return this.snapshot();
+  }
+
   unlock(confirm?: string): WriteScopeSnapshot {
     if (this.repositoryId === null) {
       return this.snapshot();
@@ -319,6 +333,27 @@ export function isCreateRepositoryApiPath(path: string | undefined): boolean {
 }
 
 /**
+ * POST endpoints that only read: resolving documents and checking relation
+ * scripts. Every path parameter must be a plain segment.
+ */
+const READ_ONLY_POST_PATHS = new Set([
+  "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve",
+  "/api/v1/repositories/{repositoryId}/relations/check",
+  "/api/v1/repositories/{repositoryId}/relations/{relationId}/check",
+]);
+
+function isReadOnlyPost(
+  method: string,
+  options: { path?: string; pathParams?: Record<string, string> },
+): boolean {
+  if (method !== "POST" || !options.path || !READ_ONLY_POST_PATHS.has(options.path)) {
+    return false;
+  }
+  const names = [...options.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] ?? "");
+  return names.every((name) => safePathSegment(options.pathParams?.[name]));
+}
+
+/**
  * Safetynet for TwoC8Client: assert pathParams.repositoryId on mutating calls.
  * Refuses draft paths, checks create_repository and common body target fields.
  */
@@ -332,14 +367,7 @@ export function assertClientWriteScope(
   },
 ): void {
   const method = (options.method ?? "GET").toUpperCase();
-  if (
-    !MUTATING.has(method) ||
-    (method === "POST" &&
-      options.path ===
-        "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve" &&
-      safePathSegment(options.pathParams?.repositoryId) &&
-      safePathSegment(options.pathParams?.sourceId))
-  ) {
+  if (!MUTATING.has(method) || isReadOnlyPost(method, options)) {
     return;
   }
 

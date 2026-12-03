@@ -96,6 +96,17 @@ describe("WriteScope", () => {
   });
 });
 
+describe("WriteScope.releaseDeletedRepository", () => {
+  it("clears the lock only for the deleted, locked repository", () => {
+    const s = scope();
+    s.lock({ repositoryId: "repo-a", repositoryName: "A" });
+    expect(s.releaseDeletedRepository("repo-b").locked).toBe(true);
+    const after = s.releaseDeletedRepository("repo-a");
+    expect(after.locked).toBe(false);
+    expect(after.repositoryName).toBeNull();
+  });
+});
+
 describe("extractCreatedRepositoryId", () => {
   it("reads id/uuid/repositoryId", () => {
     expect(extractCreatedRepositoryId({ id: "a" })).toBe("a");
@@ -106,6 +117,35 @@ describe("extractCreatedRepositoryId", () => {
 });
 
 describe("assertClientWriteScope", () => {
+  it("lets relation script checks through, but not saving or running relations", () => {
+    const s = scope();
+    s.lock({ repositoryId: "repo-a" });
+    const check = {
+      method: "POST",
+      path: "/api/v1/repositories/{repositoryId}/relations/check",
+      pathParams: { repositoryId: "repo-b" },
+    };
+    const checkSaved = {
+      method: "POST",
+      path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/check",
+      pathParams: { repositoryId: "repo-b", relationId: "r1" },
+    };
+    expect(() => assertClientWriteScope(s, check)).not.toThrow();
+    expect(() => assertClientWriteScope(s, checkSaved)).not.toThrow();
+    expect(() =>
+      assertClientWriteScope(s, {
+        ...checkSaved,
+        pathParams: { repositoryId: "repo-b", relationId: ".." },
+      }),
+    ).toThrow(/outside write scope/);
+    expect(() =>
+      assertClientWriteScope(s, {
+        ...check,
+        path: "/api/v1/repositories/{repositoryId}/relations",
+      }),
+    ).toThrow(/outside write scope/);
+  });
+
   it("allows document resolution without affecting write scope enforcement", () => {
     const s = scope();
     const path =

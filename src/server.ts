@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TwoC8Client } from "./api/twoc8-client.js";
 import type { AppConfig } from "./config.js";
+import { ConfigurationService } from "./domain/configuration.js";
 import { DocumentsService } from "./domain/documents.js";
 import { ProcessReader } from "./domain/process-reader.js";
 import { ProcessWriter } from "./domain/process-writer.js";
@@ -49,6 +50,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
 
   const reader = new ProcessReader(client);
   const documents = new DocumentsService(client);
+  const configuration = new ConfigurationService(client);
   const quality = new QualityService(client, reader, documents);
   const writer = config.allowWrites || config.allowDeletes ? new ProcessWriter(client, pack) : null;
 
@@ -59,6 +61,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
     reader,
     writer,
     documents,
+    configuration,
     quality,
     writeScope,
   };
