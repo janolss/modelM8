@@ -22,6 +22,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadJaineCompatibility } from "./jaine-compatibility.mjs";
+import { writeZip } from "./zip-writer.mjs";
+
+const WINDOWS_TAR = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
 
 export async function packageTarget(target) {
   const root = fileURLToPath(new URL("..", import.meta.url));
@@ -43,6 +46,13 @@ export async function packageTarget(target) {
       nodeTarget: "linux-x64",
       sha256: runtimeLock.additionalTargets?.["linux-x64"],
     },
+    "windows-x64": {
+      platform: "win32",
+      arch: "x64",
+      nodeTarget: "win-x64",
+      extension: "zip",
+      sha256: runtimeLock.additionalTargets?.["windows-x64"],
+    },
   };
   const selected = targets[target];
   if (!selected) throw new Error(`Unsupported package target: ${target}`);
@@ -50,8 +60,10 @@ export async function packageTarget(target) {
   const build = process.env.MODELM8_BUILD ?? "local";
   const compatibility = loadJaineCompatibility();
 
-  if (process.argv.length !== 3 || !outputArg?.endsWith(".tar.gz")) {
-    throw new Error(`Usage: node scripts/package-${target}.mjs /path/to/output.tar.gz`);
+  const windows = target === "windows-x64";
+  const outputExtension = windows ? ".zip" : ".tar.gz";
+  if (process.argv.length !== 3 || !outputArg?.endsWith(outputExtension)) {
+    throw new Error(`Usage: node scripts/package-${target}.mjs /path/to/output${outputExtension}`);
   }
   if (
     !/^26\.\d+\.\d+$/.test(nodeVersion) ||
@@ -92,7 +104,7 @@ export async function packageTarget(target) {
 
   const temp = mkdtempSync(path.join(os.tmpdir(), "modelm8-package-"));
   try {
-    const nodeArchiveName = `node-v${nodeVersion}-${selected.nodeTarget}.tar.xz`;
+    const nodeArchiveName = `node-v${nodeVersion}-${selected.nodeTarget}.${selected.extension ?? "tar.xz"}`;
     const nodeArchive = path.join(temp, nodeArchiveName);
     const source = process.env.MODELM8_NODE_ARCHIVE;
     if (source) {
@@ -112,15 +124,36 @@ export async function packageTarget(target) {
         `Node.js archive checksum mismatch: expected ${selected.sha256}, got ${nodeHash}`,
       );
     }
-    execFileSync("tar", ["-xJf", nodeArchive, "-C", temp], { stdio: "inherit" });
+    // Windows ships bsdtar, which also reads zip archives; the runtime hash was checked above.
+    if (windows) execFileSync(WINDOWS_TAR, ["-xf", nodeArchive, "-C", temp], { stdio: "inherit" });
+    else execFileSync("tar", ["-xJf", nodeArchive, "-C", temp], { stdio: "inherit" });
     const nodeRoot = path.join(temp, `node-v${nodeVersion}-${selected.nodeTarget}`);
-    const nodeBinary = path.join(nodeRoot, "bin", "node");
+    const nodeBinary = windows ? path.join(nodeRoot, "node.exe") : path.join(nodeRoot, "bin", "node");
     const runtimeLicense = path.join(nodeRoot, "LICENSE");
     const bundledVersion = execFileSync(nodeBinary, ["--version"], { encoding: "utf8" }).trim();
     if (bundledVersion !== `v${nodeVersion}`) {
       throw new Error(`Node.js archive has unexpected runtime version: ${bundledVersion}`);
     }
-    if (target === "macos-arm64") {
+    if (windows) {
+      // The runtime must be the official build, signed by the OpenJS Foundation.
+      const signature = JSON.parse(
+        execFileSync(
+          "powershell.exe",
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$s = Get-AuthenticodeSignature -LiteralPath $args[0]; " +
+              "@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress",
+            nodeBinary,
+          ],
+          { encoding: "utf8" },
+        ),
+      );
+      if (signature.status !== "Valid" || !/OpenJS Foundation/.test(signature.subject)) {
+        throw new Error(`Node.js runtime is not signed by the OpenJS Foundation: ${signature.status}`);
+      }
+    } else if (target === "macos-arm64") {
       const linkedLibraries = execFileSync("otool", ["-L", nodeBinary], { encoding: "utf8" })
         .split("\n")
         .slice(1)
@@ -160,7 +193,9 @@ export async function packageTarget(target) {
     execFileSync(
       nodeBinary,
       [
-        path.join(nodeRoot, "lib/node_modules/npm/bin/npm-cli.js"),
+        windows
+          ? path.join(nodeRoot, "node_modules/npm/bin/npm-cli.js")
+          : path.join(nodeRoot, "lib/node_modules/npm/bin/npm-cli.js"),
         "ci",
         "--omit=dev",
         "--ignore-scripts",
@@ -171,9 +206,17 @@ export async function packageTarget(target) {
         cwd: app,
         stdio: "inherit",
         env: {
-          PATH: `${path.join(nodeRoot, "bin")}${path.delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
+          PATH: `${windows ? nodeRoot : path.join(nodeRoot, "bin")}${path.delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
           HOME: os.homedir(),
           TMPDIR: temp,
+          ...(windows
+            ? {
+                SystemRoot: process.env.SystemRoot,
+                USERPROFILE: os.homedir(),
+                TEMP: temp,
+                TMP: temp,
+              }
+            : {}),
           npm_config_userconfig: path.join(temp, "user.npmrc"),
           npm_config_globalconfig: path.join(temp, "global.npmrc"),
           npm_config_cache: path.join(temp, "npm-cache"),
@@ -195,10 +238,20 @@ export async function packageTarget(target) {
     );
     cpSync(path.join(root, "knowledge"), path.join(app, "knowledge"), { recursive: true });
     copyFileSync(path.join(root, "LICENSE"), path.join(packageRoot, "LICENSE"));
-    copyFileSync(nodeBinary, path.join(runtime, "node"));
+    copyFileSync(nodeBinary, path.join(runtime, windows ? "node.exe" : "node"));
     copyFileSync(runtimeLicense, path.join(runtime, "LICENSE"));
 
-    writeFileSync(
+    if (windows) {
+      writeFileSync(
+        path.join(bin, "modelm8.cmd"),
+        [
+          "@echo off",
+          "set MODELM8_ENV=production",
+          '"%~dp0..\\runtime\\node.exe" "%~dp0..\\app\\dist\\index.js" %*',
+          "",
+        ].join("\r\n"),
+      );
+    } else writeFileSync(
       path.join(bin, "modelm8"),
       `#!/bin/sh
 set -eu
@@ -217,6 +270,16 @@ exec "$root/runtime/node" "$root/app/dist/index.js" "$@"
       target,
       runtime: { name: "node", version: nodeVersion, sha256: selected.sha256 },
       mcp: { transports: ["stdio", "http"] },
+      // Lets JAIne start the package without knowing its layout.
+      ...(windows
+        ? {
+            launch: {
+              program: "runtime/node.exe",
+              args: ["app/dist/index.js"],
+              env: { MODELM8_ENV: "production" },
+            },
+          }
+        : {}),
       compatibility,
     };
     writeFileSync(
@@ -244,6 +307,25 @@ exec "$root/runtime/node" "$root/app/dist/index.js" "$@"
       }
     }
     normalize("modelm8");
+    if (windows) {
+      // A deterministic zip written by this repository: fixed times and modes, sorted entries.
+      const zipEntries = entries.map((relative) => {
+        const absolute = path.join(temp, relative);
+        const directory = lstatSync(absolute).isDirectory();
+        return {
+          name: relative.split(path.sep).join("/") + (directory ? "/" : ""),
+          directory,
+          data: directory ? undefined : readFileSync(absolute),
+          executable: !directory && /\.(exe|cmd|bat|dll|node)$/i.test(relative),
+        };
+      });
+      const archiveBytes = writeZip(zipEntries);
+      const checksum = createHash("sha256").update(archiveBytes).digest("hex");
+      writeFileSync(output, archiveBytes, { flag: "wx" });
+      writeFileSync(checksumPath, `${checksum}  ${path.basename(output)}\n`, { flag: "wx" });
+      console.log(`Created ${output}\nSHA-256: ${checksum}`);
+      return;
+    }
     const archiveBase = path.join(temp, `modelm8-runtime-${target}.tar`);
     execFileSync(
       "tar",

@@ -58,8 +58,8 @@ export function publishRelease(repo, tag, directory, gh = runGh) {
   ) {
     throw new Error("Invalid release tag; expected a v-prefixed version");
   }
-  const files = ["macos-arm64", "linux-x64"].flatMap((target) => {
-    const asset = `modelm8-${tag.slice(1)}-${target}.tar.gz`;
+  const files = ["macos-arm64", "linux-x64", "windows-x64"].flatMap((target) => {
+    const asset = `modelm8-${tag.slice(1)}-${target}.${target === "windows-x64" ? "zip" : "tar.gz"}`;
     const archivePath = path.join(directory, asset);
     const checksumPath = `${archivePath}.sha256`;
     const sha256 = createHash("sha256").update(readFileSync(archivePath)).digest("hex");

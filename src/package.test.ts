@@ -9,7 +9,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
-import { checkPackagedWrites } from "./test-support/packaged-write-check.js";
+import { writeZip } from "../scripts/zip-writer.mjs";
+import { checkPackagedWrites, packagedLaunch } from "./test-support/packaged-write-check.js";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
 const packageVersion = JSON.parse(
@@ -20,7 +21,9 @@ const target =
     ? "macos-arm64"
     : process.platform === "linux" && process.arch === "x64"
       ? "linux-x64"
-      : undefined;
+      : process.platform === "win32" && process.arch === "x64"
+        ? "windows-x64"
+        : undefined;
 const runtimeLock = JSON.parse(
   fs.readFileSync(
     fileURLToPath(new URL("../scripts/node-runtime-lock.json", import.meta.url)),
@@ -67,11 +70,20 @@ it.skipIf(!archive)(
     );
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-package-test-"));
     try {
-      execFileSync("tar", ["-xzf", archive, "-C", temp]);
+      if (archive.endsWith(".zip")) {
+        // bsdtar from Windows reads zip archives; GNU tar from Git Bash does not.
+        const tar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+        execFileSync(tar, ["-xf", archive, "-C", temp]);
+      } else {
+        execFileSync("tar", ["-xzf", archive, "-C", temp]);
+      }
       const root = path.join(temp, "modelm8");
       const app = path.join(root, "app");
       const cwd = path.join(temp, "working");
       const emptyPath = path.join(temp, "empty-path");
+      const launch = packagedLaunch(path.join(temp, "modelm8"), emptyPath);
+      const nodeName = process.platform === "win32" ? "node.exe" : "node";
+      const baseEnv = launch.env;
       fs.mkdirSync(path.join(cwd, "knowledge"), { recursive: true });
       fs.mkdirSync(emptyPath);
       const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
@@ -88,43 +100,51 @@ it.skipIf(!archive)(
         },
         compatibility: jaineCompatibility,
       });
-      const bundledVersion = execFileSync(path.join(root, "runtime", "node"), ["--version"], {
-        env: { PATH: emptyPath },
+      const bundledVersion = execFileSync(path.join(root, "runtime", nodeName), ["--version"], {
+        env: baseEnv,
         encoding: "utf8",
       }).trim();
       expect(bundledVersion).toBe(`v${manifest.runtime.version}`);
       execFileSync(
-        path.join(root, "runtime", "node"),
+        path.join(root, "runtime", nodeName),
         [
           "--input-type=module",
           "-e",
           "import { createCanvas } from '@napi-rs/canvas'; if (!createCanvas(1, 1).toBuffer('image/png').length) process.exit(1); await import('pdf-parse');",
         ],
-        { cwd: app, env: { PATH: emptyPath } },
+        { cwd: app, env: baseEnv },
       );
       expect(fs.existsSync(path.join(app, ".env"))).toBe(false);
       expect(fs.existsSync(path.join(app, "node_modules", "typescript"))).toBe(false);
       expect(fs.existsSync(path.join(app, "dist", "test-support"))).toBe(false);
       expect(fs.existsSync(path.join(app, "dist", "packaged-write-check.js"))).toBe(false);
       expect(fs.existsSync(path.join(root, "runtime", "LICENSE"))).toBe(true);
+      if (target === "windows-x64") {
+        expect(fs.existsSync(path.join(root, "bin", "modelm8.cmd"))).toBe(true);
+        expect(manifest.launch).toEqual({
+          program: "runtime/node.exe",
+          args: ["app/dist/index.js"],
+          env: { MODELM8_ENV: "production" },
+        });
+      }
 
-      const command = path.join(root, "bin", "modelm8");
+      const command = launch.command;
       const secret = "packaged-dotenv-secret";
       fs.writeFileSync(
         path.join(cwd, ".env"),
         `TWO_C8_BASE_URL=https://example.invalid/mt-backend\nTWO_C8_API_KEY=${secret}\n`,
       );
-      const version = spawnSync(command, ["--version"], {
+      const version = spawnSync(command, [...launch.args, "--version"], {
         cwd,
-        env: { PATH: emptyPath },
+        env: baseEnv,
         encoding: "utf8",
       });
       expect(version.status).toBe(0);
       expect(version.stdout).toBe(`${manifest.version}\n`);
       expect(version.stderr).toBe("");
-      const dotenvIgnored = spawnSync(command, ["doctor"], {
+      const dotenvIgnored = spawnSync(command, [...launch.args, "doctor"], {
         cwd,
-        env: { PATH: emptyPath },
+        env: baseEnv,
         encoding: "utf8",
       });
       expect(dotenvIgnored.status).toBe(1);
@@ -133,10 +153,10 @@ it.skipIf(!archive)(
       expect(dotenvIgnored.stdout).toContain("FAIL TWO_C8_API_KEY is missing");
       expect(dotenvIgnored.stdout).not.toContain(secret);
       expect(dotenvIgnored.stderr).toBe("");
-      const doctor = spawnSync(command, ["doctor"], {
+      const doctor = spawnSync(command, [...launch.args, "doctor"], {
         cwd,
         env: {
-          PATH: emptyPath,
+          ...baseEnv,
           TWO_C8_BASE_URL: "https://example.invalid/mt-backend",
           TWO_C8_API_KEY: "test-key",
         },
@@ -159,10 +179,11 @@ it.skipIf(!archive)(
       if (!address || typeof address === "string") throw new Error("Missing backend address");
       const backendUrl = `http://127.0.0.1:${address.port}/synthetic`;
       const transport = new StdioClientTransport({
-        command: path.join(root, "bin", "modelm8"),
+        command: launch.command,
+        args: launch.args,
         cwd,
         env: {
-          PATH: emptyPath,
+          ...baseEnv,
           TWO_C8_BASE_URL: backendUrl,
           TWO_C8_API_KEY: "test-key",
         },
@@ -229,7 +250,7 @@ it.skipIf(!archive)(
         );
       }
       expect(errors).toEqual([]);
-      await checkPackagedWrites(command, cwd, emptyPath);
+      await checkPackagedWrites(launch, cwd);
     } finally {
       fs.rmSync(temp, { recursive: true, force: true });
     }
@@ -243,7 +264,7 @@ it.skipIf(!target || process.versions.node !== runtimeLock.version)(
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "modelm8-bad-runtime-"));
     try {
       const badArchive = path.join(temp, "node.tar.xz");
-      const output = path.join(temp, "modelm8.tar.gz");
+      const output = path.join(temp, target === "windows-x64" ? "modelm8.zip" : "modelm8.tar.gz");
       fs.writeFileSync(badArchive, "invalid archive");
       const script = fileURLToPath(new URL(`../scripts/package-${target}.mjs`, import.meta.url));
       const result = spawnSync(process.execPath, [script, output], {
@@ -286,6 +307,36 @@ it.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
     expect(result.stderr).toContain("requires a native linux x64");
   },
 );
+
+it.skipIf(process.platform === "win32" && process.arch === "x64")(
+  "rejects Windows packaging elsewhere",
+  () => {
+    const script = fileURLToPath(new URL("../scripts/package-windows-x64.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "unused.zip"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("requires a native win32 x64");
+  },
+);
+
+it("writes deterministic zip archives that standard tools can read", () => {
+  const entries = [
+    { name: "modelm8/", directory: true },
+    { name: "modelm8/readme.txt", directory: false, data: Buffer.from("hello ".repeat(50)) },
+    { name: "modelm8/bin/", directory: true },
+    {
+      name: "modelm8/bin/run.cmd",
+      directory: false,
+      data: Buffer.from("@echo off\r\n"),
+      executable: true,
+    },
+    { name: "modelm8/empty", directory: false, data: Buffer.alloc(0) },
+  ];
+  const first = writeZip(entries);
+  expect(writeZip(entries).equals(first)).toBe(true);
+  expect(first.readUInt32LE(0)).toBe(0x04034b50);
+  expect(first.readUInt32LE(first.length - 22)).toBe(0x06054b50);
+  expect(first.readUInt16LE(first.length - 22 + 10)).toBe(entries.length);
+});
 
 it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
   "rejects macOS packaging on Linux",

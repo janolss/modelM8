@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import { loadJaineCompatibility, validateJaineCompatibility } from "./jaine-compatibility.mjs";
 
 if (process.argv.length !== 4) {
-  throw new Error("Usage: node scripts/test-jaine-compatibility.mjs /path/to/package.tar.gz /path/to/jaine");
+  throw new Error("Usage: node scripts/test-jaine-compatibility.mjs /path/to/package.(tar.gz|zip) /path/to/jaine");
 }
 
 const archive = path.resolve(process.argv[2]);
@@ -55,7 +55,13 @@ if (checksum !== `${sha}  ${path.basename(archive)}\n`) {
 
 const temp = mkdtempSync(path.join(os.tmpdir(), "modelm8-jaine-test-"));
 try {
-  execFileSync("tar", ["-xzf", archive, "-C", temp], { stdio: "inherit" });
+  if (archive.endsWith(".zip")) {
+    // bsdtar from Windows reads zip archives; GNU tar from Git Bash does not.
+    const tar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    execFileSync(tar, ["-xf", archive, "-C", temp], { stdio: "inherit" });
+  } else {
+    execFileSync("tar", ["-xzf", archive, "-C", temp], { stdio: "inherit" });
+  }
   const packageRoot = path.join(temp, "modelm8");
   const manifest = JSON.parse(readFileSync(path.join(packageRoot, "manifest.json"), "utf8"));
   if (!isDeepStrictEqual(validateJaineCompatibility(manifest.compatibility), compatibility)) {
@@ -63,10 +69,11 @@ try {
   }
   const macos = process.platform === "darwin" && process.arch === "arm64";
   const linux = process.platform === "linux" && process.arch === "x64";
-  if (!macos && !linux) {
+  const windows = process.platform === "win32" && process.arch === "x64";
+  if (!macos && !linux && !windows) {
     throw new Error(`Unsupported JAIne test platform: ${process.platform}-${process.arch}`);
   }
-  const target = macos ? "macos-arm64" : "linux-x64";
+  const target = macos ? "macos-arm64" : windows ? "windows-x64" : "linux-x64";
   if (manifest.target !== target) {
     throw new Error(`Package target mismatch: expected ${target}, got ${manifest.target}`);
   }
@@ -77,7 +84,11 @@ try {
       cwd: path.join(jaine, "agent-rs"),
       env: {
         ...process.env,
-        JAINE_TEST_MODELM8_COMMAND: path.join(packageRoot, "bin", "modelm8"),
+        JAINE_TEST_MODELM8_COMMAND: path.join(
+          packageRoot,
+          "bin",
+          windows ? "modelm8.cmd" : "modelm8",
+        ),
       },
       stdio: "inherit",
     },
@@ -98,7 +109,9 @@ try {
       : path.join(jaine, "agent-rs/scripts/verify_distribution.py");
     execFileSync("/usr/bin/python3", [verification, temp], { stdio: "inherit" });
   } else {
-    console.log("Bundled distribution verification skipped: declared JAIne revisions support only macOS ARM64 bundles; Linux STDIO integration was tested.");
+    console.log(
+      `Bundled distribution verification skipped: only macOS ARM64 bundles are verified here; ${target} STDIO integration was tested.`,
+    );
   }
 } finally {
   rmSync(temp, { recursive: true, force: true });

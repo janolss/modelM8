@@ -170,6 +170,19 @@ MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-linux-x64.tar.gz \
   npm test -- src/package.test.ts
 ```
 
+On Windows x64 (PowerShell or Git Bash; the CI job targets `windows-2025`), use:
+
+```bash
+node scripts/package-windows-x64.mjs /absolute/path/modelm8-runtime-windows-x64.zip
+MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-windows-x64.zip \
+  npm test -- src/package.test.ts
+```
+
+The Windows package is a deterministic `.zip` with the official Node.js `node.exe` (its Authenticode
+signature is checked against the OpenJS Foundation while packaging), `bin\modelm8.cmd`, and a `launch`
+entry in `manifest.json` that tells JAIne how to start it. It needs `System32\tar.exe` (bsdtar, part of
+Windows 10 and later) to unpack the Node.js runtime.
+
 The Linux package uses the official glibc-based Node.js runtime and native production
 dependencies. It is not a musl/Alpine package; support for other distributions, older glibc
 versions, and Linux ARM64 has not been established. Build and test on the target architecture;

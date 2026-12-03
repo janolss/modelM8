@@ -21,6 +21,10 @@
     {
       "jaine": "=0.5.0",
       "jaineRevision": "dd3f356441e1be0d8573be41ec544e88e4135409"
+    },
+    {
+      "jaine": "=0.6.0",
+      "jaineRevision": "0ce9fa14f2de5271f773e9494e9816d5ab4fad5f"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import http from "node:http";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect } from "vitest";
@@ -12,7 +13,25 @@ const key = "synthetic-write-key";
 const repoPath = `/mt-backend/api/v1/repositories/${repo}`;
 const writePath = `${repoPath}/models/${model}/descriptions/${descriptionType}`;
 
-export async function checkPackagedWrites(command: string, cwd: string, emptyPath: string) {
+export type PackagedLaunch = { command: string; args: string[]; env: Record<string, string> };
+
+/** How to start a package: its launcher script, or on Windows node.exe with the manifest's `launch`. */
+export function packagedLaunch(root: string, emptyPath: string): PackagedLaunch {
+  if (process.platform === "win32") {
+    return {
+      command: path.join(root, "runtime", "node.exe"),
+      args: [path.join(root, "app", "dist", "index.js")],
+      env: {
+        PATH: emptyPath,
+        SystemRoot: process.env.SystemRoot ?? "C:\\Windows",
+        MODELM8_ENV: "production",
+      },
+    };
+  }
+  return { command: path.join(root, "bin", "modelm8"), args: [], env: { PATH: emptyPath } };
+}
+
+export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
   const requests: Array<{ method?: string; url?: string; body: string }> = [];
   let state: unknown;
   let redirect = false;
@@ -67,10 +86,11 @@ export async function checkPackagedWrites(command: string, cwd: string, emptyPat
       clients.push(client);
       await client.connect(
         new StdioClientTransport({
-          command,
+          command: launch.command,
+          args: launch.args,
           cwd,
           env: {
-            PATH: emptyPath,
+            ...launch.env,
             TWO_C8_BASE_URL: `http://127.0.0.1:${address.port}/mt-backend`,
             TWO_C8_API_KEY: key,
             TWO_C8_ALLOW_WRITES: String(allowWrites),
