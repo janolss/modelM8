@@ -14,7 +14,7 @@ Updated: **2026-12-03** against modelM8 **v3.0.0** (tool/knowledge inventory) an
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
 | OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **132** (76 always on, 3 scope, 43 write, 9 delete, plus `delete_repository` behind its own opt-in) |
+| MCP tools registered in code | **130** (76 always on, 3 scope, 41 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
 | MCP resources | **22** (21 `methodology://…` + `modelm8://diagnostics/capabilities`) |
 | Knowledge object types / model types / rule files | **19** / **14** / **7** |
@@ -30,7 +30,7 @@ Tool registration gates (`src/tools/index.ts`):
 |------|--------|
 | Always on | methodology, consume, analysis, quality, propose, configuration read (76) |
 | `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
-| `TWO_C8_ALLOW_WRITES=true` | write tools (33) + configuration write (10) |
+| `TWO_C8_ALLOW_WRITES=true` | write tools (33) + configuration write (8) |
 | `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
 | `TWO_C8_ALLOW_DELETES=true` **and** `TWO_C8_ALLOW_REPOSITORY_DELETE=true` | `delete_repository` |
 
@@ -97,9 +97,11 @@ These tools call no 2c8 endpoint. They keep the runtime allowlist that the clien
 
 All writes go directly to the locked target repository. The write scope refuses every mutating call to the 2c8 Lite draft repository.
 
-### Configuration write — when `ALLOW_WRITES` (10)
+### Configuration write — when `ALLOW_WRITES` (8)
 
-`update_repository` (name only), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_matrix`, `update_matrix`, `create_model_context`, `update_model_context`
+`update_repository` (name only), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_model_context`, `update_model_context`
+
+Matrices are not created or changed: see [Disabled](#disabled-backend-limitation).
 
 ### Delete — when `ALLOW_DELETES` (9 + 1)
 
@@ -145,7 +147,12 @@ All writes go directly to the locked target repository. The write scope refuses 
 
 ### Uncovered, in scope
 
-None. The areas listed here before 3.0.0 (model contexts, timestamps, configuration templates, writing custom relations and matrices, changing and deleting the repository, single document types, document roots and description types, single canvas vertices) have tools now. See [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) for what the backend does that the spec does not say.
+None. The areas listed here before 3.0.0 (model contexts, timestamps, configuration templates, writing custom relations, changing and deleting the repository, single document types, document roots and description types, single canvas vertices) have tools now, except creating and changing matrices (see below). See [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) for what the backend does that the spec does not say.
+
+### Disabled (backend limitation)
+
+- **Matrix create/update** — `POST …/matrices` and `PATCH …/matrices/{matrixId}` work in the API, but the 2c8 UI (MT 2026.1-u4) does not read what they write. It shows such a matrix as "Ny matris" without relations, even after only the title was patched, and saving it in the UI drops the titles and relations. A `PATCH` with `titles` also replaces the whole title map. `ConfigurationService.createMatrix` / `updateMatrix` exist but are not registered as tools; enable them when 2c8 fixes this. Reading, executing and deleting matrices work.
+- **Lists** — the spec has no operation to create or change saved lists, only read and execute. Matrices therefore depend on lists made in the UI.
 
 ### Partially covered / incomplete
 

@@ -135,8 +135,8 @@ Same files as Phase 3.
 |------|----------|-------|
 | `create_relation` | `POST …/relations` | Run `check_relation_script` first and refuse when `compilable` is false. Return the check result with the create result. |
 | `update_relation` | `PATCH …/relations/{relationId}` | Body as found in Phase 0. Same check before patch when `script` changes. |
-| `create_matrix` | `POST …/matrices` | Validate that `relations[]` and `xlist` / `ylist` refer to existing relations and lists (`get_relation`, `get_list`). |
-| `update_matrix` | `PATCH …/matrices/{matrixId}` | |
+| `create_matrix` (**not registered**, see status) | `POST …/matrices` | Validate that `relations[]` and `xlist` / `ylist` refer to existing relations and lists (`get_relation`, `get_list`). |
+| `update_matrix` (**not registered**, see status) | `PATCH …/matrices/{matrixId}` | |
 | `create_model_context` | `POST …/model-contexts` | Body `[{ uuid, version }]`. Validate each model and version with `get_model_version`. |
 | `update_model_context` | `PUT …/model-contexts/{modelContextId}` | Full replacement of the model list. The tool description must say so. |
 
@@ -206,5 +206,5 @@ Phases 0 and 1 are independent and can start in parallel.
 |-------|--------|
 | 0 | Done; results above. |
 | 1 | modelM8 done. JAIne items open. |
-| 2–5 | Done in modelM8 3.0.0: 12 read, 10 write and 6 + 1 delete tools, each run live through the MCP server against the sandbox. The sandbox repository keeps the matrix "Ansvar" (activities × roles, RACI responsible). |
+| 2–5 | Done in modelM8 3.0.0: 12 read, 8 write and 6 + 1 delete tools, each run live through the MCP server against the sandbox. `create_matrix` and `update_matrix` are built but **not registered**: the 2c8 UI does not read matrices written through the API. A matrix created via the API showed as "Ny matris" without relations; one whose relation was added in the UI lost title and relation in the UI after the API changed only its Swedish title, while the API still returned both. Saving in the UI then overwrites the API's titles and relations. `PATCH` with `titles` also replaces the whole title map. Re-enable when 2c8 fixes this. |
 | 6 | modelM8 done: unit tests, `src/openapi-coverage.test.ts` with `docs/dev/openapi-operations.txt`, documentation, CHANGELOG, version 3.0.0. JAIne items open; JAIne's `verify_web_writes.py` requires every offered tool to be in `READ_ONLY_TOOL_NAMES` or `CONFIRMED_TOOLS`, so JAIne must update both lists before it pins 3.0.0. Release not done (needs approval). |

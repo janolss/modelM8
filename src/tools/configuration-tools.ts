@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
-import { jsonBody, MAX_PAGINATION_RESULTS, repositoryId, uuid } from "./schemas.js";
+import { MAX_PAGINATION_RESULTS, repositoryId, uuid } from "./schemas.js";
 import { runMutatingTool } from "./write-guard.js";
 
 const page = {
@@ -290,27 +290,11 @@ export function registerConfigurationWriteTools(server: McpServer, ctx: ToolCont
       runMutatingTool(ctx, id, () => svc.updateRelation({ repositoryId: id, ...args })),
   );
 
-  server.registerTool(
-    "create_matrix",
-    {
-      description:
-        'Create a matrix. Body MtbMatrixDto: titles { [languageId]: "title" } (plain strings), xlist and ylist (list UUIDs from get_lists, checked first), relations [{ type: "RELATIONS", edgeType }], xqueryGrouping/yqueryGrouping NONE|MODEL|FILTER_BY_MODEL, hideEmpty. See get_matrix for a complete example.',
-      inputSchema: { repositoryId, matrix: jsonBody },
-    },
-    async ({ repositoryId: id, matrix }) =>
-      runMutatingTool(ctx, id, () => svc.createMatrix({ repositoryId: id, matrix })),
-  );
-
-  server.registerTool(
-    "update_matrix",
-    {
-      description:
-        "Change a matrix (PATCH with MtbMatrixDto fields). Changed xlist/ylist are checked first.",
-      inputSchema: { repositoryId, matrixId: uuid, matrix: jsonBody },
-    },
-    async ({ repositoryId: id, matrixId, matrix }) =>
-      runMutatingTool(ctx, id, () => svc.updateMatrix({ repositoryId: id, matrixId, matrix })),
-  );
+  // create_matrix and update_matrix are not registered. Matrices written through
+  // POST/PATCH …/matrices are not readable in the 2c8 UI (MT 2026.1-u4): it shows
+  // "Ny matris" without relations, and saving there drops the API's titles and
+  // relations. ConfigurationService.createMatrix/updateMatrix stay for when 2c8
+  // fixes this. See docs/dev/API-ALIGNMENT-PLAN.md.
 
   server.registerTool(
     "create_model_context",
