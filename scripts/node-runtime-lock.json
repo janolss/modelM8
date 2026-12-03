@@ -5,6 +5,7 @@
   "signedManifest": "https://nodejs.org/dist/v26.8.1/SHASUMS256.txt.asc",
   "signerFingerprint": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356",
   "additionalTargets": {
-    "linux-x64": "3e301118d7df53d563b7e96c1617545f26e2f76f9724be668d6cab65c15dda5d"
+    "linux-x64": "3e301118d7df53d563b7e96c1617545f26e2f76f9724be668d6cab65c15dda5d",
+    "windows-x64": "57693d8e93d1b04e7b7de46aca53ecd63e97564e73de36a68428d7ff08d83587"
   }
 }

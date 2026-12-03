@@ -11,14 +11,19 @@ const archive = path.join(temp, "modelm8-1.2.3-macos-arm64.tar.gz");
 const checksum = `${archive}.sha256`;
 const linuxArchive = path.join(temp, "modelm8-1.2.3-linux-x64.tar.gz");
 const linuxChecksum = `${linuxArchive}.sha256`;
+const windowsArchive = path.join(temp, "modelm8-1.2.3-windows-x64.zip");
+const windowsChecksum = `${windowsArchive}.sha256`;
 
 function hash(file: string) {
   return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
 function prepareFiles(version = "1.2.3") {
-  for (const target of ["macos-arm64", "linux-x64"]) {
-    const file = path.join(temp, `modelm8-${version}-${target}.tar.gz`);
+  for (const target of ["macos-arm64", "linux-x64", "windows-x64"]) {
+    const file = path.join(
+      temp,
+      `modelm8-${version}-${target}.${target === "windows-x64" ? "zip" : "tar.gz"}`,
+    );
     fs.writeFileSync(file, `test package ${target}`);
     fs.writeFileSync(`${file}.sha256`, `${hash(file)}  ${path.basename(file)}\n`);
   }
@@ -77,6 +82,8 @@ afterEach(() => {
   fs.rmSync(checksum, { force: true });
   fs.rmSync(linuxArchive, { force: true });
   fs.rmSync(linuxChecksum, { force: true });
+  fs.rmSync(windowsArchive, { force: true });
+  fs.rmSync(windowsChecksum, { force: true });
 });
 
 afterAll(() => {
@@ -86,7 +93,7 @@ afterAll(() => {
 it("adds missing assets to an existing release and is safe to rerun", () => {
   prepareFiles();
   const mock = github("existing");
-  expect(publishRelease("owner/repo", tag, temp, mock.gh)).toBe(4);
+  expect(publishRelease("owner/repo", tag, temp, mock.gh)).toBe(6);
   expect(publishRelease("owner/repo", tag, temp, mock.gh)).toBe(0);
   expect(mock.calls.filter((args) => args[1] === "create")).toHaveLength(0);
   expect(mock.calls.filter((args) => args[1] === "upload")).toHaveLength(1);
@@ -101,7 +108,16 @@ it("creates a missing release with the verified assets", () => {
   );
   expect(mock.calls.some((args) => args[1] === "upload")).toBe(false);
   const create = mock.calls.find((args) => args[1] === "create");
-  expect(create).toEqual(expect.arrayContaining([archive, checksum, linuxArchive, linuxChecksum]));
+  expect(create).toEqual(
+    expect.arrayContaining([
+      archive,
+      checksum,
+      linuxArchive,
+      linuxChecksum,
+      windowsArchive,
+      windowsChecksum,
+    ]),
+  );
   expect(publishRelease("owner/repo", tag, temp, mock.gh)).toBe(0);
 });
 
@@ -111,14 +127,22 @@ it("uploads only missing assets and refuses conflicting existing assets", () => 
   partial.addAsset(archive);
   partial.addAsset(checksum);
   partial.addAsset(linuxArchive);
-  expect(publishRelease("owner/repo", tag, temp, partial.gh)).toBe(1);
+  expect(publishRelease("owner/repo", tag, temp, partial.gh)).toBe(3);
   const upload = partial.calls.find((args) => args[1] === "upload");
   expect(upload).toContain(linuxChecksum);
+  expect(upload).toContain(windowsArchive);
   expect(upload).not.toContain(archive);
   expect(upload).not.toContain(linuxArchive);
   expect(publishRelease("owner/repo", tag, temp, partial.gh)).toBe(0);
 
-  for (const file of [archive, checksum, linuxArchive, linuxChecksum]) {
+  for (const file of [
+    archive,
+    checksum,
+    linuxArchive,
+    linuxChecksum,
+    windowsArchive,
+    windowsChecksum,
+  ]) {
     const conflict = github("existing");
     conflict.addAsset(file, "sha256:incorrect");
     expect(() => publishRelease("owner/repo", tag, temp, conflict.gh)).toThrow("does not match");
@@ -150,7 +174,7 @@ it("does not treat access errors or corrupt local archives as a missing release"
 });
 
 it("rejects missing or corrupt Linux inputs before any GitHub call", () => {
-  for (const file of [linuxArchive, linuxChecksum]) {
+  for (const file of [linuxArchive, linuxChecksum, windowsArchive, windowsChecksum]) {
     prepareFiles();
     fs.rmSync(file);
     const mock = github("missing");
@@ -206,13 +230,13 @@ it("handles another process creating the release concurrently", () => {
     }
     return mock.gh(args);
   };
-  expect(publishRelease("owner/repo", tag, temp, gh)).toBe(4);
+  expect(publishRelease("owner/repo", tag, temp, gh)).toBe(6);
 });
 
 it("accepts a prerelease tag with build metadata", () => {
   const releaseTag = "v1.2.3-beta.1+build.2";
   prepareFiles(releaseTag.slice(1));
   const mock = github("existing", releaseTag);
-  expect(publishRelease("owner/repo", releaseTag, temp, mock.gh)).toBe(4);
+  expect(publishRelease("owner/repo", releaseTag, temp, mock.gh)).toBe(6);
   expect(mock.calls[0]?.[2]).toContain("v1.2.3-beta.1%2Bbuild.2");
 });
