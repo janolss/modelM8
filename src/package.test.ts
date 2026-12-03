@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it } from "vitest";
@@ -491,7 +491,7 @@ if (process.argv.includes("metadata")) {
         process.execPath,
         [
           "--import",
-          preload,
+          pathToFileURL(preload).href,
           path.join(scripts, "test-jaine-compatibility.mjs"),
           archivePath,
           checkout,
