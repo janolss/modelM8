@@ -1,5 +1,4 @@
 export type TransportMode = "stdio" | "http";
-export type WriteMode = "draft" | "direct";
 export type UnlockMode = "confirm_phrase" | "restart" | "open";
 
 export interface AppConfig {
@@ -8,7 +7,6 @@ export interface AppConfig {
   allowWrites: boolean;
   /** Separate gate for destructive model delete tools. */
   allowDeletes: boolean;
-  writeMode: WriteMode;
   transport: TransportMode;
   port: number;
   host: string;
@@ -69,6 +67,24 @@ function parseUnlockMode(value: string | undefined): UnlockMode {
   return "confirm_phrase";
 }
 
+/**
+ * TWO_C8_WRITE_MODE is obsolete: modelM8 always writes to the locked target
+ * repository. Unset or "direct" is accepted for older launch configurations;
+ * any other value (such as the removed "draft") stops the server.
+ */
+function assertSupportedWriteMode(raw: string | undefined): void {
+  const value = raw?.trim().toLowerCase();
+  if (!value || value === "direct") {
+    return;
+  }
+  if (value === "draft") {
+    throw new Error(
+      "TWO_C8_WRITE_MODE=draft was removed in modelM8 3.0.0: models are written to the locked target repository. Remove TWO_C8_WRITE_MODE.",
+    );
+  }
+  throw new Error(`Invalid TWO_C8_WRITE_MODE: ${raw}. Remove TWO_C8_WRITE_MODE.`);
+}
+
 export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const wantsHttp =
     argv.includes("--http") || process.env.MCP_TRANSPORT?.trim().toLowerCase() === "http";
@@ -77,8 +93,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const apiKey = requireEnv("TWO_C8_API_KEY");
   const allowWrites = parseBool(process.env.TWO_C8_ALLOW_WRITES, false);
   const allowDeletes = parseBool(process.env.TWO_C8_ALLOW_DELETES, false);
-  const writeModeRaw = process.env.TWO_C8_WRITE_MODE?.trim().toLowerCase();
-  const writeMode: WriteMode = writeModeRaw === "direct" ? "direct" : "draft";
+  assertSupportedWriteMode(process.env.TWO_C8_WRITE_MODE);
   const port = Number.parseInt(process.env.PORT ?? "3000", 10);
   const host = process.env.HOST?.trim() || "127.0.0.1";
   const httpAuthToken = process.env.MCP_HTTP_AUTH_TOKEN?.trim() || undefined;
@@ -100,7 +115,6 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     apiKey,
     allowWrites,
     allowDeletes,
-    writeMode,
     transport: wantsHttp ? "http" : "stdio",
     port,
     host,

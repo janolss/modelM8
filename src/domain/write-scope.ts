@@ -49,9 +49,14 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-export function isDraftAlias(repositoryId: string): boolean {
-  return repositoryId.trim().toLowerCase() === "draft";
+/** The 2c8 Lite draft repository alias. modelM8 never writes there. */
+function isDraftAlias(repositoryId: string | undefined): boolean {
+  return repositoryId?.trim().toLowerCase() === "draft";
 }
+
+const DRAFT_REFUSED =
+  "Write blocked: the 2c8 Lite draft repository is not a write target. " +
+  "modelM8 writes only to the locked target repository.";
 
 export class WriteScope {
   private repositoryId: string | null = null;
@@ -101,10 +106,8 @@ export class WriteScope {
       throw new WriteScopeError("invalid", "Write blocked: repositoryId is missing or empty.");
     }
 
-    // Draft alias is not a target repo — require an active lock instead.
     if (isDraftAlias(repositoryId)) {
-      this.assertLockedForUnscopedMutation("draft");
-      return;
+      throw new WriteScopeError("denied", DRAFT_REFUSED);
     }
 
     if (this.isDeniedId(repositoryId)) {
@@ -140,7 +143,7 @@ export class WriteScope {
   }
 
   /**
-   * Draft API paths and other mutations without pathParams.repositoryId still
+   * Mutations without pathParams.repositoryId still
    * require an active lock when requireLockBeforeWrite is enabled.
    */
   assertLockedForUnscopedMutation(context = "mutation"): void {
@@ -317,7 +320,7 @@ export function isCreateRepositoryApiPath(path: string | undefined): boolean {
 
 /**
  * Safetynet for TwoC8Client: assert pathParams.repositoryId on mutating calls.
- * Also checks draft/create_repository paths and common body target fields.
+ * Refuses draft paths, checks create_repository and common body target fields.
  */
 export function assertClientWriteScope(
   scope: WriteScope,
@@ -345,9 +348,8 @@ export function assertClientWriteScope(
     return;
   }
 
-  if (isDraftApiPath(options.path)) {
-    scope.assertLockedForUnscopedMutation("draft API");
-    return;
+  if (isDraftApiPath(options.path) || isDraftAlias(options.pathParams?.repositoryId)) {
+    throw new WriteScopeError("denied", DRAFT_REFUSED);
   }
 
   let asserted = false;

@@ -50,10 +50,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
   const reader = new ProcessReader(client);
   const documents = new DocumentsService(client);
   const quality = new QualityService(client, reader, documents);
-  const writer =
-    config.allowWrites || config.allowDeletes
-      ? new ProcessWriter(client, pack, config.writeMode)
-      : null;
+  const writer = config.allowWrites || config.allowDeletes ? new ProcessWriter(client, pack) : null;
 
   const ctx: ToolContext = {
     client,

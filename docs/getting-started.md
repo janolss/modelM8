@@ -32,7 +32,6 @@ TWO_C8_WRITE_MODE=direct
 | Variable | Meaning |
 |---|---|
 | `TWO_C8_ALLOW_WRITES` | `true` to create/change models |
-| `TWO_C8_WRITE_MODE` | `draft` (safer; still needs write-scope lock) or `direct` (sandbox/dev) |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | Default `true` — call `lock_write_repository` before writes |
 | `TWO_C8_ALLOW_DELETES` | Leave `false` unless you truly need `delete_model` |
 | `MODELM8_ENV` | `development` loads `.env`; the bundled launcher forces `production` and ignores it |

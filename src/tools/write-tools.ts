@@ -94,8 +94,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "create_process_model",
     {
-      description:
-        "Create a process/swimlane model. Honours TWO_C8_WRITE_MODE (draft default). Prefer draft → accept_draft_model.",
+      description: "Create a process/swimlane model in the locked target repository.",
       inputSchema: {
         repositoryId,
         title: z.string().min(1),
@@ -383,29 +382,6 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     },
     async (args) =>
       runMutatingTool(ctx, args.repositoryId, () => writer.deleteCanvasVertices(args)),
-  );
-
-  server.registerTool(
-    "accept_draft_model",
-    {
-      description: "Accept a draft model into a target repository and archive the source draft",
-      inputSchema: {
-        repositoryId: z.string().min(1).describe("Source repository UUID or draft alias"),
-        modelId: uuid.describe("Draft model UUID"),
-        permissionGroup: permissionGroupHeader,
-        body: jsonBody,
-      },
-    },
-    async ({ repositoryId: id, modelId, permissionGroup, body }) =>
-      runMutatingTool(ctx, id, () =>
-        ctx.client.request({
-          method: "POST",
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/versions/accept",
-          pathParams: { repositoryId: id, modelId },
-          headers: { "2c8-Permission-Group": permissionGroup },
-          body,
-        }),
-      ),
   );
 
   server.registerTool(

@@ -38,11 +38,21 @@ describe("loadConfig", () => {
     expect(cfg.baseUrl).toBe("https://example.com/mt-backend");
     expect(cfg.allowWrites).toBe(false);
     expect(cfg.allowDeletes).toBe(false);
-    expect(cfg.writeMode).toBe("draft");
     expect(cfg.transport).toBe("stdio");
     expect(cfg.port).toBe(3000);
     expect(cfg.host).toBe("127.0.0.1");
     expect(cfg.httpAuthToken).toBeUndefined();
+  });
+
+  it("accepts TWO_C8_WRITE_MODE unset or direct, and refuses draft or other values", () => {
+    withBaseEnv();
+    expect(() => loadConfig([])).not.toThrow();
+    process.env.TWO_C8_WRITE_MODE = " Direct ";
+    expect(() => loadConfig([])).not.toThrow();
+    process.env.TWO_C8_WRITE_MODE = "draft";
+    expect(() => loadConfig([])).toThrow(/draft was removed in modelM8 3\.0\.0/);
+    process.env.TWO_C8_WRITE_MODE = "sandbox";
+    expect(() => loadConfig([])).toThrow(/Invalid TWO_C8_WRITE_MODE/);
   });
 
   it("loads MCP_HTTP_AUTH_TOKEN", () => {
@@ -56,12 +66,10 @@ describe("loadConfig", () => {
     withBaseEnv();
     process.env.TWO_C8_ALLOW_WRITES = "true";
     process.env.TWO_C8_ALLOW_DELETES = "1";
-    process.env.TWO_C8_WRITE_MODE = "direct";
     const cfg = loadConfig(["--http"]);
     expect(cfg.transport).toBe("http");
     expect(cfg.allowWrites).toBe(true);
     expect(cfg.allowDeletes).toBe(true);
-    expect(cfg.writeMode).toBe("direct");
     expect(cfg.requireLockBeforeWrite).toBe(true);
     expect(cfg.autoLockOnCreate).toBe(true);
     expect(cfg.unlockMode).toBe("confirm_phrase");

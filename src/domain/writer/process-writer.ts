@@ -1,5 +1,4 @@
 import type { TwoC8Client } from "../../api/twoc8-client.js";
-import type { WriteMode } from "../../config.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
   extractQuickdrawDistance,
@@ -64,7 +63,6 @@ export class ProcessWriter {
   constructor(
     private readonly client: TwoC8Client,
     private readonly pack: MethodologyPack,
-    private readonly writeMode: WriteMode,
   ) {
     this.reader = new ProcessReader(client);
   }
@@ -410,21 +408,6 @@ export class ProcessWriter {
     const headers = args.permissionGroup
       ? { "2c8-Permission-Group": args.permissionGroup }
       : undefined;
-
-    if (this.writeMode === "draft") {
-      const created = await this.client.request({
-        method: "POST",
-        path: "/api/v1/repositories/draft/models",
-        headers,
-        body,
-      });
-      return {
-        data: created,
-        writeMode: "draft",
-        methodologyNotes: ["Created as draft model. Use accept_draft_model when ready."],
-        nextSuggestedTools: ["add_process_step", "accept_draft_model"],
-      };
-    }
 
     const created = await this.client.request({
       method: "POST",
@@ -4159,8 +4142,7 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
   }): Promise<string | undefined> {
-    // Draft creates live under the draft alias, not the target repositoryId.
-    const deleteRepoId = this.writeMode === "draft" ? "draft" : args.repositoryId;
+    const deleteRepoId = args.repositoryId;
     try {
       await this.deleteModel({ repositoryId: deleteRepoId, modelId: args.modelId });
       return `Rolled back empty model ${args.modelId} after failed populate (repo=${deleteRepoId}).`;

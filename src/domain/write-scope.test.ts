@@ -160,21 +160,27 @@ describe("assertClientWriteScope", () => {
     ).toThrow(/outside write scope/);
   });
 
-  it("requires lock for draft API paths", () => {
+  it("always refuses draft API paths, locked or not", () => {
     const s = scope();
-    expect(() =>
-      assertClientWriteScope(s, {
-        method: "POST",
-        path: "/api/v1/repositories/draft/models",
-      }),
-    ).toThrow(/draft API requires a locked write scope/);
+    const draftCalls = [
+      { method: "POST" as const, path: "/api/v1/repositories/draft/models" },
+      {
+        method: "POST" as const,
+        path: "/api/v1/repositories/{repositoryId}/models/{modelId}/versions/accept",
+        pathParams: { repositoryId: "draft", modelId: "m1" },
+      },
+    ];
+    for (const call of draftCalls) {
+      expect(() => assertClientWriteScope(s, call)).toThrow(
+        /draft repository is not a write target/,
+      );
+    }
     s.lock({ repositoryId: "repo-a" });
-    expect(() =>
-      assertClientWriteScope(s, {
-        method: "POST",
-        path: "/api/v1/repositories/draft/models",
-      }),
-    ).not.toThrow();
+    for (const call of draftCalls) {
+      expect(() => assertClientWriteScope(s, call)).toThrow(
+        /draft repository is not a write target/,
+      );
+    }
   });
 
   it("blocks create_repository while locked", () => {
@@ -198,11 +204,11 @@ describe("assertClientWriteScope", () => {
     ).not.toThrow();
   });
 
-  it("treats draft alias as lock requirement", () => {
+  it("refuses the draft alias as a write target, locked or not", () => {
     const s = scope();
-    expect(() => s.assertWritable("draft")).toThrow(/draft requires a locked write scope/);
+    expect(() => s.assertWritable("draft")).toThrow(/draft repository is not a write target/);
     s.lock({ repositoryId: "repo-a" });
-    expect(() => s.assertWritable("draft")).not.toThrow();
+    expect(() => s.assertWritable("Draft")).toThrow(/draft repository is not a write target/);
   });
 });
 
