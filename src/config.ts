@@ -9,6 +9,10 @@ export interface AppConfig {
   allowDeletes: boolean;
   /** Extra opt-in for delete_repository (also needs allowDeletes). */
   allowRepositoryDelete: boolean;
+  /** Always direct since 3.0.0: models are written to the locked target repository. */
+  writeMode: "direct";
+  /** "env" when TWO_C8_WRITE_MODE=direct was set explicitly, "default" when unset. */
+  writeModeSource: "env" | "default";
   transport: TransportMode;
   port: number;
   host: string;
@@ -74,10 +78,13 @@ function parseUnlockMode(value: string | undefined): UnlockMode {
  * repository. Unset or "direct" is accepted for older launch configurations;
  * any other value (such as the removed "draft") stops the server.
  */
-function assertSupportedWriteMode(raw: string | undefined): void {
+function assertSupportedWriteMode(raw: string | undefined): "env" | "default" {
   const value = raw?.trim().toLowerCase();
-  if (!value || value === "direct") {
-    return;
+  if (!value) {
+    return "default";
+  }
+  if (value === "direct") {
+    return "env";
   }
   if (value === "draft") {
     throw new Error(
@@ -96,7 +103,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const allowWrites = parseBool(process.env.TWO_C8_ALLOW_WRITES, false);
   const allowDeletes = parseBool(process.env.TWO_C8_ALLOW_DELETES, false);
   const allowRepositoryDelete = parseBool(process.env.TWO_C8_ALLOW_REPOSITORY_DELETE, false);
-  assertSupportedWriteMode(process.env.TWO_C8_WRITE_MODE);
+  const writeModeSource = assertSupportedWriteMode(process.env.TWO_C8_WRITE_MODE);
   const port = Number.parseInt(process.env.PORT ?? "3000", 10);
   const host = process.env.HOST?.trim() || "127.0.0.1";
   const httpAuthToken = process.env.MCP_HTTP_AUTH_TOKEN?.trim() || undefined;
@@ -119,6 +126,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     allowWrites,
     allowDeletes,
     allowRepositoryDelete,
+    writeMode: "direct",
+    writeModeSource,
     transport: wantsHttp ? "http" : "stdio",
     port,
     host,

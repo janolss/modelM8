@@ -81,7 +81,7 @@ Tool registration gates (`src/tools/index.ts`):
 
 `get_write_scope`, `lock_write_repository`, `unlock_write_repository`
 
-These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`).
+These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`). `get_write_scope` also reports the loaded write configuration (`config.writeMode`, always `direct`, plus the write/delete/lock settings) and the process identity (`instance.instanceId`, `startedAt`, `modelm8Version`).
 
 ### Write — when `ALLOW_WRITES` (33)
 
