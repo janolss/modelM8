@@ -43,6 +43,7 @@ but `draft` or another value prevents startup.
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
 | `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
+| `MODELM8_DEBUG_LOG` | Optional. File for 2c8 request/response debug logs. It can contain sensitive URLs and repository data; see [Security](../SECURITY.md#deployment-notes). |
 
 Without `KNOWLEDGE_DIR`, modelM8 loads the `knowledge` directory bundled with the application,
 not a `knowledge` directory in the current working directory. Set `KNOWLEDGE_DIR` explicitly

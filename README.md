@@ -69,6 +69,7 @@ origin server may already have applied the change. Verify the backend state befo
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
 | `MCP_HTTP_AUTH_TOKEN` | *(empty)* | When set, `POST /mcp` requires `Authorization: Bearer …` |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
+| `MODELM8_DEBUG_LOG` | *(empty)* | Opt-in 2c8 request log file; can contain sensitive URLs and repository content |
 
 ```bash
 MCP_TRANSPORT=stdio npm start  # stdio, overriding the example .env
