@@ -2,10 +2,8 @@
 
 ## Supported versions
 
-| Version | Supported |
-|---------|-----------|
-| 1.3.x   | Yes       |
-| < 1.3   | No        |
+The supported-version policy is not specified. Contact the maintainers about support for a
+particular release and include the affected version when reporting an issue.
 
 ## Reporting a vulnerability
 
@@ -32,4 +30,4 @@ You should receive an acknowledgement within a few days. We aim to ship a fix or
 - 2c8 HTTP errors report the method, endpoint template and status, but omit response bodies and status text; response cleanup failures are reported without details. Connection and response-read errors omit underlying details. This limits diagnostics and does not sanitize successful backend data or errors from other components.
 - `get_document_content` refuses private/loopback HTTP targets, caps download size, and restricts `file://` reads to repository document roots (`file:///…`) and optional `TWO_C8_DOCUMENT_READ_ROOTS`. Relative document paths reject `.` / `..` segments.
 - Keep `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` off unless required.
-- When writes/deletes are on, mutating tools assert write scope (`lock_write_repository`). Draft API paths require a lock; `create_repository` is refused while locked.
+- When writes/deletes are on, mutating tools assert write scope. The default requires `lock_write_repository`; setting `TWO_C8_WRITE_REQUIRE_LOCK=false` permits unlocked mutations and weakens this protection. An active lock still restricts mutations to its repository. Draft API paths are refused, `create_repository` is refused while locked, and `delete_repository` always requires an explicit lock.

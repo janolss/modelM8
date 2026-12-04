@@ -96,7 +96,7 @@ If confirmation is missing: **one** consolidated question. Languages must be set
 
 ---
 
-## 4. Environment and tools (modelM8 ≥ **1.4.0**)
+## 4. Environment and tools (modelM8 ≥ **3.0.0**)
 
 All tool names below are invoked via the MCP server **modelM8**. Results are written to / read from **2c8**.
 
@@ -240,7 +240,7 @@ Create/reuse UUID before detail cards are locked. Verify later with `verify_hand
 ### Phase 2 — Create repo `{{REPO_NAME}}`
 
 1. `list_repositories` — does the name already exist? (repos often cannot be deleted).
-2. `create_repository` with languages (primary default + secondary).
+2. `create_repository` with languages (primary default + secondary), while write scope is unlocked. Check `get_write_scope` and, if auto-lock is disabled or did not occur, `lock_write_repository` to the new repository before further writes.
 3. `list_languages`, `list_description_types`, `list_document_types`, `list_document_roots`.
 4. If document type missing: `create_document_type`. If description field missing: `create_description_type(title, languageId)` — server fills rich-text + connectedTo (do not send `entries`).
 5. **Document roots:** create proposed roots with `create_document_root` (`key` + `value`). If `DOC_BASE_URL` was empty, still create a root whose `value` is `{{SOURCE_DIR}}` (or the inventoried library folder). Verify with `list_document_roots`.
@@ -441,4 +441,4 @@ Output: Avvisad förfrågan
 
 ---
 
-*Template version: 2026-11-26 · modelM8 **1.4.0** (write scope, docs/URL per language, `or`/vägval, threeBand `coreProcessIds`, satellite helpers, verify_*)*
+*Requires modelM8 **3.0.0 or later** (write scope, docs/URL per language, `or`/vägval, threeBand `coreProcessIds`, satellite helpers, verify_*)*

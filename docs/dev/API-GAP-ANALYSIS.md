@@ -4,7 +4,7 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Updated: **2026-12-03** against modelM8 **v3.0.0** (tool/knowledge inventory) and the 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
+Updated: tool inventory includes unreleased changes after modelM8 **v3.0.0**. The OpenAPI comparison and knowledge inventory were recorded on **2026-12-03** against 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
 
 3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 
@@ -14,7 +14,7 @@ Updated: **2026-12-03** against modelM8 **v3.0.0** (tool/knowledge inventory) an
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
 | OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **130** (76 always on, 3 scope, 41 write, 9 delete, plus `delete_repository` behind its own opt-in) |
+| MCP tools registered in code | **131** (75 always on, 3 scope, 43 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
 | MCP resources | **22** (21 `methodology://…` + `modelm8://diagnostics/capabilities`) |
 | Knowledge object types / model types / rule files | **19** / **14** / **7** |
@@ -28,13 +28,13 @@ Tool registration gates (`src/tools/index.ts`):
 
 | Gate | Tools |
 |------|--------|
-| Always on | methodology, consume, analysis, quality, propose, configuration read (76) |
+| Always on | methodology, consume, analysis, quality, propose, configuration read (75) |
 | `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
-| `TWO_C8_ALLOW_WRITES=true` | write tools (33) + configuration write (8) |
+| `TWO_C8_ALLOW_WRITES=true` | write tools (34) + `apply_model_proposal` (1) + configuration write (8) |
 | `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
 | `TWO_C8_ALLOW_DELETES=true` **and** `TWO_C8_ALLOW_REPOSITORY_DELETE=true` | `delete_repository` |
 
-## Tool inventory (v3.0.0)
+## Tool inventory (current source)
 
 ### Methodology (5)
 
@@ -61,7 +61,7 @@ Tool registration gates (`src/tools/index.ts`):
 
 `list_untranslated_symbols`, `list_orphan_symbols`, `verify_handoffs`, `get_navigation_tree`, `verify_process_coverage`, `verify_document_links`
 
-### Propose (5)
+### Propose (4 always on, 1 gated by `ALLOW_WRITES`)
 
 `propose_model_from_text`, `propose_model_from_document`, `propose_process_map_from_models`, `validate_process_map_bridges`, `apply_model_proposal`
 
@@ -83,19 +83,19 @@ Tool registration gates (`src/tools/index.ts`):
 
 These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`). `get_write_scope` also reports the loaded write configuration (`config.writeMode`, always `direct`, plus the write/delete/lock settings) and the process identity (`instance.instanceId`, `startedAt`, `modelm8Version`).
 
-### Write — when `ALLOW_WRITES` (33)
+### Write — when `ALLOW_WRITES` (34)
 
 | Group | Tools |
 |-------|--------|
 | Repo / model shell | `create_repository`, `create_process_model`, `create_process_map` |
-| Canvas / steps | `add_process_step`, `reuse_symbol`, `create_canvas_edge`, `update_canvas_edges`, `delete_canvas_edge`, `delete_canvas_vertex`, `move_canvas_vertices`, `retarget_vertex_symbol`, `place_in_swimlane` |
+| Canvas / steps | `add_process_step`, `create_symbol`, `reuse_symbol`, `create_canvas_edge`, `update_canvas_edges`, `delete_canvas_edge`, `delete_canvas_vertex`, `move_canvas_vertices`, `retarget_vertex_symbol`, `place_in_swimlane` |
 | Activity satellites | `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io` |
 | Documents / types | `link_document`, `unlink_document`, `create_document_root`, `create_document_type`, `create_description_type` |
 | Breakdowns | `create_breakdown`, `link_breakdown`, `delete_breakdown` |
 | Versions / layers | `create_model_version`, `update_model_version`, `create_layer`, `delete_layer`, `update_swimlane_settings` |
 | Titles / descriptions | `update_titles`, `confirm_translations`, `update_model_description`, `update_symbol_description` |
 
-All writes go directly to the locked target repository. The write scope refuses every mutating call to the 2c8 Lite draft repository.
+Writes go directly to the target repository, with a lock required by default. If `TWO_C8_WRITE_REQUIRE_LOCK=false`, unlocked mutations are permitted; an active lock still restricts the target. The write scope refuses every mutating call to the 2c8 Lite draft repository.
 
 ### Configuration write — when `ALLOW_WRITES` (8)
 

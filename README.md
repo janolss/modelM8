@@ -65,13 +65,13 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_WRITE_DENY_REPOSITORY_IDS` | *(empty)* | Comma-separated UUIDs that can never be written |
 | `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Comma-separated repo names that can never be locked/created |
 | `MODELM8_ENV` | `development` | `development` loads working-directory `.env`; the bundled launcher forces `production` and ignores it |
-| `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` |
+| `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` (`.env.example` sets `http`) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
 | `MCP_HTTP_AUTH_TOKEN` | *(empty)* | When set, `POST /mcp` requires `Authorization: Bearer …` |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
 
 ```bash
-npm start              # stdio
+MCP_TRANSPORT=stdio npm start  # stdio, overriding the example .env
 npm run start:http     # Streamable HTTP
 ```
 
@@ -106,12 +106,11 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - Domain tools (consume, propose/apply, quality gates) + analysis  
 - Resources `methodology://…`, prompts, server instructions  
 - Writes gated by `TWO_C8_ALLOW_WRITES`; deletes by `TWO_C8_ALLOW_DELETES`
-- Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — one target repo per process; all writes and deletes require the lock and go directly to that repo; `create_repository` only when unlocked
+- Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — by default, writes and deletes require a lock to one target repo per process; `create_repository` only when unlocked. Setting `TWO_C8_WRITE_REQUIRE_LOCK=false` permits unlocked mutations, except `delete_repository`, which always requires a lock.
 
 The packaged MCP STDIO tests exercise one description update against a synthetic loopback
 backend, including disabled writes, scope rejection, an explicitly locked target and a 3xx
-with unknown outcome. They do not verify the real 2c8 API or writes through JAIne; JAIne
-remains read-only.
+with unknown outcome. They do not verify the real 2c8 API or writes through JAIne.
 
 ## Development
 
@@ -124,7 +123,7 @@ npm run ci              # typecheck + lint + test (same as PR CI)
 ```
 
 API coverage: [docs/dev/API-GAP-ANALYSIS.md](docs/dev/API-GAP-ANALYSIS.md)  
-MCP error notes: [docs/dev/mcp-errors.md](docs/dev/mcp-errors.md)  
+MCP error notes: [docs/troubleshooting.md](docs/troubleshooting.md)
 Changelog: [CHANGELOG.md](CHANGELOG.md)
 
 Requires Node.js 26+. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).

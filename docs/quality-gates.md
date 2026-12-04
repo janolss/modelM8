@@ -5,7 +5,7 @@ Use these after every model and before closing an area / IMS.
 ## Always after a write
 
 1. `describe_process` or `describe_process_map`  
-2. **`review_process_model`** — fix errors (missing BO, activity→activity, performers, layout)  
+2. **`review_process_model`** — fix errors and address warnings (including performer findings and layout)
 3. Re-run review until OK or a logged exception  
 4. **Activity descriptions** (detail models): if source material gives purpose/why/considerations → `update_symbol_description` per `activity.descriptionGuidance` (complement the canvas; no guessing). Otherwise leave empty.
 

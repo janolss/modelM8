@@ -40,10 +40,12 @@ CI must pass before merge.
 Destructive or mutating MCP tools are gated:
 
 - `TWO_C8_ALLOW_WRITES=true` — create/update tools
-- `TWO_C8_ALLOW_DELETES=true` — `delete_model`, `delete_symbol`, `delete_mt_document`
-- `TWO_C8_WRITE_MODE=draft|direct` — prefer `draft` unless you own a sandbox repo
+- `TWO_C8_ALLOW_DELETES=true` — irreversible delete tools, independently of the write gate
+- `TWO_C8_ALLOW_REPOSITORY_DELETE=true` — additionally registers `delete_repository` when deletes are enabled; it requires an explicit lock and exact name confirmation
+- By default, lock the intended repository with `lock_write_repository` before mutations; `create_repository` is only allowed while unlocked and normally auto-locks the new repository.
+- Writes go directly to the target repository, not a 2c8 Lite draft. Remove obsolete `TWO_C8_WRITE_MODE` settings: `draft` fails at startup; `direct` is accepted only for compatibility.
 
-Do not enable deletes in shared environments.
+Use a sandbox repository for write tests. Do not enable deletes in shared environments.
 
 ## Code style
 
