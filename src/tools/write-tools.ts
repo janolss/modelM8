@@ -524,7 +524,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     "add_process_step",
     {
       description:
-        "Add a process step: search/reuse or create symbol, place vertex, optionally connect with an edge. Enforces reuse-first and naming checks. Do NOT create duplicates when search_symbols finds a match — pass symbolId or allow auto-reuse.",
+        "Add a process step: search/reuse or create symbol, place vertex, optionally connect with an edge. Enforces reuse-first and naming checks. Do NOT create duplicates when search_symbols finds a match — pass symbolId or allow auto-reuse. Use this when the symbol should also appear on a model canvas; if you only need the symbol itself (no placement), use create_symbol instead.",
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -556,7 +556,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     "create_symbol",
     {
       description:
-        "Create a symbol in the repository without placing it on any model canvas. Reuse-first: if a symbol with the same title and type exists it is returned (created=false) unless forceCreate=true. Place it later with reuse_symbol.",
+        "Create a symbol in the repository without placing it on any model canvas. Reuse-first: if a symbol with the same title and type exists it is returned (created=false) unless forceCreate=true. Use this only when the symbol should exist without appearing on a model; to create AND place it in one step use add_process_step. Run search_symbols first if unsure whether it exists. Place it later with reuse_symbol.",
       inputSchema: {
         repositoryId,
         title: z.string().min(1),
