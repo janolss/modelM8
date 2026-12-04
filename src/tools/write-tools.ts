@@ -553,6 +553,30 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
   );
 
   server.registerTool(
+    "create_symbol",
+    {
+      description:
+        "Create a symbol in the repository without placing it on any model canvas. Reuse-first: if a symbol with the same title and type exists it is returned (created=false) unless forceCreate=true. Place it later with reuse_symbol.",
+      inputSchema: {
+        repositoryId,
+        title: z.string().min(1),
+        languageId,
+        objectType: z
+          .string()
+          .optional()
+          .describe("Defaults to activity; e.g. businessObject, role. NEVER gateway or join."),
+        owner: uuid.optional(),
+        group: uuid.optional(),
+        forceCreate: z
+          .boolean()
+          .optional()
+          .describe("Skip reuse search and always create a new symbol"),
+      },
+    },
+    async (args) => runMutatingTool(ctx, args.repositoryId, () => writer.createSymbol(args)),
+  );
+
+  server.registerTool(
     "reuse_symbol",
     {
       description:

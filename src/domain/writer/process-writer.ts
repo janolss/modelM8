@@ -1167,6 +1167,78 @@ export class ProcessWriter {
     };
   }
 
+  async createSymbol(args: {
+    repositoryId: string;
+    title: string;
+    languageId: string;
+    objectType?: string;
+    owner?: string;
+    group?: string;
+    forceCreate?: boolean;
+  }) {
+    const logicalType = args.objectType ?? "activity";
+    const objectType = toApiObjectType(logicalType);
+    const repoConfig = await this.getRepoConfig(args.repositoryId);
+    const validation = validateProposedSymbol(this.pack, {
+      objectType: logicalType,
+      title: args.title,
+      repoConfig,
+    });
+
+    let reuseCandidates: unknown[] = [];
+    if (!args.forceCreate) {
+      const search = await this.reader.searchSymbols({
+        repositoryId: args.repositoryId,
+        query: args.title,
+        objectType,
+        maxResults: "20",
+      });
+      reuseCandidates = (search.symbols as unknown[]) ?? [];
+      const exact = (search.symbols as Array<{ uuid?: string; title?: string }>).find(
+        (s) => (s.title ?? "").trim().toLowerCase() === args.title.trim().toLowerCase(),
+      );
+      if (exact?.uuid) {
+        return {
+          data: { symbolId: exact.uuid, created: false },
+          methodologyNotes: [
+            ...validation.methodologyNotes,
+            "Existing symbol with the same title and type found; reused instead of creating a duplicate. Pass forceCreate=true to override.",
+          ],
+          namingCheck: validation.namingCheck,
+          reuseCandidates,
+          configViolations: validation.configViolations,
+        };
+      }
+    }
+
+    const alt = alternativeSymbolFor(logicalType);
+    const titles = await this.titlesForLanguages(args.repositoryId, args.languageId, args.title);
+    const symbol = (await this.client.request({
+      method: "POST",
+      path: "/api/v1/repositories/{repositoryId}/symbols",
+      pathParams: { repositoryId: args.repositoryId },
+      body: {
+        objectType,
+        ...(alt ? { alternativeSymbol: alt } : {}),
+        titles,
+        ...(args.owner ? { owner: args.owner } : {}),
+        ...(args.group ? { group: args.group } : {}),
+      },
+    })) as { uuid?: string };
+    if (!symbol.uuid) {
+      throw new Error(`Failed to create symbol '${args.title}' (${objectType})`);
+    }
+
+    return {
+      data: { symbolId: symbol.uuid, created: true },
+      methodologyNotes: validation.methodologyNotes,
+      namingCheck: validation.namingCheck,
+      reuseCandidates,
+      configViolations: validation.configViolations,
+      nextSuggestedTools: ["reuse_symbol", "update_symbol_description"],
+    };
+  }
+
   async reuseSymbol(args: {
     repositoryId: string;
     modelId: string;
