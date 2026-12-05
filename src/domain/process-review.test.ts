@@ -488,4 +488,86 @@ describe("reviewProcessCanvas", () => {
     expect(result.findings.map((f) => f.id)).not.toContain("compound-performer-title");
     expect(result.findings.map((f) => f.id)).not.toContain("orphan-performer-vertex");
   });
+
+  it("reports a FLOW line that runs through another symbol as an error", () => {
+    const vertices = [
+      vertex("a", "activity", 100, 100, "Skicka offert"),
+      vertex("bo", "businessObject", 260, 100, "Offert"),
+      vertex("b", "activity", 420, 100, "Förhandla"),
+      vertex("c", "activity", 420, 300, "Granska"),
+    ];
+    const run = (points: Array<{ x: number; y: number }>) => {
+      const canvas = {
+        vertices,
+        edges: [{ uuid: "e", edgeType: "FLOW", fromVertex: "bo", toVertex: "c", points }],
+      } as CanvasDto;
+      return reviewProcessCanvas({
+        canvas,
+        steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+        modelKind: "process",
+      }).findings;
+    };
+    // Back through the activity before it, then down.
+    const bad = run([
+      { x: 260, y: 125 },
+      { x: 150, y: 125 },
+      { x: 150, y: 325 },
+      { x: 420, y: 325 },
+    ]);
+    const hit = bad.find((f) => f.id === "flow-through-symbol");
+    expect(hit?.severity).toBe("error");
+    expect(hit?.titles).toContain("Skicka offert");
+    // Out of the right edge, then down on free space, into the left edge.
+    const good = run([
+      { x: 335, y: 125 },
+      { x: 380, y: 125 },
+      { x: 380, y: 325 },
+      { x: 420, y: 325 },
+    ]);
+    expect(good.map((f) => f.id)).not.toContain("flow-through-symbol");
+  });
+
+  it("does not call a second business object stacked below the primary one off the midline", () => {
+    const review = (secondY: number, secondX: number) => {
+      const canvas = {
+        vertices: [
+          vertex("p", "process", 100, 100, "Hantera försäljning"),
+          vertex("bo1", "businessObject", 260, 100, "Kundärende"),
+          vertex("bo2", "businessObject", secondX, secondY, "Notering i CRM"),
+          vertex("p2", "process", 400, 100, "Hantera kundsupport"),
+          vertex("bo0", "businessObject", 20, 100, "Lead"),
+          vertex("bo3", "businessObject", 540, 100, "Avslutat ärende"),
+        ],
+        edges: [],
+      } as CanvasDto;
+      return reviewProcessCanvas({
+        canvas,
+        steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+        modelKind: "process",
+      }).findings.map((f) => f.id);
+    };
+    expect(review(152, 260)).not.toContain("bo-off-spine-midline");
+    expect(review(152, 330)).toContain("bo-off-spine-midline");
+  });
+
+  it("warns when the label of a business object lies on top of the next one", () => {
+    const bo = (uuid: string, y: number, title: string) => ({
+      ...vertex(uuid, "businessObject", 260, y, title),
+      width: 18,
+      height: 18,
+    });
+    const review = (secondY: number) => {
+      const canvas = {
+        vertices: [bo("a", 135, "Kundärende med avtal och behovsbeskrivning"), bo("b", secondY, "Notering i CRM")],
+        edges: [],
+      } as CanvasDto;
+      return reviewProcessCanvas({
+        canvas,
+        steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+        modelKind: "process",
+      }).findings.map((f) => f.id);
+    };
+    expect(review(170)).toContain("label-overlap");
+    expect(review(230)).not.toContain("label-overlap");
+  });
 });

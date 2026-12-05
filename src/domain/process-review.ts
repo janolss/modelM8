@@ -193,6 +193,51 @@ function clusterByYBand<T extends { y?: number; height?: number }>(
   return bands;
 }
 
+/** True when the segment passes through the inside of the box (touching the border is fine). */
+function segmentCrossesBox(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: { x: number; y: number; width: number; height: number },
+  inset = 3,
+): boolean {
+  const left = box.x + inset;
+  const right = box.x + box.width - inset;
+  const top = box.y + inset;
+  const bottom = box.y + box.height - inset;
+  if (right <= left || bottom <= top) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [
+    [-dx, a.x - left],
+    [dx, right - a.x],
+    [-dy, a.y - top],
+    [dy, bottom - a.y],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 < t1;
+}
+
+function firstTitle(v: VertexView | undefined): string {
+  const labels = (v as { labels?: Record<string, { title?: string }> } | undefined)?.labels;
+  return Object.values(labels ?? {}).find((l) => l?.title)?.title ?? "?";
+}
+
+const CONTAINER_VERTEX = /swimlane|lane|frame|group|pool/i;
+
 function attachSide(
   box: { x?: number; y?: number; width?: number; height?: number },
   pt: { x: number; y: number },
@@ -715,6 +760,57 @@ export function reviewProcessCanvas(args: {
     }
   }
 
+  // --- Layout: labels of business objects sit under the symbol and must stay readable ---
+  {
+    const LABEL_WIDTH = 90;
+    const CHARS_PER_LINE = 14;
+    const LINE_HEIGHT = 12;
+    const labelBoxes = vertices
+      .filter((v) => v.uuid && BUSINESS_OBJECT_TYPES.has(normType(v.objectType)))
+      .map((v) => {
+        const title = (v.uuid ? stepById.get(v.uuid)?.title : undefined) ?? firstTitle(v);
+        const width = v.width ?? 18;
+        const height = v.height ?? 18;
+        const lines = Math.max(1, Math.ceil(title.length / CHARS_PER_LINE));
+        return {
+          uuid: v.uuid as string,
+          title,
+          box: {
+            x: (v.x ?? 0) + width / 2 - LABEL_WIDTH / 2,
+            y: (v.y ?? 0) + height + 2,
+            width: LABEL_WIDTH,
+            height: lines * LINE_HEIGHT,
+          },
+        };
+      });
+    const reported = new Set<string>();
+    for (const label of labelBoxes) {
+      for (const other of vertices) {
+        if (!other.uuid || other.uuid === label.uuid) continue;
+        const otherLabel = labelBoxes.find((l) => l.uuid === other.uuid);
+        const against = [
+          { x: other.x ?? 0, y: other.y ?? 0, width: other.width ?? 75, height: other.height ?? 50 },
+          ...(otherLabel ? [otherLabel.box] : []),
+        ];
+        if (!against.some((box) => boxesOverlap(label.box, box, 0))) continue;
+        const key = [label.uuid, other.uuid].sort().join("|");
+        if (reported.has(key)) continue;
+        reported.add(key);
+        const otherTitle = (other.uuid ? stepById.get(other.uuid)?.title : undefined) ?? firstTitle(other);
+        findings.push({
+          id: "label-overlap",
+          severity: "warning",
+          category: "layout",
+          message: `The label of "${label.title}" overlaps "${otherTitle}".`,
+          suggestion:
+            "Leave room for the label under a business object (about 12px per line): stack extra BOs further down or shorten the title.",
+          titles: [label.title, otherTitle],
+          vertexIds: compactIds(label.uuid, other.uuid),
+        });
+      }
+    }
+  }
+
   // --- Layout: spine alignment ---
   // Single-spine: median of activity/process midY. Multi-row peers: per Y-band.
   // Gold layout: activity y=119 h=50 and BO y=135 h=18 share midY≈144.
@@ -769,7 +865,17 @@ export function reviewProcessCanvas(args: {
       if (dy > 55) continue;
       onSpine.push(s);
       if (BUSINESS_OBJECT_TYPES.has(ot)) {
-        if (dy > 8) {
+        // A second or third BO in or out of the same step is stacked straight below the primary
+        // one (same X), so it is off the midline on purpose.
+        const stackedBelowPrimary = spineCandidates.some(
+          (p) =>
+            p !== s &&
+            BUSINESS_OBJECT_TYPES.has(normType(p.objectType)) &&
+            Math.abs(midY(p) - band.mid) <= 8 &&
+            Math.abs((p.x ?? 0) - (s.x ?? 0)) <= 20 &&
+            (p.y ?? 0) < (s.y ?? 0),
+        );
+        if (dy > 8 && !stackedBelowPrimary) {
           findings.push({
             id: "bo-off-spine-midline",
             severity: "error",
@@ -942,6 +1048,40 @@ export function reviewProcessCanvas(args: {
             vertexIds: compactIds(from?.uuid, to?.uuid),
           });
         }
+      }
+    }
+
+    // A FLOW line never runs through another symbol.
+    if (pts.length >= 2) {
+      const through = new Set<string>();
+      for (const other of vertices) {
+        if (!other.uuid || other.uuid === e.fromVertex || other.uuid === e.toVertex) continue;
+        if (CONTAINER_VERTEX.test(String(other.objectType ?? ""))) continue;
+        const box = {
+          x: other.x ?? 0,
+          y: other.y ?? 0,
+          width: other.width ?? 75,
+          height: other.height ?? 50,
+        };
+        for (let k = 0; k < pts.length - 1; k++) {
+          if (segmentCrossesBox(pts[k]!, pts[k + 1]!, box)) {
+            through.add(other.uuid);
+            break;
+          }
+        }
+      }
+      if (through.size > 0) {
+        const names = [...through].map((id) => stepById.get(id)?.title ?? firstTitle(byId.get(id)));
+        findings.push({
+          id: "flow-through-symbol",
+          severity: "error",
+          category: "layout",
+          message: `FLOW from "${fromStep?.title ?? firstTitle(from)}" to "${toStep?.title ?? firstTitle(to)}" runs through ${names.map((n) => `"${n}"`).join(", ")}.`,
+          suggestion:
+            "Route the line out of the right edge and then up/down on free space, then into the left edge of the target; never through a symbol (update_canvas_edges / move_canvas_vertices).",
+          titles: names,
+          vertexIds: compactIds(from?.uuid, to?.uuid, ...through),
+        });
       }
     }
 
