@@ -136,6 +136,9 @@ describe("method checks work in English and read knowledge/", () => {
       "title-length",
       "compound-performer",
       "placeholder-performer",
+      "title-language",
+      "process-wide-document-fan-out",
+      "document-on-flow",
     ]) {
       expect(ids.has(rule), rule).toBe(true);
     }

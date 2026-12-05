@@ -1,4 +1,5 @@
 import type { MethodologyPack } from "../methodology/loader.js";
+import { titleLanguageChecks } from "../methodology/rules-engine.js";
 import {
   classifyUsedBy,
   checkBusinessObjectValue,
@@ -1431,6 +1432,30 @@ function proposeFromPrefixedLines(
  * Prefixed Activity:/Output: structure wins; narrative only when no prefixes.
  */
 export function proposeModelFromText(
+  pack: MethodologyPack,
+  text: string,
+  modelType = "process",
+  language?: string,
+): ModelProposal {
+  const proposal = proposeModelFromTextCore(pack, text, modelType);
+  if (!language) return proposal;
+  const titles = [
+    { title: proposal.title, objectType: "process" },
+    ...(proposal.chain ?? []).map((n) => ({ title: n.title, objectType: n.kind })),
+    ...(proposal.activities ?? []).flatMap((a) => [
+      ...a.performers.map((title) => ({ title, objectType: "role" })),
+      ...(a.controlledBy ?? []).map((title) => ({ title, objectType: "core_document" })),
+      ...(a.usedBy ?? []).map((title) => ({
+        title,
+        objectType: a.usedByTypes?.[title] ?? "application",
+      })),
+    ]),
+  ];
+  proposal.namingChecks.push(...titleLanguageChecks(pack, titles, language));
+  return proposal;
+}
+
+function proposeModelFromTextCore(
   pack: MethodologyPack,
   text: string,
   modelType = "process",

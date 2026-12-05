@@ -419,3 +419,31 @@ describe("standalone used-by lines", () => {
     expect(a.usedByTypes?.Ordersystem).toBe("application");
   });
 });
+
+describe("title language", () => {
+  const pack = loadMethodologyPack();
+  const text = [
+    "Process: Handle sales",
+    "Input: Client request",
+    "Styrdokument: TechSeed Attesträtt",
+    "Aktivitet: Skapa offert och avtal — ansvarig: Account manager — används: Cinode CRM",
+    "Output: Offer",
+  ].join("\n");
+
+  it("reports titles that clearly belong to another language than the model's", () => {
+    const p = proposeModelFromText(pack, text, "process", "en");
+    const hits = p.namingChecks.filter((c) => c.rule === "title-language").map((c) => c.title);
+    expect(hits).toEqual(expect.arrayContaining(["Skapa offert och avtal", "TechSeed Attesträtt"]));
+    expect(hits).not.toContain("Cinode CRM");
+    expect(hits).not.toContain("Account manager");
+  });
+
+  it("does nothing without a language, and accepts names like 'Svenska'", () => {
+    expect(
+      proposeModelFromText(pack, text, "process").namingChecks.some((c) => c.rule === "title-language"),
+    ).toBe(false);
+    const sv = proposeModelFromText(pack, text, "process", "Svenska");
+    const hits = sv.namingChecks.filter((c) => c.rule === "title-language").map((c) => c.title);
+    expect(hits).not.toContain("Skapa offert och avtal");
+  });
+});

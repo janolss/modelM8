@@ -98,10 +98,16 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       inputSchema: {
         text: z.string().min(1),
         modelType: z.string().optional().describe("Defaults to process"),
+        language: z
+          .string()
+          .optional()
+          .describe(
+            "Primary language of the model (sv, en, Svenska, English …). Titles that clearly belong to another language get a title-language check.",
+          ),
       },
     },
-    async ({ text, modelType }) =>
-      runTool(async () => proposeModelFromText(ctx.pack, text, modelType ?? "process")),
+    async ({ text, modelType, language }) =>
+      runTool(async () => proposeModelFromText(ctx.pack, text, modelType ?? "process", language)),
   );
 
   server.registerTool(

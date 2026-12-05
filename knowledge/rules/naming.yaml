@@ -98,6 +98,15 @@ rules:
       In practice flow objects are business objects (values that carry the work on). Put the
       template or form below the activity (is used by) and a policy or guideline above it
       (controls).
+  - id: title-language
+    severity: warning
+    description: >
+      Titles are written in the primary language of the model (the language the proposal is made
+      for). A title with clear markers of another language and none of the primary one is reported.
+      Proper names keep the source's form. Markers are listed in title-language.yaml.
+    hint: >
+      This title looks like another language than the model's. Translate it, unless it is a proper
+      name (product, system, company, standard), which keeps the form the source gives it.
   - id: process-wide-document-fan-out
     severity: warning
     description: >

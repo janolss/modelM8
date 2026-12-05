@@ -18,6 +18,7 @@ export type NamingRule =
   | "compound-performer"
   | "placeholder-performer"
   | "process-wide-document-fan-out"
+  | "title-language"
   | "document-on-flow";
 
 /** The hint a rule carries in knowledge/rules/naming.yaml; the code default is only a fallback. */
@@ -899,4 +900,85 @@ function documentToModelBundle(pack: MethodologyPack): unknown {
     note: "parts[] are plain text in reading order; each is short enough to give to an agent as one message.",
     parts,
   };
+}
+
+
+type LanguageCheck = {
+  title: string;
+  objectType: string;
+  pass: boolean;
+  hint: string;
+  rule: NamingRule;
+};
+
+type LanguageDef = { names?: string[]; functionWords?: string[]; letters?: string };
+
+function languageDefs(pack: MethodologyPack): Record<string, LanguageDef> {
+  const rule = pack.rules["title-language"] as { languages?: Record<string, LanguageDef> } | undefined;
+  return rule?.languages ?? {};
+}
+
+/** 'sv', 'Svenska', 'sv-SE', 'Swedish' → the key used in knowledge/rules/title-language.yaml. */
+export function resolveTitleLanguage(pack: MethodologyPack, language: string): string | undefined {
+  const needle = normalize(language);
+  for (const [key, def] of Object.entries(languageDefs(pack))) {
+    if (key === needle || (def.names ?? []).some((n) => normalize(n) === needle)) return key;
+  }
+  return undefined;
+}
+
+/**
+ * Which other language a title clearly belongs to ('sv' for 'Skapa offert och avtal'), when it
+ * carries function words or letters of another language and none of the primary one. A title
+ * without such markers (a product name, 'Account plan') is never reported.
+ */
+export function foreignTitleLanguage(
+  pack: MethodologyPack,
+  title: string,
+  primary: string,
+): string | undefined {
+  const defs = languageDefs(pack);
+  const own = defs[primary];
+  if (!own) return undefined;
+  const words = plainTitle(title)
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean);
+  const markers = (def: LanguageDef) =>
+    words.filter((w) => (def.functionWords ?? []).includes(w)).length +
+    (def.letters ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length : 0);
+  if (markers(own) > 0) return undefined;
+  for (const [key, def] of Object.entries(defs)) {
+    if (key !== primary && markers(def) > 0) return key;
+  }
+  return undefined;
+}
+
+/** `title-language` checks for every title in a proposal. */
+export function titleLanguageChecks(
+  pack: MethodologyPack,
+  titles: Array<{ title: string; objectType: string }>,
+  language: string,
+): LanguageCheck[] {
+  const primary = resolveTitleLanguage(pack, language);
+  if (!primary) return [];
+  const hint = pack.naming?.rules?.find((r) => r.id === "title-language")?.hint?.trim() ?? "";
+  const seen = new Set<string>();
+  const out: LanguageCheck[] = [];
+  for (const t of titles) {
+    const key = `${t.objectType}|${t.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const other = foreignTitleLanguage(pack, t.title, primary);
+    if (other) {
+      out.push({
+        title: t.title,
+        objectType: t.objectType,
+        pass: false,
+        hint: `Looks ${other}, the model is ${primary}. ${hint}`,
+        rule: "title-language",
+      });
+    }
+  }
+  return out;
 }

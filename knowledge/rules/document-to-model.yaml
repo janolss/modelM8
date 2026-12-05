@@ -58,7 +58,8 @@ steps:
   - >
     The source document itself is linked on the process (link_document); it is not a symbol.
   - >
-    Call propose_model_from_text. Fix every failing namingChecks entry (each carries a rule id and
+    Call propose_model_from_text with language set to the model's primary language (list_languages),
+    so titles in another language are reported. Fix every failing namingChecks entry (each carries a rule id and
     a hint) in the text and propose again, before apply_model_proposal.
 textFormat:
   - line: "Process: <title>"
@@ -102,6 +103,7 @@ includes:
   - documents-on-process
   - process-flow
   - gateways
+  - title-language
 topics: [document-to-model, text-to-model, prefixed-text]
 sources:
   - knowledge/rules/naming.yaml
