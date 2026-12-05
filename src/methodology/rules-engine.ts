@@ -689,7 +689,11 @@ export function validateProposedSymbol(
   };
 }
 
-export function getMethodologyTopic(pack: MethodologyPack, topic: string): unknown {
+export function getMethodologyTopic(
+  pack: MethodologyPack,
+  topic: string,
+  options: { compact?: boolean } = {},
+): unknown {
   const t = normalize(topic);
   // Fold accents so vägval / vagval both resolve
   const tFold = t.normalize("NFD").replace(/\p{M}/gu, "");
@@ -754,7 +758,7 @@ export function getMethodologyTopic(pack: MethodologyPack, topic: string): unkno
   // The whole method for turning a source document into a model, in parts that can be given to an
   // agent one message at a time. Built from knowledge/rules, never hand-written here.
   if (["document-to-model", "text-to-model", "prefixed-text"].includes(t)) {
-    return documentToModelBundle(pack);
+    return documentToModelBundle(pack, options.compact === true);
   }
 
   // Process-wide vs step-specific document placement
@@ -881,14 +885,70 @@ function ruleAsText(id: string, rule: unknown): string {
   return out.join("\n");
 }
 
-function documentToModelBundle(pack: MethodologyPack): unknown {
+const clip = (text: string, n: number) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`;
+};
+
+/**
+ * The rules a model needs while it writes the text, one line each: what the checks will report,
+ * with their rule ids, plus the few guidance lines that shape the text. Built from knowledge/.
+ */
+function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): string {
+  const out: string[] = ["# Rules the checks apply (each finding carries the rule id and a hint)"];
+  const sf = pack.rules["source-fidelity"] as Record<string, unknown> | undefined;
+  if (sf) {
+    out.push("## source-fidelity");
+    if (typeof sf.appliesWhen === "string") out.push(`Applies when: ${clip(sf.appliesWhen, 300)}`);
+    out.push(...asLines(sf.guidance).map((l) => clip(l, 170)));
+  }
+  const bo = pack.rules["business-objects"] as Record<string, unknown> | undefined;
+  if (bo) {
+    out.push("## business-objects");
+    out.push(...asLines(bo.guidance).slice(0, 4).map((l) => clip(l, 200)));
+    const good = Array.isArray(bo.goodExamples) ? [...(bo.goodExamples as string[]).slice(0, 2), ...(bo.goodExamples as string[]).slice(-2)] : [];
+    const bad = Array.isArray(bo.antiPatterns) ? (bo.antiPatterns as string[]).slice(0, 4) : [];
+    if (good.length) out.push(`good: ${good.join("; ")}`);
+    if (bad.length) out.push(`not: ${bad.map((b) => clip(b, 90)).join("; ")}`);
+  }
+  const dp = pack.rules["documents-on-process"] as Record<string, unknown> | undefined;
+  if (dp) {
+    out.push("## documents-on-process");
+    out.push(...asLines(dp.guidance).slice(0, 4).map((l) => clip(l, 170)));
+  }
+  const naming = pack.naming;
+  if (naming) {
+    out.push("## naming");
+    for (const [k, v] of Object.entries(naming.patterns ?? {})) {
+      if (["process", "activity", "businessObject"].includes(k) && v.hint) out.push(`${k}: ${clip(v.hint, 150)}`);
+    }
+    if (naming.titleForm) {
+      out.push(
+        "titleForm (words per title): " +
+          Object.entries(naming.titleForm)
+            .map(([k, v]) => `${k} ${v.target ?? "?"} (max ${v.max ?? "?"})`)
+            .join(", "),
+      );
+    }
+    for (const r of naming.rules ?? []) {
+      const text = r.hint ?? r.description ?? "";
+      out.push(`- ${r.id}: ${clip(text, 150)}`);
+    }
+  }
+  const tl = pack.rules["title-language"] as Record<string, unknown> | undefined;
+  if (tl) out.push(`## title-language\n${clip(String(tl.summary ?? ""), 260)}`);
+  void doc;
+  return out.join("\n");
+}
+
+function documentToModelBundle(pack: MethodologyPack, compact = false): unknown {
   const doc = (pack.rules["document-to-model"] ?? {}) as Record<string, unknown>;
   const head: string[] = [`# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`];
   if (typeof doc.principle === "string") head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
   if (typeof doc.summary === "string") head.push(doc.summary.replace(/\s+/g, " ").trim());
   head.push("Source kinds:");
   for (const k of (doc.sourceKinds as Array<{ kind: string; description: string }>) ?? []) {
-    head.push(`- ${k.kind}: ${k.description.replace(/\s+/g, " ").trim()}`);
+    head.push(`- ${k.kind}: ${compact ? clip(k.description, 130) : k.description.replace(/\s+/g, " ").trim()}`);
   }
   head.push("Steps:", ...asLines(doc.steps, "- "));
   const format: string[] = ["# Text format read by propose_model_from_text"];
@@ -900,6 +960,17 @@ function documentToModelBundle(pack: MethodologyPack): unknown {
     { topic: "document-to-model", text: head.join("\n") },
     { topic: "text-format", text: format.join("\n") },
   ];
+  if (compact) {
+    parts.push({ topic: "rules", text: compactRules(pack, doc) });
+    return {
+      kind: "document-to-model",
+      id: "document-to-model",
+      compact: true,
+      summary: doc.summary,
+      note: "Compact: the working method, the text format and the rules the checks apply, about 10 000 characters in 3 parts. Call without compact for the full rule texts.",
+      parts,
+    };
+  }
   for (const id of (doc.includes as string[] | undefined) ?? []) {
     if (pack.rules[id]) parts.push({ topic: id, text: ruleAsText(id, pack.rules[id]) });
   }

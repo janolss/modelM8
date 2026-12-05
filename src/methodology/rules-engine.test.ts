@@ -234,3 +234,33 @@ describe("source fidelity", () => {
     expect(part.text).toMatch(/add the role Projektledare/);
   });
 });
+
+describe("compact document-to-model bundle", () => {
+  const pack = loadMethodologyPack();
+  it("fits in about 10 000 characters over parts of at most 5 700, and keeps the rules that matter", () => {
+    const b = getMethodologyTopic(pack, "document-to-model", { compact: true }) as {
+      compact: boolean;
+      parts: Array<{ topic: string; text: string }>;
+    };
+    expect(b.compact).toBe(true);
+    const total = b.parts.reduce((n, p) => n + p.text.length, 0);
+    for (const p of b.parts) expect(p.text.length, p.topic).toBeLessThanOrEqual(5700);
+    expect(total).toBeLessThanOrEqual(10000);
+    const all = b.parts.map((p) => p.text).join("\n");
+    for (const needle of [
+      "Source fidelity comes first",
+      "Styrdokument:",
+      "title-length",
+      "joint-name",
+      "placeholder-performer",
+      "status-echo",
+      "documents-on-process",
+      "Ny incident",
+    ]) {
+      expect(all, needle).toContain(needle);
+    }
+    // the full bundle is unchanged
+    const full = getMethodologyTopic(pack, "document-to-model") as { compact?: boolean };
+    expect(full.compact).toBeUndefined();
+  });
+});
