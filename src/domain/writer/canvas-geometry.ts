@@ -314,11 +314,11 @@ export function groupSpineNodes<T extends { kind: string }>(
   const groups: Array<{ type: "bo-group"; items: T[] } | { type: "step"; item: T }> = [];
   let i = 0;
   while (i < nodes.length) {
-    const node = nodes[i]!;
+    const node = nodes[i];
     if (node.kind === "businessObject") {
       const items: T[] = [];
-      while (i < nodes.length && nodes[i]!.kind === "businessObject") {
-        items.push(nodes[i]!);
+      while (i < nodes.length && nodes[i].kind === "businessObject") {
+        items.push(nodes[i]);
         i += 1;
       }
       groups.push({ type: "bo-group", items });

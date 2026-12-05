@@ -16,7 +16,7 @@ export async function mapWithConcurrency<T, R>(
     for (;;) {
       const i = next++;
       if (i >= items.length) return;
-      results[i] = await worker(items[i]!, i);
+      results[i] = await worker(items[i], i);
     }
   };
 

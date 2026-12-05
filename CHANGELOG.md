@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_symbol`: standalone write tool that creates a repository symbol without placing it on a model canvas (reuse-first; `forceCreate` to override); place it later with `reuse_symbol`
 - Windows x64 package (`modelm8-<version>-windows-x64.zip`): official Node.js `node.exe` (hash-locked, Authenticode-checked), `bin\modelm8.cmd`, a `launch` manifest entry for JAIne, a deterministic zip writer, a `windows-2025` CI job and a release job.
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
 - `verify_process_coverage`: match `title` / `titleContains` / `code` against **all** language titles by default (optional `languageId`); fixes SV register vs EN default after translation (Inera loop3)

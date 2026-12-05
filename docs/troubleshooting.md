@@ -35,7 +35,7 @@ Many PATCH responses return an empty body. modelM8 treats that as `{ ok: true }`
 | Duplicate / orphan MT document | `unlink_document` then `delete_mt_document` (`TWO_C8_ALLOW_DELETES=true`). Confirm with `search_documents` / `verify_document_links` |
 | Empty `DOC_BASE_URL` in IMS plan | Do **not** skip roots — use `SOURCE_DIR` (or inventoried library) as root `value` |
 | `verify_document_links` `relative-without-absolute-url` | Stored path is not absolute; recreate with full URL (`documentRootKey` + `relativePath` joins root.value) |
-| Empty URL in secondary language (SV) while EN works | `content` is per language. Re-link with `titles` map or `updateDocumentBody` setting `languages.<svId>.content` to the same absolute URL. Re-run `verify_document_links` **without** `languageId` |
+| Empty URL in secondary language (SV) while EN works | `content` is per language. Use `link_document` with `updateDocumentId` and `updateDocumentBody` setting `languages.<svId>.title` and `content` to the correct title and absolute URL. Re-run `verify_document_links` **without** `languageId` |
 | `verify_document_links` allPass but GUI empty on SV | You verified only EN. Omit `languageId` (checks all languages) |
 | `get_document_content` refuses `file://` / “outside allowed document roots” | Path must sit under a repo document root (`file:///…`) or `TWO_C8_DOCUMENT_READ_ROOTS`. Create/match roots first |
 | `get_document_content` refuses private/loopback HTTP host | Expected SSRF guard — use a public URL or host the file under an allowed `file:///` root |
@@ -71,4 +71,3 @@ Many PATCH responses return an empty body. modelM8 treats that as `{ ok: true }`
 ## Developer docs
 
 - [API-GAP-ANALYSIS.md](dev/API-GAP-ANALYSIS.md)  
-- [mcp-errors.md](dev/mcp-errors.md)

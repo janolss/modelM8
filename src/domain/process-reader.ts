@@ -116,7 +116,8 @@ export class ProcessReader {
       }
       // Extra client safety if API filter is broad
       if (args.query) {
-        filtered = filtered.filter((m) => titleMatches(m.titles, args.query!));
+        const query = args.query;
+        filtered = filtered.filter((m) => titleMatches(m.titles, query));
       }
 
       collected.push(...filtered);
@@ -210,7 +211,9 @@ export class ProcessReader {
 
     const symbols = await this.resolveSymbols({
       repositoryId,
-      symbolIds: [...new Set(needDocs.map((s) => s.symbolId!).filter(Boolean))],
+      symbolIds: [
+        ...new Set(needDocs.map((s) => s.symbolId).filter((id): id is string => Boolean(id))),
+      ],
     });
     const byId = new Map(symbols.symbols.map((s) => [s.uuid as string, s] as const));
 
@@ -701,6 +704,7 @@ export class ProcessReader {
     let scopeViolations: string[] = [];
     let scopeChecks: Array<Record<string, unknown>> = [];
     if (args.detailModelIds?.length) {
+      const detailModelIds = args.detailModelIds;
       if (inferPeerRows) {
         // Match each chevron to its own detail (Y then X order) — not linear handoff chain
         const orderedPeers = mainProcesses.toSorted(
@@ -709,7 +713,7 @@ export class ProcessReader {
         const peerPairs = orderedPeers.map((p, i) => ({
           p,
           i,
-          detailId: args.detailModelIds![i],
+          detailId: detailModelIds[i],
         }));
         const peerScopes = await mapWithConcurrency(
           peerPairs,
@@ -1056,7 +1060,7 @@ export class ProcessReader {
           );
         }
         if (idx < 0) idx = 0;
-        const next = remaining.splice(idx, 1)[0]!;
+        const next = remaining.splice(idx, 1)[0];
         ordered.push(next);
         for (const o of next.outputs) produced.add(this.normTitle(o.title));
       }
@@ -1074,7 +1078,7 @@ export class ProcessReader {
     const uncertainLinks: string[] = [];
 
     for (let i = 0; i < ordered.length; i++) {
-      const m = ordered[i]!;
+      const m = ordered[i];
       const prev = ordered[i - 1];
       const next = ordered[i + 1];
 
@@ -1086,7 +1090,7 @@ export class ProcessReader {
         }
         // All leading inputs as consecutive BOs — layout stacks extras below primary
         for (let ii = 0; ii < m.inputs.length; ii++) {
-          const lead = m.inputs[ii]!;
+          const lead = m.inputs[ii];
           chain.push({
             kind: "businessObject",
             title: lead.title,
@@ -1153,7 +1157,7 @@ export class ProcessReader {
           );
         }
         for (let oi = 0; oi < m.outputs.length; oi++) {
-          const trail = m.outputs[oi]!;
+          const trail = m.outputs[oi];
           chain.push({
             kind: "businessObject",
             title: trail.title,
@@ -1202,7 +1206,10 @@ export class ProcessReader {
     uncertainLinks: string[];
     readyForCreate: boolean;
   }> {
-    const processes = args.chain.filter((n) => n.kind === "process" && n.detailModelId);
+    const processes = args.chain.filter(
+      (n): n is typeof n & { detailModelId: string } =>
+        n.kind === "process" && Boolean(n.detailModelId),
+    );
     if (processes.length === 0) {
       return {
         chain: args.chain,
@@ -1213,7 +1220,7 @@ export class ProcessReader {
     }
     const built = await this.buildProcessMapChainFromDetails({
       repositoryId: args.repositoryId,
-      modelIds: processes.map((p) => p.detailModelId!),
+      modelIds: processes.map((p) => p.detailModelId),
       preserveOrder: true,
     });
     // Prefer agent process titles/symbolIds when provided
@@ -1255,8 +1262,11 @@ export class ProcessReader {
     const detailIds = [
       ...new Set(
         args.chain
-          .filter((n) => n.kind === "process" && n.detailModelId)
-          .map((n) => n.detailModelId!),
+          .filter(
+            (n): n is typeof n & { detailModelId: string } =>
+              n.kind === "process" && Boolean(n.detailModelId),
+          )
+          .map((n) => n.detailModelId),
       ),
     ];
     const cache = new Map(
@@ -1609,7 +1619,7 @@ export class ProcessReader {
       let symbols = resolved.symbols;
       if (objectType) {
         symbols = symbols.filter((s) =>
-          matchesObjectTypeFilter(String(s.objectType ?? ""), objectType!),
+          matchesObjectTypeFilter(String(s.objectType ?? ""), objectType),
         );
       }
       if (query) {
@@ -1644,18 +1654,20 @@ export class ProcessReader {
         startAt: args.startAt,
         maxResults: args.maxResults ?? (objectType && isGatewayAlias(objectType) ? "500" : "100"),
         projection: "ALL",
-        ...(useTitleFilter ? { filter: toWildcardFilter(query!), filterFields: "titles" } : {}),
+        ...(useTitleFilter && query
+          ? { filter: toWildcardFilter(query), filterFields: "titles" }
+          : {}),
       },
     });
 
     let symbols = page.data ?? [];
     if (objectType) {
-      symbols = symbols.filter((s) => matchesObjectTypeFilter(s.objectType, objectType!));
+      symbols = symbols.filter((s) => matchesObjectTypeFilter(s.objectType, objectType));
     }
     if (query && useTitleFilter) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query!));
+      symbols = symbols.filter((s) => titleMatches(s.titles, query));
     } else if (query) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query!));
+      symbols = symbols.filter((s) => titleMatches(s.titles, query));
     }
 
     const mapped = symbols.map((s) => ({
@@ -1701,13 +1713,14 @@ export class ProcessReader {
     const maxUsages = args.maxUsages !== undefined ? Math.max(1, args.maxUsages) : undefined;
 
     if (!symbolId && args.titleQuery) {
+      const titleQuery = args.titleQuery;
       const found = await this.searchSymbols({
         repositoryId: args.repositoryId,
         query: args.titleQuery,
         maxResults: "20",
       });
       const exact = (found.symbols as Array<Record<string, unknown>>).find(
-        (s) => String(s.title ?? "").toLowerCase() === args.titleQuery!.trim().toLowerCase(),
+        (s) => String(s.title ?? "").toLowerCase() === titleQuery.trim().toLowerCase(),
       );
       const pick = exact ?? (found.symbols as Array<Record<string, unknown>>)[0];
       if (!pick?.uuid) {

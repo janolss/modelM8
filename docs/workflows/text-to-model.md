@@ -8,6 +8,7 @@ You have a process description in text and want a detail model in 2c8.
 
 - Writes on (`TWO_C8_ALLOW_WRITES=true`)
 - `repositoryId` + `languageId` (`list_languages`)
+- Confirm and lock the target with `lock_write_repository` before mutations (or use the default auto-lock after creating a repository).
 - Methodology: infinitive + noun; BO = value/artefact (not a status echo)
 
 ## Agent prompt
