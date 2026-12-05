@@ -851,6 +851,12 @@ function ruleAsText(id: string, rule: unknown): string {
     const lines = asLines(r[key]);
     if (lines.length) out.push(`${key}:`, ...lines);
   }
+  if (Array.isArray(r.examples)) {
+    out.push("examples:");
+    for (const e of r.examples as Array<{ source?: string; model?: string }>) {
+      out.push(`- source: ${e.source ?? ""} → model: ${e.model ?? ""}`);
+    }
+  }
   const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : [];
   if (rules.length) {
     out.push("rules:");
@@ -877,6 +883,7 @@ function ruleAsText(id: string, rule: unknown): string {
 function documentToModelBundle(pack: MethodologyPack): unknown {
   const doc = (pack.rules["document-to-model"] ?? {}) as Record<string, unknown>;
   const head: string[] = [`# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`];
+  if (typeof doc.principle === "string") head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
   if (typeof doc.summary === "string") head.push(doc.summary.replace(/\s+/g, " ").trim());
   head.push("Source kinds:");
   for (const k of (doc.sourceKinds as Array<{ kind: string; description: string }>) ?? []) {

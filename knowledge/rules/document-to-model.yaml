@@ -2,6 +2,9 @@ id: document-to-model
 title:
   sv: Dokument till processmodell
   en: Document to process model
+principle: >
+  Source fidelity comes first (knowledge/rules/source-fidelity.yaml): only what the documents
+  state is modelled. What they do not describe is left out and reported as a gap, never guessed.
 summary: >
   How to turn a source document into the prefixed text that propose_model_from_text reads, so that
   the model follows the method from the first draft. Read the parts in order; the rules in
@@ -95,6 +98,7 @@ example: |
   Output: Åtgärdsprotokoll
   Nej: Output: Avslagsmeddelande
 includes:
+  - source-fidelity
   - naming
   - business-objects
   - documents-on-process

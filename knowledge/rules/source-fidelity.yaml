@@ -1,0 +1,30 @@
+id: source-fidelity
+title:
+  sv: Håll dig till källan
+  en: Stay with the source
+summary: >
+  When a model is made from a document or a folder of documents, everything in it must be
+  supported by the documents: processes, activities, business objects, roles, systems, documents,
+  relations and descriptions. What the business has not described is not modelled. A gap is left
+  as a gap and reported; it is never filled by guessing.
+guidance:
+  - "Model only what the source states. A step, performer, system, document or relation the source does not name is left out."
+  - "Do not infer from what seems reasonable, from the type of business or from how similar models look. 'Probably', 'usually' and 'must be' are not sources."
+  - "A general section (a roles table, a policy list, a glossary) is not a statement about a particular step. It supports a link only where the source ties the two together."
+  - "Never fill a gap with a placeholder ('Ej angiven', 'Not specified', 'TBD'). Leave the symbol or field out and report the gap."
+  - "Translating or shortening a title is not inventing. Adding a step, a performer, a system or a relation is."
+  - "When the source is unclear or contradicts itself, keep what is stated, leave the unclear part out, and report it."
+  - "Descriptions summarise only what the sources say; if they say nothing, the description stays empty."
+  - "Every process, and every part of it, can be traced to a place in a source (document and section)."
+examples:
+  - source: "Säljaren registrerar förfrågan i CRM."
+    model: "Aktivitet: Registrera förfrågan — ansvarig: Säljaren — används: CRM"
+  - source: "Ta fram offert. (A roles table elsewhere says 'Account Manager: quotations'.)"
+    model: "Aktivitet: Ta fram offert  (no performer: the step does not name one)"
+  - source: "The practice mentions a quality policy in the introduction only."
+    model: "No Styrdokument line on the activities; the policy can be linked on the process symbol."
+agentChecklist:
+  - "Can I point to where in the source each activity, role, system, document and relation comes from?"
+  - "Did I fill a gap with something that seems reasonable? Remove it and report the gap."
+  - "Is any title, role or system name from the source replaced by one I made up?"
+topics: [source-fidelity, traceability, grounding, document-fidelity]

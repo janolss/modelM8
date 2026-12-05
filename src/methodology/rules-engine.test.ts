@@ -213,3 +213,19 @@ describe("document-to-model bundle", () => {
     expect(getMethodologyTopic(pack, "text-to-model")).toEqual(b);
   });
 });
+
+describe("source fidelity", () => {
+  const pack = loadMethodologyPack();
+  it("is a rule of its own, first in the document-to-model bundle and in the server instructions", async () => {
+    const rule = getMethodologyTopic(pack, "source-fidelity") as { kind: string; guidance: string[] };
+    expect(rule.kind).toBe("rule");
+    expect(rule.guidance.join(" ")).toMatch(/placeholder/);
+    const bundle = getMethodologyTopic(pack, "document-to-model") as {
+      parts: Array<{ topic: string; text: string }>;
+    };
+    expect(bundle.parts[0]?.text).toContain("Source fidelity comes first");
+    expect(bundle.parts.map((p) => p.topic)).toContain("source-fidelity");
+    const { SERVER_INSTRUCTIONS } = await import("../mcp/instructions.js");
+    expect(SERVER_INSTRUCTIONS).toContain("0e. **Source fidelity");
+  });
+});
