@@ -9,6 +9,7 @@ import {
   isControlsEdgeType,
   isDecisionType,
   isDocLinkEdgeType,
+  isFlowBusinessObject,
   isFlowEdgeType,
   isRaciEdgeType,
   isValueBusinessObject,
@@ -247,7 +248,7 @@ export function reviewProcessCanvas(args: {
 
   const activities = steps.filter((s) => ACTIVITY_TYPES.has(normType(s.objectType)));
   const processes = steps.filter((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)));
-  const bos = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+  const bos = steps.filter((s) => isFlowBusinessObject(s));
   const activityPerformers = new Set<string>();
   const roleToActivities = new Map<string, Map<string, string>>();
   const recordAssignment = (performer: VertexView, activity: VertexView) => {

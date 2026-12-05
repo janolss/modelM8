@@ -2,6 +2,7 @@ import type { FlowStep } from "../../api/types.js";
 import {
   ACTIVITY_TYPES,
   BUSINESS_OBJECT_TYPES,
+  isFlowBusinessObject,
   DECISION_TYPES,
   PROCESS_OBJECT_TYPES,
 } from "../../util/model-type-sets.js";
@@ -25,7 +26,7 @@ export function scopeFromFlow(
   },
 ): DetailProcessScopeCore {
   const steps = flow.steps;
-  const businessObjects = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+  const businessObjects = steps.filter((s) => isFlowBusinessObject(s));
   const continuesFlow = (o: { objectType?: string }) => {
     const t = normType(o.objectType);
     return (

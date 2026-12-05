@@ -13,6 +13,7 @@ import { mapWithConcurrency } from "../util/concurrency.js";
 import {
   ACTIVITY_TYPES,
   BUSINESS_OBJECT_TYPES,
+  isFlowBusinessObject,
   DECISION_TYPES,
   PROCESS_OBJECT_TYPES,
   RESPONSIBILITY_TYPES,
@@ -243,7 +244,7 @@ export class ProcessReader {
 
     const steps = flow.steps;
     const activities = steps.filter((s) => ACTIVITY_TYPES.has(normType(s.objectType)));
-    const businessObjects = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+    const businessObjects = steps.filter((s) => isFlowBusinessObject(s));
     const decisions = steps.filter((s) => DECISION_TYPES.has(normType(s.objectType)));
 
     // Start inputs: business objects not produced by an in-model activity
@@ -551,7 +552,7 @@ export class ProcessReader {
       .filter((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)))
       .slice()
       .sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0));
-    const businessObjects = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+    const businessObjects = steps.filter((s) => isFlowBusinessObject(s));
 
     // Spine midY from BOs (stable) — never average in side-loop processes
     const boMids = businessObjects.map((b) => (b.y ?? 0) + (b.height ?? 18) / 2);
