@@ -117,7 +117,7 @@ function median(nums: number[]): number {
   if (nums.length === 0) return 0;
   const s = nums.toSorted((a, b) => a - b);
   const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
 /** Segment intersection (proper), ignoring shared endpoints. */
@@ -178,11 +178,11 @@ function clusterByYBand<T extends { y?: number; height?: number }>(
 ): T[][] {
   if (items.length === 0) return [];
   const sorted = [...items].toSorted((a, b) => midY(a) - midY(b));
-  const bands: T[][] = [[sorted[0]!]];
+  const bands: T[][] = [[sorted[0]]];
   for (let i = 1; i < sorted.length; i++) {
-    const cur = sorted[i]!;
-    const band = bands[bands.length - 1]!;
-    const ref = band[0]!;
+    const cur = sorted[i];
+    const band = bands[bands.length - 1];
+    const ref = band[0];
     if (Math.abs(midY(cur) - midY(ref)) > bandGap) {
       bands.push([cur]);
     } else {
@@ -241,8 +241,12 @@ export function reviewProcessCanvas(args: {
   const steps = args.steps;
   const vertices = args.canvas.vertices ?? [];
   const edges = args.canvas.edges ?? [];
-  const byId = new Map(vertices.filter((v) => v.uuid).map((v) => [v.uuid!, v]));
-  const stepById = new Map(steps.filter((s) => s.vertexId).map((s) => [s.vertexId!, s] as const));
+  const byId = new Map(vertices.filter((v) => v.uuid).map((v) => [v.uuid, v]));
+  const stepById = new Map(
+    steps
+      .filter((s): s is FlowStep & { vertexId: string } => Boolean(s.vertexId))
+      .map((s) => [s.vertexId, s] as const),
+  );
   const gapX = Math.max(args.distance?.left ?? 40, args.distance?.right ?? 40, 30);
 
   const activities = steps.filter((s) => ACTIVITY_TYPES.has(normType(s.objectType)));
@@ -663,7 +667,7 @@ export function reviewProcessCanvas(args: {
 
   // --- Layout: overlap ---
   for (let i = 0; i < vertices.length; i++) {
-    const a = vertices[i]!;
+    const a = vertices[i];
     if (!a.uuid) continue;
     const boxA = {
       x: a.x ?? 0,
@@ -672,7 +676,7 @@ export function reviewProcessCanvas(args: {
       height: a.height ?? 50,
     };
     for (let j = i + 1; j < vertices.length; j++) {
-      const b = vertices[j]!;
+      const b = vertices[j];
       if (!b.uuid) continue;
       const boxB = {
         x: b.x ?? 0,
@@ -817,8 +821,8 @@ export function reviewProcessCanvas(args: {
   const wideGapThreshold = isMap ? gapX * 2 : gapX * 2.5;
   const spineOrdered = onSpine.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
   for (let i = 0; i < spineOrdered.length - 1; i++) {
-    const a = spineOrdered[i]!;
-    const b = spineOrdered[i + 1]!;
+    const a = spineOrdered[i];
+    const b = spineOrdered[i + 1];
     if (Math.abs((a.x ?? 0) - (b.x ?? 0)) < 10) continue;
     // Same row only when multi-row
     if (multiRowLayout && Math.abs(midY(a) - midY(b)) > 70) continue;
@@ -853,8 +857,8 @@ export function reviewProcessCanvas(args: {
   );
   const boSorted = boOnBand.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
   for (let i = 0; i < boSorted.length - 1; i++) {
-    const a = boSorted[i]!;
-    const b = boSorted[i + 1]!;
+    const a = boSorted[i];
+    const b = boSorted[i + 1];
     const gap = (b.x ?? 0) - ((a.x ?? 0) + (a.width ?? 40));
     // Two BOs adjacent on spine with no process/activity between them in X
     const between = spineOrdered.filter(
@@ -886,7 +890,7 @@ export function reviewProcessCanvas(args: {
   const flowEdges = edges.filter((e) => isFlowEdge(e.edgeType));
   let crossingPairs = 0;
   for (let i = 0; i < flowEdges.length; i++) {
-    const e = flowEdges[i]!;
+    const e = flowEdges[i];
     const from = byId.get(e.fromVertex ?? "");
     const to = byId.get(e.toVertex ?? "");
     const pts = edgePoints(e, from, to);
@@ -897,7 +901,7 @@ export function reviewProcessCanvas(args: {
 
     if (pts.length >= 2) {
       if (ACTIVITY_TYPES.has(fromOt) || PROCESS_OBJECT_TYPES.has(fromOt)) {
-        const side = attachSide(from ?? {}, pts[0]!);
+        const side = attachSide(from ?? {}, pts[0]);
         if (side === "top" || side === "bottom") {
           findings.push({
             id: "flow-attach-wrong-side-out",
@@ -911,7 +915,7 @@ export function reviewProcessCanvas(args: {
         }
       }
       if (ACTIVITY_TYPES.has(toOt) || PROCESS_OBJECT_TYPES.has(toOt)) {
-        const side = attachSide(to ?? {}, pts[pts.length - 1]!);
+        const side = attachSide(to ?? {}, pts[pts.length - 1]);
         if (side === "top" || side === "bottom") {
           findings.push({
             id: "flow-attach-wrong-side-in",
@@ -927,7 +931,7 @@ export function reviewProcessCanvas(args: {
     }
 
     for (let j = i + 1; j < flowEdges.length; j++) {
-      const e2 = flowEdges[j]!;
+      const e2 = flowEdges[j];
       // Skip edges that share a vertex (common at joins of paths)
       if (
         e.fromVertex === e2.fromVertex ||
@@ -943,7 +947,7 @@ export function reviewProcessCanvas(args: {
       let crossed = false;
       for (let a = 0; a < pts.length - 1 && !crossed; a++) {
         for (let b = 0; b < pts2.length - 1; b++) {
-          if (segmentsCross(pts[a]!, pts[a + 1]!, pts2[b]!, pts2[b + 1]!)) {
+          if (segmentsCross(pts[a], pts[a + 1], pts2[b], pts2[b + 1])) {
             crossed = true;
             break;
           }
@@ -971,7 +975,7 @@ export function reviewProcessCanvas(args: {
       const act = byId.get(a.vertexId);
       if (!act) continue;
       const actBottom = (act.y ?? 0) + (act.height ?? 50);
-      const sats = vertices.filter((v) => {
+      const sats = vertices.filter((v): v is VertexView & { uuid: string } => {
         if (!v.uuid || v.uuid === a.vertexId) return false;
         const ot = normType(objectTypeOf(v, stepById));
         if (!RESPONSIBILITY_TYPES.has(ot) && !APPLICATION_OBJECT_TYPES.has(ot)) return false;
@@ -980,8 +984,8 @@ export function reviewProcessCanvas(args: {
       });
       for (let i = 0; i < sats.length; i++) {
         for (let j = i + 1; j < sats.length; j++) {
-          const sa = sats[i]!;
-          const sb = sats[j]!;
+          const sa = sats[i];
+          const sb = sats[j];
           const boxA = {
             x: sa.x ?? 0,
             y: sa.y ?? 0,
@@ -1006,7 +1010,7 @@ export function reviewProcessCanvas(args: {
               suggestion:
                 "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
               titles: [a.title ?? "", ta, tb],
-              vertexIds: [a.vertexId, sa.uuid!, sb.uuid!],
+              vertexIds: [a.vertexId, sa.uuid, sb.uuid],
             });
           }
         }
@@ -1049,8 +1053,8 @@ export function reviewProcessCanvas(args: {
     const to = byId.get(e.toVertex ?? "");
     const pts = edgePoints(e, from, to);
     for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
+      const a = pts[i];
+      const b = pts[i + 1];
       const dx = Math.abs(a.x - b.x);
       const dy = Math.abs(a.y - b.y);
       if (dx > 3 && dy > 3) nonOrtho += 1;

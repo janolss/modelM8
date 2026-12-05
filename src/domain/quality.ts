@@ -463,7 +463,7 @@ export class QualityService {
           }
           // Primary outputs only — overview/handoff spine (not secondaryOutputs).
           const outById = new Map(
-            fromScope.outputs.filter((o) => o.symbolId).map((o) => [o.symbolId!, o.title] as const),
+            fromScope.outputs.filter((o) => o.symbolId).map((o) => [o.symbolId, o.title] as const),
           );
           const shared: Array<{ symbolId: string; title?: string }> = [];
           for (const inp of toScope.inputs) {
@@ -528,7 +528,7 @@ export class QualityService {
           uuid?: string;
           title?: string;
         }>;
-        const needle = title!.trim().toLowerCase();
+        const needle = title.trim().toLowerCase();
         const exact = symbols.find((s) => (s.title ?? "").toLowerCase() === needle);
         if (exact?.uuid) {
           symbolId = exact.uuid;
@@ -860,14 +860,15 @@ export class QualityService {
         repositoryId: args.repositoryId,
         rootModelId: args.rootModelId,
       });
-      reachable = new Set<string>();
+      const reached = new Set<string>();
       const walk = (nodes: Array<{ modelId: string; children: unknown[] }>) => {
         for (const n of nodes) {
-          reachable!.add(n.modelId);
+          reached.add(n.modelId);
           walk(n.children as Array<{ modelId: string; children: unknown[] }>);
         }
       };
       walk(nav.data.roots as Array<{ modelId: string; children: unknown[] }>);
+      reachable = reached;
     }
 
     const matchOpts = {
@@ -878,7 +879,7 @@ export class QualityService {
     const rows = args.expected.map((exp) => {
       const matches = models.filter((m) => modelMatchesExpected(m, exp, matchOpts));
       const covered = matches.length > 0;
-      const reachableOk = !reachable || matches.some((m) => reachable!.has(m.uuid));
+      const reachableOk = !reachable || matches.some((m) => reachable.has(m.uuid));
       return {
         expected: exp,
         pass: covered && reachableOk,

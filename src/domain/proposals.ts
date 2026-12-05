@@ -192,8 +192,8 @@ function parseInlineActivityAnnotations(line: string): {
       /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument)\s*:\s*(.+)$/i,
     );
     if (!m) continue;
-    const key = m[1]!.toLowerCase();
-    const values = m[2]!
+    const key = m[1].toLowerCase();
+    const values = m[2]
       .split(/\s*,\s*/)
       .map((v) => v.trim())
       .filter(Boolean);
@@ -369,8 +369,8 @@ export function chainAlternationIssues(chain: ProposedChainNode[]): string[] {
       n.kind === "businessObject" || n.kind === "activity" || n.kind === "or" || n.kind === "and",
   );
   for (let i = 1; i < spine.length; i++) {
-    const prev = spine[i - 1]!;
-    const cur = spine[i]!;
+    const prev = spine[i - 1];
+    const cur = spine[i];
     if (prev.kind === "activity" && cur.kind === "activity") {
       issues.push(
         `Consecutive activities without BO: "${prev.title}" → "${cur.title}". Insert a value/artefact BO between them.`,

@@ -1779,7 +1779,7 @@ export class ProcessWriter {
       }),
     );
     for (let ri = 0; ri < peerScopes.length; ri++) {
-      const { detailModelId, scope } = peerScopes[ri]!;
+      const { detailModelId, scope } = peerScopes[ri];
       const rowMidY = spineMidY + ri * rowGap;
       let cursorX = SPINE_START_X;
       let prevVertexId: string | null = null;
@@ -1844,11 +1844,11 @@ export class ProcessWriter {
       }
       const inputs = scope.inputs;
       // Primary input on spine; extras stacked below same X after primary placed
-      const primaryIn = inputs[0]!;
+      const primaryIn = inputs[0];
       await placeBo(primaryIn.title, primaryIn.symbolId);
       const primaryInX = cursorX - gapX - boSize.width;
       for (let ii = 1; ii < inputs.length; ii++) {
-        const extra = inputs[ii]!;
+        const extra = inputs[ii];
         const sid =
           extra.symbolId ??
           (await this.resolveOrCreateSymbol({
@@ -1885,8 +1885,8 @@ export class ProcessWriter {
           vertexId: vid,
           stackedInput: true,
           row: ri,
+          _pendingInputEdge: vid,
         });
-        (placed as Array<{ _pendingInputEdge?: string }>).at(-1)!._pendingInputEdge = vid;
       }
 
       const procSymbol =
@@ -1958,10 +1958,10 @@ export class ProcessWriter {
       prevVertexId = procVid;
 
       const outputs = scope.outputs;
-      const primaryOut = outputs[0]!;
+      const primaryOut = outputs[0];
       await placeBo(primaryOut.title, primaryOut.symbolId);
       for (let oi = 1; oi < outputs.length; oi++) {
-        const extra = outputs[oi]!;
+        const extra = outputs[oi];
         const sid =
           extra.symbolId ??
           (await this.resolveOrCreateSymbol({
@@ -2225,11 +2225,11 @@ export class ProcessWriter {
     };
 
     for (let gi = 0; gi < spineGroups.length; gi++) {
-      const group = spineGroups[gi]!;
+      const group = spineGroups[gi];
       const prevIsProcess = prevSpine?.kind === "process";
 
       if (group.type === "bo-group") {
-        const primaryNode = group.items[0]!;
+        const primaryNode = group.items[0];
         const boSize = this.sizeFor(repoConfig, "businessObject");
         const placeX = prevSpine ? Math.round(prevSpine.x + prevSpine.width + gapX) : SPINE_START_X;
         const placeY = Math.round(spineMidY - boSize.height / 2);
@@ -2248,7 +2248,7 @@ export class ProcessWriter {
 
         const stackedIds: string[] = [];
         for (let si = 1; si < group.items.length; si++) {
-          const extra = group.items[si]!;
+          const extra = group.items[si];
           const sx = primary.x;
           const sy = Math.round(
             primary.y + primary.height + gapY + (si - 1) * (boSize.height + gapY),
@@ -2711,10 +2711,10 @@ export class ProcessWriter {
     let spineMidY = SPINE_MID_Y;
     if (boCenters.length) {
       const sorted = [...boCenters].sort((a, b) => a - b);
-      spineMidY = Math.round(sorted[Math.floor(sorted.length / 2)]!);
+      spineMidY = Math.round(sorted[Math.floor(sorted.length / 2)]);
     } else if (reserved.length) {
       const centers = reserved.map((r) => r.y + r.height / 2).sort((a, b) => a - b);
-      spineMidY = Math.round(centers[Math.floor(centers.length / 2)]!);
+      spineMidY = Math.round(centers[Math.floor(centers.length / 2)]);
     }
     const repoConfig = await this.getRepoConfig(args.repositoryId);
     const { distance } = this.layoutGaps(repoConfig);
@@ -2972,8 +2972,11 @@ export class ProcessWriter {
     const detailIds = [
       ...new Set(
         spineOrdered
-          .filter((p) => p.kind === "process" && p.detailModelId)
-          .map((p) => p.detailModelId!),
+          .filter(
+            (p): p is typeof p & { detailModelId: string } =>
+              p.kind === "process" && Boolean(p.detailModelId),
+          )
+          .map((p) => p.detailModelId),
       ),
     ];
     const scopeByDetail = new Map(
@@ -2989,7 +2992,7 @@ export class ProcessWriter {
     );
 
     for (let i = 0; i < spineOrdered.length; i++) {
-      const proc = spineOrdered[i]!;
+      const proc = spineOrdered[i];
       if (proc.kind !== "process" || !proc.detailModelId) continue;
 
       const scope = scopeByDetail.get(proc.detailModelId);
@@ -3340,7 +3343,11 @@ export class ProcessWriter {
       return undefined;
     };
 
-    const byId = new Map((canvas.vertices ?? []).filter((v) => v.uuid).map((v) => [v.uuid!, v]));
+    const byId = new Map(
+      (canvas.vertices ?? [])
+        .filter((v): v is typeof v & { uuid: string } => Boolean(v.uuid))
+        .map((v) => [v.uuid, v]),
+    );
     const patchVertices: Array<Record<string, unknown>> = [];
     const missing: string[] = [];
     const movedIds = new Set<string>();
@@ -3461,11 +3468,14 @@ export class ProcessWriter {
         throw new Error(withControlPointBoundsHint(msg, "move"), { cause: err });
       }
       try {
-        const edgeSnapshots = attached.filter((e) => e.uuid && e.fromVertex && e.toVertex);
+        const edgeSnapshots = attached.filter(
+          (e): e is typeof e & { uuid: string; fromVertex: string; toVertex: string } =>
+            Boolean(e.uuid && e.fromVertex && e.toVertex),
+        );
         await this.deleteCanvasEdges({
           repositoryId: args.repositoryId,
           modelId: args.modelId,
-          edgeIds: edgeSnapshots.map((e) => e.uuid!),
+          edgeIds: edgeSnapshots.map((e) => e.uuid),
         });
         await this.client.request({
           method: "PATCH",
@@ -3502,8 +3512,8 @@ export class ProcessWriter {
             const created = await this.createCanvasEdge({
               repositoryId: args.repositoryId,
               modelId: args.modelId,
-              fromVertexId: e.fromVertex!,
-              toVertexId: e.toVertex!,
+              fromVertexId: e.fromVertex,
+              toVertexId: e.toVertex,
               edgeType: e.edgeType ?? "FLOW",
               languageId,
               label,
@@ -3640,7 +3650,7 @@ export class ProcessWriter {
       await this.deleteCanvasEdges({
         repositoryId: args.repositoryId,
         modelId: args.modelId,
-        edgeIds: attached.map((e) => e.uuid!).filter(Boolean),
+        edgeIds: attached.map((e) => e.uuid).filter((id): id is string => Boolean(id)),
       });
     }
 
@@ -3696,7 +3706,12 @@ export class ProcessWriter {
       throw new Error("retarget_vertex_symbol: create vertex returned no uuid");
     }
 
-    const recreatable = attached.filter((e) => e.uuid && e.fromVertex && e.toVertex && e.edgeType);
+    const recreatable = attached.filter(
+      (
+        e,
+      ): e is typeof e & { uuid: string; fromVertex: string; toVertex: string; edgeType: string } =>
+        Boolean(e.uuid && e.fromVertex && e.toVertex && e.edgeType),
+    );
     const recreated: string[] = [];
     const failedEdges: Array<{
       oldEdgeId?: string;
@@ -3706,8 +3721,8 @@ export class ProcessWriter {
       label?: string;
     }> = [];
     for (const e of recreatable) {
-      const fromVertex = e.fromVertex === args.vertexId ? newVertexId : e.fromVertex!;
-      const toVertex = e.toVertex === args.vertexId ? newVertexId : e.toVertex!;
+      const fromVertex = e.fromVertex === args.vertexId ? newVertexId : e.fromVertex;
+      const toVertex = e.toVertex === args.vertexId ? newVertexId : e.toVertex;
       const label = Object.values(e.labels ?? {}).find((l) => l.title?.trim())?.title ?? undefined;
       try {
         const edge = await this.createCanvasEdge({
@@ -3715,7 +3730,7 @@ export class ProcessWriter {
           modelId: args.modelId,
           fromVertexId: fromVertex,
           toVertexId: toVertex,
-          edgeType: e.edgeType!,
+          edgeType: e.edgeType,
           languageId: args.languageId,
           label,
         });
@@ -3812,8 +3827,8 @@ export class ProcessWriter {
         labels?: Record<string, { x?: number; y?: number; width?: number; height?: number }>;
       }>;
     };
-    const verts = new Map((canvas.vertices ?? []).filter((v) => v.uuid).map((v) => [v.uuid!, v]));
-    const edgesById = new Map((canvas.edges ?? []).filter((e) => e.uuid).map((e) => [e.uuid!, e]));
+    const verts = new Map((canvas.vertices ?? []).filter((v) => v.uuid).map((v) => [v.uuid, v]));
+    const edgesById = new Map((canvas.edges ?? []).filter((e) => e.uuid).map((e) => [e.uuid, e]));
     const patchEdges: Array<Record<string, unknown>> = [];
     const missing: string[] = [];
     for (const upd of args.edges) {
@@ -4023,7 +4038,7 @@ export class ProcessWriter {
     const gi = args.chain.findIndex((n) => n.title.toLowerCase() === gKey);
     const pickActivity = (start: number, dir: 1 | -1) => {
       for (let i = start; i >= 0 && i < args.chain.length; i += dir) {
-        const n = args.chain[i]!;
+        const n = args.chain[i];
         if (dir === 1 && (n.kind === "or" || n.kind === "and") && i !== gi) {
           break;
         }
@@ -4492,7 +4507,7 @@ export class ProcessWriter {
     for (const group of spineGroups) {
       if (group.type === "bo-group") {
         const items = group.items as typeof chain;
-        const primaryNode = items[0]!;
+        const primaryNode = items[0];
         const boSize = this.sizeFor(repoConfig, primaryNode.objectType);
         const y = spineY("businessObject");
         const primary = await placeChainBo(primaryNode, cursorX, y, true);
@@ -4522,7 +4537,7 @@ export class ProcessWriter {
           previousKind === "and" ||
           previousKind === "process";
         for (let si = 1; si < items.length; si++) {
-          const extra = items[si]!;
+          const extra = items[si];
           const sx = primary.x;
           const sy = Math.round(
             primary.y + primary.height + gapY + (si - 1) * (boSize.height + gapY),
@@ -4538,7 +4553,10 @@ export class ProcessWriter {
               edgeType: "flow",
               languageId: args.languageId,
             });
-            connectedPairs.add(`${previousTitle!.toLowerCase()}→${extra.title.toLowerCase()}`);
+            if (previousTitle === undefined) {
+              throw new Error("Missing title for previous process step");
+            }
+            connectedPairs.add(`${previousTitle.toLowerCase()}→${extra.title.toLowerCase()}`);
           }
         }
         stackedUnder.set(primary.vertexId, stackedIds);
@@ -4674,7 +4692,7 @@ export class ProcessWriter {
         const baseX = primaryV?.x ?? 0;
         const baseY = (primaryV?.y ?? Y_BO) + boSize.height + stackGap;
         for (let i = 0; i < spineSecondary.length; i++) {
-          const outTitle = spineSecondary[i]!;
+          const outTitle = spineSecondary[i];
           const ox = baseX;
           const oy = baseY + i * (boSize.height + stackGap);
           const outSymbolId = await this.resolveOrCreateSymbol({
@@ -4834,7 +4852,7 @@ export class ProcessWriter {
           const primaryOy = Math.round(usedY + Math.floor((size.height - boSize.height) / 2));
           const stackGap = Math.max(distance.bottom, 24);
           for (let i = 0; i < outTitles.length; i++) {
-            const outTitle = outTitles[i]!;
+            const outTitle = outTitles[i];
             const ox = primaryOx;
             const oy = primaryOy + i * (boSize.height + stackGap);
             const outSymbolId = await this.resolveOrCreateSymbol({
@@ -5058,7 +5076,7 @@ export class ProcessWriter {
       const orderedSats = [...roleSats, ...otherBottomSats];
       const packedAll = [...rolePacked, ...otherPacked];
       for (let i = 0; i < packedAll.length; i++) {
-        const packed = packedAll[i]!;
+        const packed = packedAll[i];
         const sat = orderedSats[i];
         const pos = bottomPositions.get(packed.id);
         if (!sat || !pos) continue;
@@ -5436,8 +5454,8 @@ export class ProcessWriter {
       languageId: args.languageId,
       title,
       objectType: args.objectType,
-      x: x!,
-      y: y!,
+      x: x,
+      y: y,
       width: size.width,
       height: size.height,
       edgeAttachSide,
