@@ -1,0 +1,100 @@
+id: document-to-model
+title:
+  sv: Dokument till processmodell
+  en: Document to process model
+summary: >
+  How to turn a source document into the prefixed text that propose_model_from_text reads, so that
+  the model follows the method from the first draft. Read the parts in order; the rules in
+  naming, business-objects, documents-on-process, process-flow and gateways apply unchanged.
+sourceKinds:
+  - kind: process-description
+    description: >
+      A practice, routine or instruction that describes how work is done. Becomes one or more
+      detail processes.
+  - kind: requirement-source
+    description: >
+      A standard, law, contract clause or policy statement that says what must be fulfilled (for
+      example ISO 9001). It is a requirement source, not a process: do not turn its clauses into
+      processes. It can steer processes (CONTROLS) or be linked as a document.
+  - kind: support-document
+    description: >
+      A template, form or checklist. A document symbol below the activity (is used by), never a
+      process.
+  - kind: other
+    description: Background, history or reference. Nothing is modelled from it.
+steps:
+  - >
+    Classify the source (sourceKinds). Only a process-description gives processes.
+  - >
+    Cut a process-description into detail processes: each has its own start (input) and end
+    (output) and a short sequence of activities in the order of the source. A practice usually
+    holds several (for example one per type of sales or delivery), not one long process.
+  - >
+    Per activity name the performer the source names. If the source names none, leave the
+    performer out; never write a placeholder.
+  - >
+    After each activity write the business object it creates: the value or deliverable that
+    carries the work on, never the activity as a participle and never 'Resultat av'.
+  - >
+    A document that steers a step is written as 'Styrdokument:' on a line directly before the
+    activity; a template, form or checklist for the step as 'Mall:'. A document that applies to
+    most steps is not repeated on the steps; it is linked once on the process symbol. Documents
+    are not input or output.
+  - >
+    Systems and tools go after 'används:' on the activity line, one name each, separated by comma.
+  - >
+    Write titles in the primary language of the model, short (see naming titleForm). Keep proper
+    names (products, systems, companies) as the source writes them. Do not invent steps,
+    performers or systems the source does not name.
+  - >
+    The source document itself is linked on the process (link_document); it is not a symbol.
+  - >
+    Call propose_model_from_text. Fix every failing namingChecks entry (each carries a rule id and
+    a hint) in the text and propose again, before apply_model_proposal.
+textFormat:
+  - line: "Process: <title>"
+    meaning: Starts a process. One process per block.
+  - line: "Input: <business object>"
+    meaning: The business object the process starts from.
+  - line: "Aktivitet: <title> — ansvarig: <role>[, <role>] — används: <system>[, <system>]"
+    meaning: >
+      An activity (Activity: and Step: also work). ansvarig: lists performers (one name each),
+      används: lists systems. Several can follow on one line, separated by ' — '.
+  - line: "Mall: <name>   /   Styrdokument: <name>"
+    meaning: >
+      On a line of their own directly before the Aktivitet: they belong to. Mall is a document
+      symbol below the activity (is used by); Styrdokument above it (controls). On the activity
+      line the same can be written '— mall: <name>' and '— styrdokument: <name>'.
+  - line: "Output: <business object>"
+    meaning: >
+      The business object after the activity (Business object: also works). Every activity is
+      followed by its own; the last is the end result of the process.
+  - line: "Vägval: <question?>   then   Ja: Aktivitet: <title>   /   Nej: Aktivitet: <title>"
+    meaning: >
+      An exclusive choice (see gateways). Ja and Nej lead to real activities, never to an Output.
+  - line: "=====  (a line of its own)"
+    meaning: Separates processes when one answer holds several.
+example: |
+  Process: Hantera kundreklamation
+  Input: Kundreklamation
+  Mall: Reklamationsmall
+  Styrdokument: Reklamationspolicy
+  Aktivitet: Registrera reklamation — ansvarig: Kundtjänst — används: Ärendesystem
+  Output: Ärendeunderlag
+  Aktivitet: Utreda orsak — ansvarig: Kvalitetsansvarig
+  Output: Utredningsrapport
+  Vägval: Är reklamationen befogad?
+  Ja: Aktivitet: Genomföra åtgärd — ansvarig: Berörd avdelning
+  Output: Åtgärdsprotokoll
+  Nej: Output: Avslagsmeddelande
+includes:
+  - naming
+  - business-objects
+  - documents-on-process
+  - process-flow
+  - gateways
+topics: [document-to-model, text-to-model, prefixed-text]
+sources:
+  - knowledge/rules/naming.yaml
+  - knowledge/rules/business-objects.yaml
+  - knowledge/rules/documents-on-process.yaml

@@ -1130,7 +1130,12 @@ function proposeFromPrefixedLines(
     if (APP_HINTS.test(line) || USED_BY_HINTS.test(line)) {
       const t = cleanTitle(line);
       usedBy.push(t);
-      usedByTypes[t] = APP_HINTS.test(line) ? "application" : "core_document";
+      // 'Mall:' is explicit; a bare 'Används:' / 'Verktyg:' line is a system unless it names a document.
+      usedByTypes[t] = APP_HINTS.test(line)
+        ? "application"
+        : /^mall\s*[:\-–]/i.test(line)
+          ? "core_document"
+          : classifyUsedBy(t);
       continue;
     }
     // Explicit "Business object:" → spine BO immediately (document order)

@@ -401,3 +401,21 @@ describe("process-wide documents are caught before the build", () => {
     expect(fan[0]?.pass).toBe(false);
   });
 });
+
+describe("standalone used-by lines", () => {
+  const pack = loadMethodologyPack();
+  it("'Mall:' is a document symbol; a bare 'Används:' is a system unless it names a document", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Mall: Orderblankett",
+      "Används: Ordersystem",
+      "Aktivitet: Registrera order — ansvarig: Säljare",
+      "Output: Orderunderlag",
+    ].join("\n");
+    const p = proposeModelFromText(pack, text, "process");
+    const a = p.activities[0]!;
+    expect(a.usedByTypes?.Orderblankett).toBe("core_document");
+    expect(a.usedByTypes?.Ordersystem).toBe("application");
+  });
+});

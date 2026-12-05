@@ -748,6 +748,12 @@ export function getMethodologyTopic(pack: MethodologyPack, topic: string): unkno
     return { kind: "objectType", ...object };
   }
 
+  // The whole method for turning a source document into a model, in parts that can be given to an
+  // agent one message at a time. Built from knowledge/rules, never hand-written here.
+  if (["document-to-model", "text-to-model", "prefixed-text"].includes(t)) {
+    return documentToModelBundle(pack);
+  }
+
   // Process-wide vs step-specific document placement
   const docOnProcessAliases = new Set([
     "documents-on-process",
@@ -819,5 +825,78 @@ export function getMethodologyTopic(pack: MethodologyPack, topic: string): unkno
       ...Object.keys(pack.relations),
       "sources",
     ],
+  };
+}
+
+
+type BundlePart = { topic: string; text: string };
+
+function asLines(value: unknown, prefix = "- "): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((v) => asLines(v, prefix));
+  }
+  if (typeof value === "string") return [`${prefix}${value.replace(/\s+/g, " ").trim()}`];
+  return [];
+}
+
+/** One rule file as plain text: its summary, guidance, rules (id, severity, description, hint), examples. */
+function ruleAsText(id: string, rule: unknown): string {
+  const r = (rule ?? {}) as Record<string, unknown>;
+  const out: string[] = [`## ${id}`];
+  if (typeof r.summary === "string") out.push(r.summary.replace(/\s+/g, " ").trim());
+  for (const key of ["guidance", "agentChecklist", "goodExamples", "antiPatterns"]) {
+    const lines = asLines(r[key]);
+    if (lines.length) out.push(`${key}:`, ...lines);
+  }
+  const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : [];
+  if (rules.length) {
+    out.push("rules:");
+    for (const x of rules) {
+      const text = [x.description, x.hint]
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.replace(/\s+/g, " ").trim())
+        .join(" Hint: ");
+      out.push(`- ${String(x.id)} (${String(x.severity ?? "info")}): ${text}`);
+    }
+  }
+  const form = r.titleForm as Record<string, { target?: string; max?: number }> | undefined;
+  if (form) {
+    out.push(
+      "titleForm (words per title): " +
+        Object.entries(form)
+          .map(([k, v]) => `${k} ${v.target ?? "?"} (max ${v.max ?? "?"})`)
+          .join(", "),
+    );
+  }
+  return out.join("\n");
+}
+
+function documentToModelBundle(pack: MethodologyPack): unknown {
+  const doc = (pack.rules["document-to-model"] ?? {}) as Record<string, unknown>;
+  const head: string[] = [`# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`];
+  if (typeof doc.summary === "string") head.push(doc.summary.replace(/\s+/g, " ").trim());
+  head.push("Source kinds:");
+  for (const k of (doc.sourceKinds as Array<{ kind: string; description: string }>) ?? []) {
+    head.push(`- ${k.kind}: ${k.description.replace(/\s+/g, " ").trim()}`);
+  }
+  head.push("Steps:", ...asLines(doc.steps, "- "));
+  const format: string[] = ["# Text format read by propose_model_from_text"];
+  for (const f of (doc.textFormat as Array<{ line: string; meaning: string }>) ?? []) {
+    format.push(`${f.line}\n  ${f.meaning.replace(/\s+/g, " ").trim()}`);
+  }
+  if (typeof doc.example === "string") format.push("Example:", doc.example.trim());
+  const parts: BundlePart[] = [
+    { topic: "document-to-model", text: head.join("\n") },
+    { topic: "text-format", text: format.join("\n") },
+  ];
+  for (const id of (doc.includes as string[] | undefined) ?? []) {
+    if (pack.rules[id]) parts.push({ topic: id, text: ruleAsText(id, pack.rules[id]) });
+  }
+  return {
+    kind: "document-to-model",
+    id: "document-to-model",
+    summary: doc.summary,
+    note: "parts[] are plain text in reading order; each is short enough to give to an agent as one message.",
+    parts,
   };
 }

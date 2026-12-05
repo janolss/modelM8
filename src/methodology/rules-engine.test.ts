@@ -190,3 +190,23 @@ describe("method checks work in English and read knowledge/", () => {
     expect(checkNaming(pack, "activity", "Registrera ny order").pass).toBe(true);
   });
 });
+
+describe("document-to-model bundle", () => {
+  const pack = loadMethodologyPack();
+  it("is built from knowledge and describes the text format, in short parts", () => {
+    const b = getMethodologyTopic(pack, "document-to-model") as {
+      kind: string;
+      parts: Array<{ topic: string; text: string }>;
+    };
+    expect(b.kind).toBe("document-to-model");
+    const topics = b.parts.map((p) => p.topic);
+    expect(topics.slice(0, 2)).toEqual(["document-to-model", "text-format"]);
+    expect(topics).toEqual(expect.arrayContaining(["naming", "business-objects", "documents-on-process"]));
+    const all = b.parts.map((p) => p.text).join("\n");
+    expect(all).toContain("Styrdokument:");
+    expect(all).toContain("placeholder-performer");
+    expect(all).toContain("titleForm");
+    for (const p of b.parts) expect(p.text.length, p.topic).toBeLessThan(7000);
+    expect(getMethodologyTopic(pack, "text-to-model")).toEqual(b);
+  });
+});
