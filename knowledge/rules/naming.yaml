@@ -135,6 +135,7 @@ rules:
     severity: warning
     limits:
       activitiesToReview: 10
+      activitiesFew: 3
       sameRoleShare: 0.8
       sameRoleMinActivities: 5
     description: >
@@ -142,9 +143,11 @@ rules:
       warning to consider whether the level has become too detailed. Signs: no business object is
       created as a deliverable between the steps; one role performs almost every activity, so there
       are no handovers between roles; activity names at work-step level, as in an instruction. Then
-      raise the level of the activities, or split the flow into subprocesses. Not an error to fix.
+      raise the level of the activities, or split the flow into subprocesses. The reverse also
+      applies: a process with only two or three activities may be cut too small, or be part of a
+      longer process in the source; consider merging it with the neighbouring one. Not an error.
     hint: >
-      Maybe too detailed (a warning, not an error): raise the level or split into subprocesses.
+      Check the level (a warning): too detailed, raise it or split; too few, merge with the neighbour.
 swedishInfinitiveExamples:
   - Hantera
   - Registrera

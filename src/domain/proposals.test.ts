@@ -494,6 +494,11 @@ describe("detail-level advisory", () => {
       )
       .join("\n");
 
+  it("warns about a process with only two or three activities", () => {
+    const p = proposeModelFromText(pack, proc(2, () => ""), "process");
+    expect(p.advisories?.[0]?.hint).toMatch(/only 2 activities/);
+  });
+
   it("is silent for a short process with handovers", () => {
     const p = proposeModelFromText(pack, proc(4, (i) => (i % 2 ? "Säljare" : "Konsult")), "process");
     expect(p.advisories ?? []).toEqual([]);

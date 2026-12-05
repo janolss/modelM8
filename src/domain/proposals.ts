@@ -361,7 +361,9 @@ export function detailLevelAdvice(
   const roleMin = lim.sameRoleMinActivities ?? 5;
   const n = activities.length;
   const signals: string[] = [];
+  const few = lim.activitiesFew ?? 3;
   if (n >= toReview) signals.push(`${n} activities`);
+  else if (n > 0 && n <= few) signals.push(`only ${n} activities: the process may be cut too small or continue in the next part of the source`);
   const withRole = activities.filter((a) => (a.performers ?? []).length > 0);
   if (withRole.length >= roleMin) {
     const count = new Map<string, number>();
