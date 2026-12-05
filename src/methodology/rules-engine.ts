@@ -5,7 +5,17 @@ export interface NamingCheck {
   pass: boolean;
   hint?: string;
   objectTypeId?: string;
+  /** Stable id of the rule that failed, so callers can act per rule without parsing the hint. */
+  rule?: NamingRule;
 }
+
+export type NamingRule =
+  | "status-echo"
+  | "document-as-object"
+  | "document-as-application"
+  | "joint-name"
+  | "title-length"
+  | "compound-performer";
 
 export interface ValidationResult {
   ok: boolean;
@@ -65,7 +75,26 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
       pass: false,
       hint: COMPOUND_PERFORMER_HINT,
       objectTypeId,
+      rule: "compound-performer",
     };
+  }
+
+  // One symbol, one name: systems and documents follow the same rule as roles.
+  if (objectTypeId && ONE_NAME_TYPE_IDS.has(objectTypeId) && isJointName(title)) {
+    return { pass: false, hint: JOINT_NAME_HINT, objectTypeId, rule: "joint-name" };
+  }
+  // A document is a document symbol, never an application.
+  if (objectTypeId === "application" && documentWordKind(title)) {
+    return {
+      pass: false,
+      hint: DOCUMENT_AS_APPLICATION_HINT,
+      objectTypeId,
+      rule: "document-as-application",
+    };
+  }
+  const tooLong = titleLengthIssue(objectTypeId ?? objectType, title);
+  if (tooLong) {
+    return { pass: false, hint: tooLong, objectTypeId, rule: "title-length" };
   }
 
   if (!pattern?.regex) {
@@ -87,12 +116,101 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
   }
 }
 
+const ONE_NAME_TYPE_IDS = new Set(["application", "core_document", "mt_document"]);
+
+const JOINT_NAME_HINT =
+  "One symbol, one name: 'A och B', 'A / B' or 'A, B' in one title makes two symbols in one. Use one symbol per system or document and list them separately (the 'used by' list takes several).";
+
+const DOCUMENT_AS_APPLICATION_HINT =
+  "This is a document, not a system. A template, form or checklist is a document symbol below the activity (is used by); a policy, guideline or procedure is a document symbol above it (controls).";
+
+const DOCUMENT_AS_OBJECT_HINT =
+  "A document is never input or output of an activity. Business objects are values that carry the work on; put the template or form below the activity (is used by) and a policy or guideline above it (controls).";
+
+/** Words that make a title a document. Whole words only ('Practice', 'Contract' and 'Contact' are not documents). */
+const SUPPORT_DOCUMENT_WORDS =
+  /(?:^|[^\p{L}])(mall(?:ar)?|blankett(?:er)?|checklista(?:or)?|formulär|template(?:s)?|form|checklist)(?![\p{L}])/iu;
+const GOVERNING_DOCUMENT_WORDS =
+  /(?:^|[^\p{L}])(policy|policyn|riktlinje(?:r)?|instruktion(?:er)?|rutin(?:er)?|styrdokument|guideline(?:s)?|procedure(?:s)?|instruction(?:s)?|directive)(?![\p{L}])/iu;
+
+/** Swedish compounds end in their head word: 'Offertmall', 'Prispolicy', 'Kvalitetsrutin'. */
+const SUPPORT_COMPOUND_END = /(?:mall|mallen|mallar|blankett|blanketter|checklista|checklistor)$/iu;
+const GOVERNING_COMPOUND_END =
+  /(?:policy|policyn|riktlinje|riktlinjen|riktlinjer|instruktion|instruktionen|instruktioner|rutin|rutinen|rutiner)$/iu;
+
+/** `support` for templates, forms and checklists; `governing` for policies, guidelines and procedures. */
+export function documentWordKind(title: string): "support" | "governing" | undefined {
+  const plain = plainTitle(title);
+  if (SUPPORT_DOCUMENT_WORDS.test(plain)) return "support";
+  if (GOVERNING_DOCUMENT_WORDS.test(plain)) return "governing";
+  const words = plain.split(/[^\p{L}]+/u).filter(Boolean);
+  for (const word of words) {
+    if (word.length > 5 && SUPPORT_COMPOUND_END.test(word)) return "support";
+    if (word.length > 5 && GOVERNING_COMPOUND_END.test(word)) return "governing";
+  }
+  return undefined;
+}
+
+/**
+ * The symbol type of an item on a "used by" list when the source does not say: a document word
+ * (mall, template, policy, …) makes it a document symbol, anything else is a system. Word
+ * boundaries apply, so 'Practice', 'Contract' and 'Contact Manager' stay applications.
+ */
+export function classifyUsedBy(title: string): "core_document" | "application" {
+  return documentWordKind(title) || /(?:^|[^\p{L}])dokument(?![\p{L}])/iu.test(plainTitle(title))
+    ? "core_document"
+    : "application";
+}
+
+/**
+ * Whether a title names two or more symbols at once: 'A och B', 'A / B', 'A, B'. Coordinated
+ * compounds with a hyphen before och ('Hälso- och sjukvård') are one name.
+ */
+export function isJointName(title: string): boolean {
+  const plain = plainTitle(title);
+  if (!plain) return false;
+  if (/\s\/\s|,\s+\S/.test(plain)) return true;
+  return isCompoundPerformerTitle(plain) || /^(.+?)\s+(?:and|&)\s+(.+)$/i.test(plain);
+}
+
+/** Process, activity and business-object titles are short names, not sentences from the source. */
+export function titleLengthIssue(objectType: string, title: string): string | undefined {
+  const limit: Record<string, number> = { process: 5, activity: 5, businessObject: 5 };
+  const max = limit[objectType];
+  if (!max) return undefined;
+  const plain = plainTitle(title);
+  const words = plain.split(/\s+/).filter(Boolean).length;
+  if (words > max || /[()]/.test(plain)) {
+    return `A title is a short name (${objectType === "businessObject" ? "1–3" : objectType === "process" ? "2–4" : "3–4"} words, at most ${max}); this one has ${words} words${/[()]/.test(plain) ? " and a parenthesis" : ""}. Move the detail to the description.`;
+  }
+  return undefined;
+}
+
 const BO_VALUE_HINT =
   "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y').";
 
 /** Strip soft hyphens / ¬ for comparison. */
 function plainTitle(title: string): string {
   return title.replace(/[\u00AC\u00AD]/g, "").trim();
+}
+
+function fold(value: string): string {
+  return value.replace(/[åä]/g, "a").replace(/ö/g, "o").replace(/é/g, "e");
+}
+
+/**
+ * The business object starts with the past participle of the activity's verb ('Bedömd förfrågan'
+ * after 'Bedöma förfrågan', 'Prissatt offert' after 'Prissätta uppdraget'): a status sticker on
+ * the activity, not a value that carries the work on.
+ */
+function participleOfActivityVerb(bo: string, act: string): boolean {
+  const boFirst = fold(bo.split(/\s+/)[0] ?? "");
+  const actFirst = fold(act.split(/\s+/)[0] ?? "");
+  if (boFirst.length < 5 || actFirst.length < 5) return false;
+  if (!/(?:ad|ade|d|t|en|ats)$/.test(boFirst) || !/(?:a|ra|na|ta|ja|va)$/.test(actFirst))
+    return false;
+  const stem = actFirst.slice(0, 5);
+  return boFirst.startsWith(stem) && boFirst !== actFirst;
 }
 
 /**
@@ -124,7 +242,7 @@ export function isBusinessObjectStatusEcho(
       bo,
     );
   if (!statusBo) {
-    return false;
+    return participleOfActivityVerb(bo, act);
   }
 
   const pairHit = pairs.some((p) => p.act.test(act) && p.bo.test(bo));
@@ -190,7 +308,28 @@ export function checkBusinessObjectValue(
       pass: false,
       hint: BO_VALUE_HINT,
       objectTypeId: "businessObject",
+      rule: "status-echo",
     };
+  }
+  if (/^resultat\s+av\b/i.test(plainTitle(boTitle))) {
+    return {
+      pass: false,
+      hint: BO_VALUE_HINT,
+      objectTypeId: "businessObject",
+      rule: "status-echo",
+    };
+  }
+  if (documentWordKind(boTitle)) {
+    return {
+      pass: false,
+      hint: DOCUMENT_AS_OBJECT_HINT,
+      objectTypeId: "businessObject",
+      rule: "document-as-object",
+    };
+  }
+  const tooLong = titleLengthIssue("businessObject", boTitle);
+  if (tooLong) {
+    return { pass: false, hint: tooLong, objectTypeId: "businessObject", rule: "title-length" };
   }
   // Standalone weak anti-pattern: bare "Dokumenterad/Genomförd …" without artefact clarity
   if (/^(dokumenterad|genomförd|utförd|avklarad)\s+\S+/i.test(plainTitle(boTitle))) {
@@ -198,6 +337,7 @@ export function checkBusinessObjectValue(
       pass: false,
       hint: BO_VALUE_HINT,
       objectTypeId: "businessObject",
+      rule: "status-echo",
     };
   }
   return {

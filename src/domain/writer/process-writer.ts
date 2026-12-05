@@ -16,6 +16,7 @@ import { mapWithConcurrency } from "../../util/concurrency.js";
 import { applySoftBreaks, stripSoftBreaks } from "../../util/soft-breaks.js";
 import { pickTitle } from "../../util/titles.js";
 import { ProcessReader } from "../process-reader.js";
+import { classifyUsedBy } from "../../methodology/rules-engine.js";
 import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { layoutBottomSatellites } from "../satellite-layout.js";
 
@@ -4877,9 +4878,7 @@ export class ProcessWriter {
         };
       });
       const otherBottomSats: Sat[] = detail.usedBy.map((usedTitle) => {
-        const usedType =
-          detail.usedByTypes?.[usedTitle] ??
-          (/mall|checklista|dokument/i.test(usedTitle) ? "core_document" : "application");
+        const usedType = detail.usedByTypes?.[usedTitle] ?? classifyUsedBy(usedTitle);
         const size = this.sizeFor(repoConfig, usedType);
         return {
           title: usedTitle,

@@ -1,5 +1,6 @@
 import type { MethodologyPack } from "../methodology/loader.js";
 import {
+  classifyUsedBy,
   checkBusinessObjectValue,
   checkNaming,
   methodologyNotesForObject,
@@ -87,6 +88,8 @@ export interface ModelProposal {
     objectType: string;
     pass: boolean;
     hint?: string;
+    /** Stable id of the failed rule (status-echo, document-as-object, joint-name, title-length, …). */
+    rule?: string;
   }>;
   /** When alternation fails: short repair tips for the agent. */
   repairHints?: string[];
@@ -176,6 +179,7 @@ function parseInlineActivityAnnotations(line: string): {
   performers: string[];
   usedBy: string[];
   controlledBy: string[];
+  usedByTypes: Record<string, string>;
 } {
   const normalized = line
     .replace(/\s+[—–]\s+/g, " — ")
@@ -186,10 +190,11 @@ function parseInlineActivityAnnotations(line: string): {
   const performers: string[] = [];
   const usedBy: string[] = [];
   const controlledBy: string[] = [];
+  const usedByTypes: Record<string, string> = {};
 
   for (const part of parts.slice(1)) {
     const m = part.match(
-      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument)\s*:\s*(.+)$/i,
+      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument|mallar?|blanketter?|checklistor?|templates?)\s*:\s*(.+)$/i,
     );
     if (!m) continue;
     const key = m[1]!.toLowerCase();
@@ -199,13 +204,19 @@ function parseInlineActivityAnnotations(line: string): {
       .filter(Boolean);
     if (/performer|ansvarig|^role/.test(key)) {
       for (const v of values) performers.push(normalizeRole(v));
+    } else if (/^(mall|blankett|checklist|template)/.test(key)) {
+      // Explicit: a template, form or checklist is a document symbol below the activity.
+      for (const v of values) {
+        usedBy.push(v);
+        usedByTypes[v] = "core_document";
+      }
     } else if (/used|används/.test(key)) {
       usedBy.push(...values);
     } else if (/control|styr/.test(key)) {
       controlledBy.push(...values);
     }
   }
-  return { title, performers, usedBy, controlledBy };
+  return { title, performers, usedBy, controlledBy, usedByTypes };
 }
 
 function guessObjectType(line: string): string {
@@ -298,6 +309,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     } else if (node.kind === "or" || node.kind === "and") {
       const c = checkNaming(pack, node.objectType, node.title);
@@ -306,6 +318,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     } else {
       const c = checkNaming(pack, node.objectType, node.title);
@@ -314,6 +327,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
       previousActivityTitle = node.title;
     }
@@ -327,6 +341,7 @@ function buildNamingChecks(
         objectType: "or",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
   }
@@ -338,6 +353,7 @@ function buildNamingChecks(
         objectType: "role",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
     for (const d of act.controlledBy) {
@@ -347,12 +363,13 @@ function buildNamingChecks(
         objectType: "core_document",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
     for (const u of act.usedBy) {
       const ot = act.usedByTypes?.[u] ?? "application";
       const c = checkNaming(pack, ot, u);
-      checks.push({ title: u, objectType: ot, pass: c.pass, hint: c.hint });
+      checks.push({ title: u, objectType: ot, pass: c.pass, hint: c.hint, rule: c.rule });
     }
   }
   return checks;
@@ -994,6 +1011,7 @@ function proposeFromPrefixedLines(
     extra?: {
       performers?: string[];
       usedBy?: string[];
+      usedByTypes?: Record<string, string>;
       controlledBy?: string[];
     },
   ) => {
@@ -1007,9 +1025,7 @@ function proposeFromPrefixedLines(
       if (u && !usedBy.includes(u)) {
         usedBy.push(u);
         if (!usedByTypes[u]) {
-          usedByTypes[u] = /mall|checklista|dokument|policy|act|directive/i.test(u)
-            ? "core_document"
-            : "application";
+          usedByTypes[u] = extra?.usedByTypes?.[u] ?? classifyUsedBy(u);
         }
       }
     }
