@@ -293,6 +293,44 @@ function stepsFromChain(
   });
 }
 
+/**
+ * Documents (controlledBy, or a mall on the used-by list) repeated on half of the activities are
+ * process-wide: they belong on the process symbol, not as a satellite under every step. The same
+ * rule review_process_model applies after the build, caught here before anything is built.
+ */
+export function processWideDocumentChecks(
+  pack: MethodologyPack | undefined,
+  activities: ProposedActivityDetail[],
+): ModelProposal["namingChecks"] {
+  if (activities.length < 3) return [];
+  const count = new Map<string, { title: string; n: number }>();
+  const bump = (title: string) => {
+    const key = title.trim().toLowerCase();
+    const cur = count.get(key) ?? { title: title.trim(), n: 0 };
+    cur.n++;
+    count.set(key, cur);
+  };
+  for (const a of activities) {
+    for (const d of new Set((a.controlledBy ?? []).map((x) => x.trim()))) bump(d);
+    for (const u of new Set((a.usedBy ?? []).map((x) => x.trim()))) {
+      if (a.usedByTypes?.[u] === "core_document") bump(u);
+    }
+  }
+  const half = Math.max(3, Math.ceil(activities.length / 2));
+  const hint =
+    pack?.naming?.rules?.find((r) => r.id === "process-wide-document-fan-out")?.hint?.trim() ??
+    "A document that applies to most steps belongs on the process, not under every activity.";
+  return [...count.values()]
+    .filter((d) => d.n >= half)
+    .map((d) => ({
+      title: d.title,
+      objectType: "core_document",
+      pass: false,
+      hint: `"${d.title}" is on ${d.n} of ${activities.length} activities. ${hint}`,
+      rule: "process-wide-document-fan-out",
+    }));
+}
+
 function buildNamingChecks(
   pack: MethodologyPack,
   chain: ProposedChainNode[],
@@ -457,6 +495,8 @@ function finalizeProposal(
       hint: msg,
     });
   }
+  // The same document on half of the activities (or more) belongs on the process, not on each step.
+  namingChecks.push(...processWideDocumentChecks(pack, activities));
   // Vägval branches must target activities (not BO / "Output: …")
   for (const b of branches) {
     if (b.toKind === "businessObject" || /^(output|input)\s*[:\-–]/i.test(b.toTitle.trim())) {

@@ -376,3 +376,28 @@ Output: Beslut
     expect(altFails).toEqual([]);
   });
 });
+
+describe("process-wide documents are caught before the build", () => {
+  const pack = loadMethodologyPack();
+
+  it("flags the same styrdokument on most activities, not step-specific ones", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Styrdokument: Leveransrutin",
+      "Aktivitet: Registrera order — ansvarig: Säljare",
+      "Output: Orderunderlag",
+      "Styrdokument: Leveransrutin",
+      "Aktivitet: Granska order — ansvarig: Säljchef",
+      "Output: Granskad leveransplan",
+      "Styrdokument: Leveransrutin",
+      "Styrdokument: Kreditpolicy",
+      "Aktivitet: Bekräfta order — ansvarig: Säljare",
+      "Output: Orderbekräftelse",
+    ].join("\n");
+    const p = proposeModelFromText(pack, text, "process");
+    const fan = p.namingChecks.filter((c) => c.rule === "process-wide-document-fan-out");
+    expect(fan.map((c) => c.title)).toEqual(["Leveransrutin"]);
+    expect(fan[0]?.pass).toBe(false);
+  });
+});

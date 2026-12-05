@@ -95,6 +95,24 @@ rules:
       In practice flow objects are business objects (values that carry the work on). Put the
       template or form below the activity (is used by) and a policy or guideline above it
       (controls).
+  - id: process-wide-document-fan-out
+    severity: warning
+    description: >
+      The same document on half of the activities (at least three) or more is process-wide. Attach
+      it once to the process symbol as a document link (see documents-on-process.yaml); draw only
+      step-specific documents as satellites.
+    hint: >
+      A document that applies to most steps belongs on the process: link it once on the process
+      symbol, and keep it off the activity lines. Draw only what is specific to the step.
+  - id: document-on-flow
+    severity: warning
+    description: >
+      A document symbol (core_document or document) with a FLOW edge. It can technically sit on the
+      flow, but in practice the input and output of a process or activity is a business object;
+      documents are satellites above (controls) or below (is used by).
+    hint: >
+      Flow objects are business objects. Move the document above (controls) or below (is used by)
+      the activity, and name the value that moves the work on as the business object.
   - id: document-as-application
     severity: warning
     description: >

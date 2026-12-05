@@ -592,6 +592,24 @@ export function reviewProcessCanvas(args: {
     });
   }
 
+  // A document symbol on the FLOW spine: legal, but flow objects are business objects in practice.
+  if (!isMap) {
+    for (const st of steps) {
+      if (!DOCUMENT_OBJECT_TYPES.has(normType(st.objectType))) continue;
+      if (!(st.inputs?.length || st.outputs?.length)) continue;
+      findings.push({
+        id: "document-on-flow",
+        severity: "warning",
+        category: "methodology",
+        message: `Document "${st.title ?? "?"}" sits on the FLOW spine.`,
+        suggestion:
+          "Flow objects are business objects. Move the document above (CONTROLS) or below (IS_USED_BY) the activity, and name the value that carries the work on as the business object — see get_methodology(documents-on-process).",
+        titles: compactIds(st.title),
+        vertexIds: compactIds(st.vertexId ?? (st as { uuid?: string }).uuid),
+      });
+    }
+  }
+
   // Process-wide document fan-out: same CORE_DOCUMENT CONTROLS/IS_USED_BY on most activities
   if (!isMap) {
     const activityCount = activities.length;

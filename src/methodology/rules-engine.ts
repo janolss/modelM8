@@ -16,7 +16,9 @@ export type NamingRule =
   | "joint-name"
   | "title-length"
   | "compound-performer"
-  | "placeholder-performer";
+  | "placeholder-performer"
+  | "process-wide-document-fan-out"
+  | "document-on-flow";
 
 /** The hint a rule carries in knowledge/rules/naming.yaml; the code default is only a fallback. */
 function ruleHint(pack: MethodologyPack, id: NamingRule, fallback: string): string {
