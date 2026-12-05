@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectModelTitles, modelMatchesExpected } from "./quality.js";
+import { QualityService, collectModelTitles, modelMatchesExpected } from "./quality.js";
 
 /** Mirrors verify_handoffs title resolution (exact match only; no first-hit fallback). */
 function resolveHandoffSymbolId(
@@ -75,5 +75,58 @@ describe("verify_process_coverage multi-lang matching", () => {
 
   it("does not match unrelated strings", () => {
     expect(modelMatchesExpected(model, { titleContains: "Problemhantering" })).toBe(false);
+  });
+});
+
+describe("list_untranslated_symbols unchangedTitles", () => {
+  const sv = "sv-id";
+  const en = "en-id";
+  const symbols = [
+    {
+      uuid: "a",
+      objectType: "application",
+      titles: {
+        [sv]: { title: "Cinode CRM", translated: true },
+        [en]: { title: "Cinode CRM", translated: true },
+      },
+    },
+    {
+      uuid: "b",
+      objectType: "activity",
+      titles: {
+        [sv]: { title: "Skicka offert", translated: true },
+        [en]: { title: "Skicka offert", translated: true },
+      },
+    },
+    {
+      uuid: "c",
+      objectType: "activity",
+      titles: {
+        [sv]: { title: "Ta emot order", translated: true },
+        [en]: { title: "Receive order", translated: true },
+      },
+    },
+  ];
+  // biome-ignore lint/suspicious/noExplicitAny: a minimal stand-in for the 2c8 client
+  const service = new QualityService({
+    request: async () => ({ data: symbols, total: symbols.length }),
+  } as any);
+
+  it("lists an identical product name as untranslated unless the caller says it is unchanged", async () => {
+    const before = await service.listUntranslatedSymbols({
+      repositoryId: "r",
+      languageId: en,
+      compareLanguageId: sv,
+    });
+    expect(before.data.symbols.map((s) => s.uuid).sort()).toEqual(["a", "b"]);
+    const after = await service.listUntranslatedSymbols({
+      repositoryId: "r",
+      languageId: en,
+      compareLanguageId: sv,
+      unchangedTitles: ["cinode crm"],
+    });
+    expect(after.data.symbols.map((s) => s.uuid)).toEqual(["b"]);
+    expect(after.data.unchangedProperNames).toEqual([{ uuid: "a", title: "Cinode CRM" }]);
+    expect(after.data.total).toBe(1);
   });
 });

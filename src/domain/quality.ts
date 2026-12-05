@@ -161,8 +161,16 @@ export class QualityService {
     compareLanguageId?: string;
     objectType?: string;
     maxResults?: number;
+    /**
+     * Titles the caller has judged to be the same in every language (product and system names,
+     * for example "Cinode CRM"). They are not listed as untranslated; they are reported separately
+     * so nobody mistakes them for a real gap.
+     */
+    unchangedTitles?: string[];
   }) {
     const max = args.maxResults ?? 500;
+    const unchanged = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
+    const unchangedProperNames: Array<{ uuid: string; title: string }> = [];
     const items: Array<{
       uuid: string;
       objectType?: string;
@@ -211,6 +219,10 @@ export class QualityService {
               : "same-as-compare";
           }
         }
+        if (reason === "same-as-compare" && title && unchanged.has(title.toLowerCase())) {
+          unchangedProperNames.push({ uuid: s.uuid, title });
+          reason = undefined;
+        }
         if (reason) {
           items.push({
             uuid: s.uuid,
@@ -239,12 +251,14 @@ export class QualityService {
         total: items.length,
         byReason,
         symbols: items,
+        unchangedProperNames,
       },
       methodologyNotes: [
         "translated:true = confirmed (globe OFF); translated:false/omitted = not translated (globe ON).",
         "missing = no title; not-marked = title exists but translated !== true.",
         "same-as-compare / same-as-compare-with-swedish-chars = secondary title identical to compareLanguageId — confirm_translations alone is NOT enough; use update_titles with real target-language text.",
         "Q6 stickprov: spot-check that secondary titles look like the target language before closing an area.",
+        "unchangedTitles: titles you have judged to be the same in every language (product and system names) are left out of symbols and listed in unchangedProperNames.",
       ],
       nextSuggestedTools: ["update_titles", "confirm_translations", "search_symbols"],
     };

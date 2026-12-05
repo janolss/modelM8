@@ -18,6 +18,12 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
           .describe("Primary language; flags identical titles (untranslated copies)"),
         objectType: z.string().optional(),
         maxResults: z.number().int().positive().optional(),
+        unchangedTitles: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Titles that are the same in every language (product or system names, e.g. 'Cinode CRM'). Left out of symbols and returned in unchangedProperNames.",
+          ),
       },
     },
     async (args) => runTool(() => ctx.quality.listUntranslatedSymbols(args)),
