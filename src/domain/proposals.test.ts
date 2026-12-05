@@ -447,3 +447,37 @@ describe("title language", () => {
     expect(hits).not.toContain("Skapa offert och avtal");
   });
 });
+
+describe("usedByTypeSource", () => {
+  const pack = loadMethodologyPack();
+  it("tells which used-by types were stated and which were guessed from words", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Mall: Orderblankett",
+      "Aktivitet: Registrera order — ansvarig: Säljare — används: Ordersystem",
+      "Output: Orderunderlag",
+      "Aktivitet: Granska order — ansvarig: Säljchef — mall: Granskningsmall",
+      "Output: Granskad plan",
+    ].join("\n");
+    const [a, b] = proposeModelFromText(pack, text, "process").activities;
+    expect(a?.usedByTypeSource).toEqual({ Orderblankett: "explicit", Ordersystem: "guessed" });
+    expect(b?.usedByTypeSource).toEqual({ Granskningsmall: "explicit" });
+  });
+});
+
+describe("inline document keys", () => {
+  const pack = loadMethodologyPack();
+  it("'— mall:', '— blankett:' and '— checklista:' make document symbols below the activity", () => {
+    for (const key of ["mall", "mallar", "blankett", "checklista", "template"]) {
+      const text = [
+        "Process: P",
+        "Input: In",
+        `Aktivitet: Granska order — ansvarig: Säljchef — ${key}: Granskningsunderlag`,
+        "Output: Ut",
+      ].join("\n");
+      const a = proposeModelFromText(pack, text, "process").activities[0]!;
+      expect(a.usedByTypes?.Granskningsunderlag, key).toBe("core_document");
+    }
+  });
+});

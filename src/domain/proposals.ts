@@ -27,6 +27,11 @@ export interface ProposedActivityDetail {
   usedBy: string[];
   /** Object type hint per usedBy title (default application vs core_document). */
   usedByTypes?: Record<string, string>;
+  /**
+   * Where each usedBy type came from: "explicit" (Mall:, a "— mall:" key, "System:") or "guessed"
+   * (a plain "används:" item typed by its words). Say the type in the text to remove a guess.
+   */
+  usedByTypeSource?: Record<string, "explicit" | "guessed">;
 }
 
 /**
@@ -195,7 +200,7 @@ function parseInlineActivityAnnotations(line: string): {
 
   for (const part of parts.slice(1)) {
     const m = part.match(
-      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument|mallar?|blanketter?|checklistor?|templates?)\s*:\s*(.+)$/i,
+      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument|mall(?:ar)?|blankett(?:er)?|checklist(?:a|or)?|templates?)\s*:\s*(.+)$/i,
     );
     if (!m) continue;
     const key = m[1]!.toLowerCase();
@@ -966,6 +971,11 @@ function proposeFromPrefixedLines(
   const docs: string[] = [];
   const usedBy: string[] = [];
   const usedByTypes: Record<string, string> = {};
+  const guessedTypes = new Set<string>();
+  const typeSources = (items: string[]) =>
+    Object.fromEntries(
+      items.map((u) => [u, guessedTypes.has(u) ? "guessed" : "explicit"]),
+    ) as Record<string, "explicit" | "guessed">;
   /** Inputs buffer until the next activity (then flush before it). */
   const inputs: string[] = [];
   const skippedProse: string[] = [];
@@ -1015,10 +1025,12 @@ function proposeFromPrefixedLines(
       controlledBy: [...docs],
       usedBy: [...usedBy],
       usedByTypes: { ...usedByTypes },
+      usedByTypeSource: typeSources(usedBy),
     });
     pendingPerformers = [];
     docs.length = 0;
     usedBy.length = 0;
+    guessedTypes.clear();
     for (const k of Object.keys(usedByTypes)) delete usedByTypes[k];
   };
 
@@ -1066,7 +1078,9 @@ function proposeFromPrefixedLines(
       if (u && !usedBy.includes(u)) {
         usedBy.push(u);
         if (!usedByTypes[u]) {
-          usedByTypes[u] = extra?.usedByTypes?.[u] ?? classifyUsedBy(u);
+          const explicit = extra?.usedByTypes?.[u];
+          usedByTypes[u] = explicit ?? classifyUsedBy(u);
+          if (!explicit) guessedTypes.add(u);
         }
       }
     }
@@ -1137,6 +1151,7 @@ function proposeFromPrefixedLines(
         : /^mall\s*[:\-–]/i.test(line)
           ? "core_document"
           : classifyUsedBy(t);
+      if (!APP_HINTS.test(line) && !/^mall\s*[:\-–]/i.test(line)) guessedTypes.add(t);
       continue;
     }
     // Explicit "Business object:" → spine BO immediately (document order)
