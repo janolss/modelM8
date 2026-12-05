@@ -50,21 +50,20 @@ steps:
     most steps is not repeated on the steps; it is linked once on the process symbol. Documents
     are not input or output.
   - >
-    Systems and tools go after 'används:' on the activity line, one name each, separated by comma.
+    Systems and tools go after 'används:' on the activity line, one name each.
   - >
     Write titles in the primary language of the model, short (see naming titleForm). Keep proper
     names (products, systems, companies) as the source writes them. Do not invent steps,
     performers or systems the source does not name.
   - >
-    Write only model lines in the text. Never write notes about gaps, omissions or doubts
-    ('Lucka: ...', 'Saknas: ...', 'not stated') as lines: leave the item out, and report gaps in
-    your reply to the user instead. A line that is not a model line is read as a title.
+    Write only model lines. Never write gap notes ('Lucka: ...') as lines: leave the item
+    out, report gaps in your reply. Other lines are read as titles.
   - >
-    The source document itself is linked on the process (link_document); it is not a symbol.
+    The source document is linked on the process (link_document), not a symbol.
   - >
-    Call propose_model_from_text with language set to the model's primary language (list_languages),
-    so titles in another language are reported. Fix every failing namingChecks entry (each carries a rule id and
-    a hint) in the text and propose again, before apply_model_proposal.
+    Call propose_model_from_text with language set to the model's primary language (list_languages).
+    Fix every failing namingChecks entry (rule id and hint) in the text and propose again, before
+    apply_model_proposal.
 textFormat:
   - line: "Process: <title>"
     meaning: Starts a process. One process per block.
