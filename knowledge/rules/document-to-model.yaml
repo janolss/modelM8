@@ -56,6 +56,10 @@ steps:
     names (products, systems, companies) as the source writes them. Do not invent steps,
     performers or systems the source does not name.
   - >
+    Write only model lines in the text. Never write notes about gaps, omissions or doubts
+    ('Lucka: ...', 'Saknas: ...', 'not stated') as lines: leave the item out, and report gaps in
+    your reply to the user instead. A line that is not a model line is read as a title.
+  - >
     The source document itself is linked on the process (link_document); it is not a symbol.
   - >
     Call propose_model_from_text with language set to the model's primary language (list_languages),
