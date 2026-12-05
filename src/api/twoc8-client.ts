@@ -1,6 +1,5 @@
-import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
-
 import { appendFileSync } from "node:fs";
+import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
 
 /**
  * Opt-in debug log (`MODELM8_DEBUG_LOG=<file>`): one JSON line per 2c8 request with the URL, the
@@ -17,8 +16,9 @@ function debugLog(entry: Record<string, unknown>): void {
       typeof value === "string" && value.length > 20000
         ? `${value.slice(0, 20000)}…[+${value.length - 20000} tecken]`
         : value;
-    const line = JSON.stringify({ time: new Date().toISOString(), source: "modelm8", ...entry }, (_k, v) =>
-      clip(v),
+    const line = JSON.stringify(
+      { time: new Date().toISOString(), source: "modelm8", ...entry },
+      (_k, v) => clip(v),
     );
     appendFileSync(file, `${line}\n`);
   } catch {
@@ -111,8 +111,12 @@ export class TwoC8Client {
       response = await fetch(url, init);
     } catch (error) {
       debugLog({
-        kind: "2c8.request", method, url: url.toString(), body: options.body,
-        error: error instanceof Error ? error.message : String(error), ms: Date.now() - started,
+        kind: "2c8.request",
+        method,
+        url: url.toString(),
+        body: options.body,
+        error: error instanceof Error ? error.message : String(error),
+        ms: Date.now() - started,
       });
       throw safeRequestError(error, method, options.path);
     }
@@ -126,8 +130,13 @@ export class TwoC8Client {
           failureBody = "[kunde inte läsas]";
         }
         debugLog({
-          kind: "2c8.request", method, url: url.toString(), body: options.body,
-          status: response.status, response: failureBody, ms: Date.now() - started,
+          kind: "2c8.request",
+          method,
+          url: url.toString(),
+          body: options.body,
+          status: response.status,
+          response: failureBody,
+          ms: Date.now() - started,
         });
       }
       if (!process.env.MODELM8_DEBUG_LOG) {
@@ -148,8 +157,13 @@ export class TwoC8Client {
     }
 
     debugLog({
-      kind: "2c8.request", method, url: url.toString(), body: options.body,
-      status: response.status, response: text, ms: Date.now() - started,
+      kind: "2c8.request",
+      method,
+      url: url.toString(),
+      body: options.body,
+      status: response.status,
+      response: text,
+      ms: Date.now() - started,
     });
 
     // Empty HTTP 200/204 is success for many PATCH/DELETE endpoints.
