@@ -41,6 +41,69 @@ patterns:
       Official unit name. Prefer separate organisation symbols when source
       clearly names two units joined only by "och"; keep coordinated
       compounds (hyphen before och) as one title.
+titleForm:
+  # Words per title. A title is a short name, never a sentence from the source: detail goes in the description.
+  process: { target: "2-4", max: 5 }
+  activity: { target: "3-4", max: 5 }
+  businessObject: { target: "1-3", max: 5 }
+rules:
+  - id: title-length
+    severity: warning
+    description: >
+      A process, activity or business-object title is a short name (see titleForm), without
+      parentheses, lists or clauses. Move the detail to the description.
+    hint: >
+      A title is a short name, not a sentence from the source. Drop lists, clauses and parentheses;
+      move the detail to the description.
+  - id: joint-name
+    severity: warning
+    description: >
+      One symbol, one name. 'A och B', 'A and B', 'A / B' or 'A, B' in one title makes two symbols in
+      one. This applies to roles, positions, organisations, applications and documents alike. A
+      coordinated compound is one name ('Hälso- och sjukvårdschef', 'Health and Safety Manager').
+      If the source writes 'A / B' for two actors, make two symbols; never drop the performer.
+    hint: >
+      One symbol, one name: 'A och B', 'A and B' or 'A / B' in one title is two symbols. Create one
+      symbol each and list them separately (the performer and 'used by' lists take several). Do not
+      drop the name.
+  - id: compound-performer
+    severity: warning
+    description: >
+      Dual-actor performer titles joined by och/and/'/' become two performer symbols and two RACI
+      edges. Keep one title only for an intentional joint function.
+  - id: placeholder-performer
+    severity: warning
+    description: >
+      A performer must be named in the source. A placeholder such as 'inte angiven', 'Ej angiven',
+      'okänd', 'not specified' or 'TBD' is not a role: leave the performer out and report the gap.
+    hint: >
+      This is a placeholder, not a role. If the source names no performer for the step, leave the
+      performer out; the gap is reported, never filled with a placeholder symbol.
+  - id: status-echo
+    severity: warning
+    description: >
+      A business object is not a status restating the activity (see business-objects.yaml): not the
+      activity's verb as a participle ('Bedömd förfrågan' after 'Bedöma förfrågan', 'Assessed
+      request' after 'Assess request') and not 'Resultat av …' / 'Result of …'.
+  - id: document-as-object
+    severity: warning
+    description: >
+      In practice the input and output of a process or activity is a business object. A document
+      symbol (mall, policy, checklista) is a satellite above or below the activity, not a flow
+      object; it can technically sit on the flow, but that is not best practice.
+    hint: >
+      In practice flow objects are business objects (values that carry the work on). Put the
+      template or form below the activity (is used by) and a policy or guideline above it
+      (controls).
+  - id: document-as-application
+    severity: warning
+    description: >
+      A template, form, checklist, policy or guideline is a document symbol, never an application.
+      Applications are IT systems.
+    hint: >
+      This is a document, not a system. A template, form or checklist is a document symbol below
+      the activity (is used by); a policy, guideline or procedure is a document symbol above it
+      (controls).
 swedishInfinitiveExamples:
   - Hantera
   - Registrera

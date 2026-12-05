@@ -15,7 +15,13 @@ export type NamingRule =
   | "document-as-application"
   | "joint-name"
   | "title-length"
-  | "compound-performer";
+  | "compound-performer"
+  | "placeholder-performer";
+
+/** The hint a rule carries in knowledge/rules/naming.yaml; the code default is only a fallback. */
+function ruleHint(pack: MethodologyPack, id: NamingRule, fallback: string): string {
+  return pack.naming?.rules?.find((r) => r.id === id)?.hint?.trim() ?? fallback;
+}
 
 export interface ValidationResult {
   ok: boolean;
@@ -46,6 +52,17 @@ const COMPOUND_PERFORMER_HINT =
 
 const PERFORMER_TYPE_IDS = new Set(["role", "position", "organisation"]);
 
+const PLACEHOLDER_PERFORMER_HINT =
+  "This is a placeholder, not a role. If the source names no performer for the step, leave the performer out; the gap is reported, never filled with a placeholder symbol.";
+
+const PLACEHOLDER_PERFORMER =
+  /^(?:inte|ej|ingen|okänd|okänt|ospecificerad|ospecificerat|saknas|framgår\s+inte|not|no|unknown|unspecified|undefined|n\/a|na|tbd|tba|none)(?![\p{L}])/iu;
+
+/** 'Ej angiven', 'inte angivet i källan', 'Not specified', 'TBD': a gap in the source, not a role. */
+export function isPlaceholderPerformer(title: string): boolean {
+  return PLACEHOLDER_PERFORMER.test(plainTitle(title));
+}
+
 /**
  * Dual-actor titles like "A och B" (not "X- och Y…" coordinated compounds).
  * Soft hyphens / ¬ are ignored for the judgment.
@@ -53,6 +70,15 @@ const PERFORMER_TYPE_IDS = new Set(["role", "position", "organisation"]);
 export function isCompoundPerformerTitle(title: string): boolean {
   const plain = plainTitle(title);
   if (!plain) return false;
+  // 'A / B' is two names whatever the language.
+  if (/\s\/\s/.test(plain)) return true;
+  // English 'A and B': two names only when both sides are phrases ('Sales manager and Account
+  // manager'); 'Health and Safety Manager' and 'Research and Development' are one coordinated name.
+  const en = plain.match(/^(.+?)\s+(?:and|&)\s+(.+)$/i);
+  if (en) {
+    const words = (t: string) => t.trim().split(/\s+/).length;
+    return words(en[1] ?? "") >= 2 && words(en[2] ?? "") >= 1;
+  }
   // Swedish coordinated compound: hyphen immediately before och → one title
   if (/-\s*och\b/i.test(plain)) return false;
   const m = plain.match(/^(.+?)\s+och\s+(.+)$/i);
@@ -70,6 +96,14 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
   const objectTypeId = def?.id;
   const hint = pattern?.hint ?? def?.naming;
 
+  if (objectTypeId && PERFORMER_TYPE_IDS.has(objectTypeId) && isPlaceholderPerformer(title)) {
+    return {
+      pass: false,
+      hint: ruleHint(pack, "placeholder-performer", PLACEHOLDER_PERFORMER_HINT),
+      objectTypeId,
+      rule: "placeholder-performer",
+    };
+  }
   if (objectTypeId && PERFORMER_TYPE_IDS.has(objectTypeId) && isCompoundPerformerTitle(title)) {
     return {
       pass: false,
@@ -81,18 +115,23 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
 
   // One symbol, one name: systems and documents follow the same rule as roles.
   if (objectTypeId && ONE_NAME_TYPE_IDS.has(objectTypeId) && isJointName(title)) {
-    return { pass: false, hint: JOINT_NAME_HINT, objectTypeId, rule: "joint-name" };
+    return {
+      pass: false,
+      hint: ruleHint(pack, "joint-name", JOINT_NAME_HINT),
+      objectTypeId,
+      rule: "joint-name",
+    };
   }
   // A document is a document symbol, never an application.
   if (objectTypeId === "application" && documentWordKind(title)) {
     return {
       pass: false,
-      hint: DOCUMENT_AS_APPLICATION_HINT,
+      hint: ruleHint(pack, "document-as-application", DOCUMENT_AS_APPLICATION_HINT),
       objectTypeId,
       rule: "document-as-application",
     };
   }
-  const tooLong = titleLengthIssue(objectTypeId ?? objectType, title);
+  const tooLong = titleLengthIssue(objectTypeId ?? objectType, title, pack);
   if (tooLong) {
     return { pass: false, hint: tooLong, objectTypeId, rule: "title-length" };
   }
@@ -125,7 +164,7 @@ const DOCUMENT_AS_APPLICATION_HINT =
   "This is a document, not a system. A template, form or checklist is a document symbol below the activity (is used by); a policy, guideline or procedure is a document symbol above it (controls).";
 
 const DOCUMENT_AS_OBJECT_HINT =
-  "A document is never input or output of an activity. Business objects are values that carry the work on; put the template or form below the activity (is used by) and a policy or guideline above it (controls).";
+  "In practice flow objects are business objects (values that carry the work on). Put the template or form below the activity (is used by) and a policy or guideline above it (controls).";
 
 /** Words that make a title a document. Whole words only ('Practice', 'Contract' and 'Contact' are not documents). */
 const SUPPORT_DOCUMENT_WORDS =
@@ -174,14 +213,18 @@ export function isJointName(title: string): boolean {
 }
 
 /** Process, activity and business-object titles are short names, not sentences from the source. */
-export function titleLengthIssue(objectType: string, title: string): string | undefined {
-  const limit: Record<string, number> = { process: 5, activity: 5, businessObject: 5 };
-  const max = limit[objectType];
+export function titleLengthIssue(
+  objectType: string,
+  title: string,
+  pack?: MethodologyPack,
+): string | undefined {
+  const form = pack?.naming?.titleForm?.[objectType];
+  const max = form?.max ?? { process: 5, activity: 5, businessObject: 5 }[objectType];
   if (!max) return undefined;
   const plain = plainTitle(title);
   const words = plain.split(/\s+/).filter(Boolean).length;
   if (words > max || /[()]/.test(plain)) {
-    return `A title is a short name (${objectType === "businessObject" ? "1–3" : objectType === "process" ? "2–4" : "3–4"} words, at most ${max}); this one has ${words} words${/[()]/.test(plain) ? " and a parenthesis" : ""}. Move the detail to the description.`;
+    return `A title is a short name (${form?.target ?? "2–4"} words, at most ${max}); this one has ${words} words${/[()]/.test(plain) ? " and a parenthesis" : ""}. Move the detail to the description.`;
   }
   return undefined;
 }
@@ -203,7 +246,25 @@ function fold(value: string): string {
  * after 'Bedöma förfrågan', 'Prissatt offert' after 'Prissätta uppdraget'): a status sticker on
  * the activity, not a value that carries the work on.
  */
+const ENGLISH_IRREGULAR: Record<string, string> = {
+  make: "made", send: "sent", write: "written", take: "taken", give: "given", find: "found",
+  hold: "held", build: "built", draw: "drawn", begin: "begun", choose: "chosen", set: "set",
+};
+
+/** 'Assess' → assessed; 'Prepare' → prepared; 'Plan' → planned; 'Verify' → verified; 'Send' → sent. */
+function englishParticiples(verb: string): string[] {
+  const out = [verb + "ed"];
+  if (verb.endsWith("e")) out.push(verb + "d");
+  if (/[^aeiou]y$/.test(verb)) out.push(`${verb.slice(0, -1)}ied`);
+  if (/[^aeiou][aeiou][^aeiouwxy]$/.test(verb)) out.push(`${verb}${verb.slice(-1)}ed`);
+  if (ENGLISH_IRREGULAR[verb]) out.push(ENGLISH_IRREGULAR[verb]);
+  return out;
+}
+
 function participleOfActivityVerb(bo: string, act: string): boolean {
+  const boWord = (bo.split(/\s+/)[0] ?? "").toLowerCase();
+  const actWord = (act.split(/\s+/)[0] ?? "").toLowerCase();
+  if (actWord.length >= 3 && englishParticiples(actWord).includes(boWord)) return true;
   const boFirst = fold(bo.split(/\s+/)[0] ?? "");
   const actFirst = fold(act.split(/\s+/)[0] ?? "");
   if (boFirst.length < 5 || actFirst.length < 5) return false;
@@ -311,7 +372,7 @@ export function checkBusinessObjectValue(
       rule: "status-echo",
     };
   }
-  if (/^resultat\s+av\b/i.test(plainTitle(boTitle))) {
+  if (/^(?:resultat\s+av|results?\s+of)\b/i.test(plainTitle(boTitle))) {
     return {
       pass: false,
       hint: BO_VALUE_HINT,
@@ -322,12 +383,12 @@ export function checkBusinessObjectValue(
   if (documentWordKind(boTitle)) {
     return {
       pass: false,
-      hint: DOCUMENT_AS_OBJECT_HINT,
+      hint: ruleHint(pack, "document-as-object", DOCUMENT_AS_OBJECT_HINT),
       objectTypeId: "businessObject",
       rule: "document-as-object",
     };
   }
-  const tooLong = titleLengthIssue("businessObject", boTitle);
+  const tooLong = titleLengthIssue("businessObject", boTitle, pack);
   if (tooLong) {
     return { pass: false, hint: tooLong, objectTypeId: "businessObject", rule: "title-length" };
   }

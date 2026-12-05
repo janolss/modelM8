@@ -17,8 +17,12 @@ goodExamples:
   - Alla förutsättningar på plats för nyanställd
   - Medarbetare redo att arbeta självständigt
   - Karriärutvecklingsplan
-  - Registrerad order
+  - Ny incident (after 'Anmäla driftstörning')
+  - Nytt incidentärende (after 'Anmäla driftstörning')
 antiPatterns:
+  - Driftstörning anmäld (status of 'Anmäla driftstörning'; name the new thing, 'Ny incident')
+  - Registrerad order (the participle of 'Registrera order'; name what exists now, e.g. 'Orderunderlag')
+  - Assessed request (English echo of 'Assess request')
   - Dokumenterad prestation (echo of "Genomföra prestationssamtal")
   - Dokumenterad utbildning (echo of "Dokumentera utbildningar…")
   - Godkänd vinstandel (echo of "Godkänna vinstandel")

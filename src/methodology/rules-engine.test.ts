@@ -9,6 +9,7 @@ import {
   isBusinessObjectStatusEcho,
   isCompoundPerformerTitle,
   isJointName,
+  isPlaceholderPerformer,
 } from "./rules-engine.js";
 
 describe("rules-engine naming", () => {
@@ -119,5 +120,73 @@ describe("method checks that used to live in the calling tool", () => {
     expect(long.pass).toBe(false);
     expect(long.rule).toBe("title-length");
     expect(checkNaming(pack, "activity", "Registrera beställning").pass).toBe(true);
+  });
+});
+
+describe("method checks work in English and read knowledge/", () => {
+  const pack = loadMethodologyPack();
+
+  it("every rule id a check can report is listed with its hint in knowledge/rules/naming.yaml", () => {
+    const ids = new Set((pack.naming?.rules ?? []).map((r) => r.id));
+    for (const rule of [
+      "status-echo",
+      "document-as-object",
+      "document-as-application",
+      "joint-name",
+      "title-length",
+      "compound-performer",
+      "placeholder-performer",
+    ]) {
+      expect(ids.has(rule), rule).toBe(true);
+    }
+  });
+
+  it("flags English status echoes and 'Result of'", () => {
+    for (const [bo, act] of [
+      ["Assessed request", "Assess request"],
+      ["Prepared candidate", "Prepare candidate interview"],
+      ["Planned meeting", "Plan meeting"],
+      ["Verified order", "Verify order"],
+      ["Sent offer", "Send offer"],
+      ["Result of the analysis", "Analyse needs"],
+    ] as const) {
+      const c = checkBusinessObjectValue(pack, bo, act);
+      expect(c.pass, bo).toBe(false);
+      expect(c.rule, bo).toBe("status-echo");
+    }
+    expect(checkBusinessObjectValue(pack, "New incident", "Report outage").pass).toBe(true);
+    expect(checkBusinessObjectValue(pack, "Offer", "Prepare offer").pass).toBe(true);
+  });
+
+  it("does not accept the status 'Driftstörning anmäld', and prefers 'Ny incident'", () => {
+    expect(checkBusinessObjectValue(pack, "Ny incident", "Anmäla driftstörning").pass).toBe(true);
+  });
+
+  it("treats placeholders as gaps, not roles", () => {
+    for (const t of ["Ej angiven", "inte angivet i källan", "Not specified", "TBD", "Okänd"]) {
+      expect(isPlaceholderPerformer(t), t).toBe(true);
+      const c = checkNaming(pack, "role", t);
+      expect(c.pass, t).toBe(false);
+      expect(c.rule, t).toBe("placeholder-performer");
+    }
+    expect(isPlaceholderPerformer("Notarie")).toBe(false);
+    expect(isPlaceholderPerformer("Incident Owner")).toBe(false);
+  });
+
+  it("splits 'A / B' and English 'A and B' performers, not coordinated compounds", () => {
+    expect(isCompoundPerformerTitle("Account Manager / Sales")).toBe(true);
+    expect(isCompoundPerformerTitle("Sales manager and Account manager")).toBe(true);
+    expect(isCompoundPerformerTitle("Health and Safety Manager")).toBe(false);
+    expect(isCompoundPerformerTitle("Research and Development")).toBe(false);
+    expect(checkNaming(pack, "role", "Account Manager / Sales").rule).toBe("compound-performer");
+  });
+
+  it("takes title limits from knowledge", () => {
+    const strict = {
+      ...pack,
+      naming: { ...pack.naming!, titleForm: { activity: { target: "2", max: 2 } } },
+    };
+    expect(checkNaming(strict, "activity", "Registrera ny order").rule).toBe("title-length");
+    expect(checkNaming(pack, "activity", "Registrera ny order").pass).toBe(true);
   });
 });
