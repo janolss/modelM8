@@ -144,7 +144,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       modelTitle: "Order",
       modelKind: "process",
       ok: false,
-      summary: { errorCount: 2, warningCount: 1, ok: false },
+      summary: { errorCount: 2, warningCount: 0, ok: false },
       findings: expect.arrayContaining([
         expect.objectContaining({
           id: "activity-missing-input-bo",
@@ -159,7 +159,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         }),
         expect.objectContaining({
           id: "activity-missing-performer",
-          severity: "warning",
+          severity: "info",
           vertexIds: [activity.uuid],
         }),
       ]),

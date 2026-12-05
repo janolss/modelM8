@@ -337,11 +337,11 @@ export function reviewProcessCanvas(args: {
       if (!a.vertexId || !activityPerformers.has(a.vertexId)) {
         findings.push({
           id: "activity-missing-performer",
-          severity: "warning",
+          severity: "info",
           category: "methodology",
-          message: `Activity "${a.title ?? "?"}" has no RACI_RESPONSIBLE performer.`,
+          message: `Activity "${a.title ?? "?"}" has no RACI_RESPONSIBLE performer modelled.`,
           suggestion:
-            "Place a role under the activity and link with set_activity_performer (one placement per activity).",
+            "Fine when the source does not say who performs the step: do not invent one. When the source does name the performer, place the role under the activity and link it with set_activity_performer (one placement per activity).",
           titles: [a.title ?? ""],
           vertexIds: a.vertexId ? [a.vertexId] : [],
         });

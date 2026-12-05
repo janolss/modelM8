@@ -419,8 +419,10 @@ export function methodologyNotesForObject(pack: MethodologyPack, objectType: str
   if (def.naming) {
     notes.push(`Naming: ${def.naming}`);
   }
-  if (def.requiresPerformer) {
-    notes.push("Activity requires a performer (role, position or organisation).");
+  if (def.id === "activity") {
+    notes.push(
+      "Model a performer (role, position or organisation) only when the source says who performs the step; never invent one.",
+    );
   }
   return notes.filter(Boolean);
 }
