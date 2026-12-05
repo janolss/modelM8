@@ -56,7 +56,7 @@ const COMPOUND_PERFORMER_HINT =
 const PERFORMER_TYPE_IDS = new Set(["role", "position", "organisation"]);
 
 const PLACEHOLDER_PERFORMER_HINT =
-  "This is a placeholder, not a role. If the source names no performer for the step, leave the performer out; the gap is reported, never filled with a placeholder symbol.";
+  "This is a placeholder, not a role. A performer is not required: leave it out when the source does not name one.";
 
 const PLACEHOLDER_PERFORMER =
   /^(?:inte|ej|ingen|okänd|okänt|ospecificerad|ospecificerat|saknas|framgår\s+inte|not|no|unknown|unspecified|undefined|n\/a|na|tbd|tba|none)(?![\p{L}])/iu;

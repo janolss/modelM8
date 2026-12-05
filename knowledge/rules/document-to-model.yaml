@@ -33,14 +33,11 @@ steps:
     Take the activities from the source's own steps, in its order: a detail process normally has
     4-9 of them. Do not split a step into sub-steps or add steps the source does not name.
   - >
-    Every activity has a performer (see the activity type): write 'ansvarig: <role>' on every
-    Aktivitet line. Find the role in the source: its roles and responsibilities section (a table
-    or text) says who does what, and the activity belongs to the role whose responsibility
-    covers it (a role responsible for 'quotations' performs the activity that prepares the
-    quotation). Use the role names as written, one name per symbol; 'A / B' or 'A and B' is two
-    roles, so list both ('ansvarig: A, B'). If the source does not say who performs a step, take the
-    role from its roles section whose responsibility is closest. Only when the source names no
-    roles at all, leave 'ansvarig' out (the gap is reported); never write a placeholder.
+    A performer is not required. Write 'ansvarig: <role>' only when the source says who performs
+    the step, with the role names as written, one name per symbol; 'A / B' or 'A and B' is two
+    roles, so list both ('ansvarig: A, B'). A roles-and-responsibilities table that does not tie a
+    role to the step is not enough: leave 'ansvarig' out. Never infer a role and never write a
+    placeholder.
   - >
     After each activity write the business object it creates: the value or deliverable that
     carries the work on, never the activity as a participle and never 'Resultat av'.

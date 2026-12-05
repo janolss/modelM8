@@ -74,14 +74,11 @@ rules:
   - id: placeholder-performer
     severity: warning
     description: >
-      Every activity has a performer, taken from the source's roles and responsibilities. A
-      placeholder such as 'inte angiven', 'Ej angiven', 'okänd', 'not specified' or 'TBD' is not a
-      role; use the closest role the source names instead, and only without any named role report
-      the gap.
+      A performer is named only when the source names one. A placeholder such as 'inte angiven',
+      'Ej angiven', 'okänd', 'not specified' or 'TBD' is not a role: leave the performer out.
     hint: >
-      This is a placeholder, not a role. Use the role from the source's roles section whose
-      responsibility is closest to the step; if the source names no roles, leave the performer out
-      (the gap is reported) rather than creating a placeholder symbol.
+      This is a placeholder, not a role. A performer is not required: leave it out when the source
+      does not name one.
   - id: status-echo
     severity: warning
     description: >
