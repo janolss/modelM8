@@ -84,6 +84,10 @@ const proposalSchema = z.object({
       }),
     )
     .optional(),
+  advisories: z
+    .array(z.object({ rule: z.string(), title: z.string(), severity: z.string(), hint: z.string() }))
+    .optional()
+    .describe("Warnings to consider (e.g. detail-level), not errors to fix; they do not block apply"),
   repairHints: z.array(z.string()).optional(),
   suggestedPrefixedText: z.string().optional(),
   nextSuggestedTools: z.array(z.string()).optional(),

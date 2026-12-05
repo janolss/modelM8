@@ -89,6 +89,11 @@ export interface ModelProposal {
    */
   reuseHints?: Record<string, string>;
   methodologyNotes: string[];
+  /**
+   * Warnings to consider, not errors to fix (for example detail-level). Shown as they are; they do
+   * not block apply_model_proposal and are not part of namingChecks.
+   */
+  advisories?: Array<{ rule: string; title: string; severity: string; hint: string }>;
   namingChecks: Array<{
     title: string;
     objectType: string;
@@ -337,6 +342,46 @@ export function processWideDocumentChecks(
     }));
 }
 
+/**
+ * detail-level: many activities is a warning to consider whether the level is too detailed, never a
+ * rule. Signals: the activity count, one role on almost every activity (no handovers), and business
+ * objects that are status echoes rather than deliverables. Limits and hint come from naming.yaml.
+ */
+export function detailLevelAdvice(
+  pack: MethodologyPack | undefined,
+  processTitle: string,
+  activities: ProposedActivityDetail[],
+  namingChecks: ModelProposal["namingChecks"],
+  boCount: number,
+): NonNullable<ModelProposal["advisories"]> {
+  const rule = pack?.naming?.rules?.find((r) => r.id === "detail-level");
+  const lim = rule?.limits ?? {};
+  const toReview = lim.activitiesToReview ?? 10;
+  const share = lim.sameRoleShare ?? 0.8;
+  const roleMin = lim.sameRoleMinActivities ?? 5;
+  const n = activities.length;
+  const signals: string[] = [];
+  if (n >= toReview) signals.push(`${n} activities`);
+  const withRole = activities.filter((a) => (a.performers ?? []).length > 0);
+  if (withRole.length >= roleMin) {
+    const count = new Map<string, number>();
+    for (const a of withRole) for (const p of new Set(a.performers)) count.set(p, (count.get(p) ?? 0) + 1);
+    const [role, k] = [...count.entries()].sort((x, y) => y[1] - x[1])[0] ?? ["", 0];
+    if (role && k / withRole.length >= share) {
+      signals.push(`"${role}" performs ${k} of ${withRole.length} activities with a role, so few handovers between roles`);
+    }
+  }
+  const echoes = namingChecks.filter((c) => c.pass === false && c.rule === "status-echo").length;
+  if (boCount >= 3 && echoes >= Math.ceil(boCount / 2)) {
+    signals.push(`${echoes} of ${boCount} business objects echo the activity instead of naming a deliverable`);
+  }
+  if (!signals.length) return [];
+  const hint =
+    rule?.hint?.replace(/\s+/g, " ").trim() ??
+    "Consider whether the level is too detailed (a warning, not an error). Raise the level or split into subprocesses.";
+  return [{ rule: "detail-level", title: processTitle, severity: rule?.severity ?? "warning", hint: `${signals.join("; ")}. ${hint}` }];
+}
+
 function buildNamingChecks(
   pack: MethodologyPack,
   chain: ProposedChainNode[],
@@ -503,6 +548,13 @@ function finalizeProposal(
   }
   // The same document on half of the activities (or more) belongs on the process, not on each step.
   namingChecks.push(...processWideDocumentChecks(pack, activities));
+  const advisories = detailLevelAdvice(
+    pack,
+    title,
+    activities,
+    namingChecks,
+    chain.filter((n) => n.kind === "businessObject").length,
+  );
   // Vägval branches must target activities (not BO / "Output: …")
   for (const b of branches) {
     if (b.toKind === "businessObject" || /^(output|input)\s*[:\-–]/i.test(b.toTitle.trim())) {
@@ -579,6 +631,7 @@ function finalizeProposal(
       ...extraNotes,
     ],
     namingChecks,
+    ...(advisories.length ? { advisories } : {}),
     nextSuggestedTools: [
       "resolve_branching_object_type",
       "validate_against_methodology",

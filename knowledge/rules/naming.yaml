@@ -131,6 +131,20 @@ rules:
       This is a document, not a system. A template, form or checklist is a document symbol below
       the activity (is used by); a policy, guideline or procedure is a document symbol above it
       (controls).
+  - id: detail-level
+    severity: warning
+    limits:
+      activitiesToReview: 10
+      sameRoleShare: 0.8
+      sameRoleMinActivities: 5
+    description: >
+      The number of activities is not a rule: a process can be short or long. Many activities is a
+      warning to consider whether the level has become too detailed. Signs: no business object is
+      created as a deliverable between the steps; one role performs almost every activity, so there
+      are no handovers between roles; activity names at work-step level, as in an instruction. Then
+      raise the level of the activities, or split the flow into subprocesses. Not an error to fix.
+    hint: >
+      Maybe too detailed (a warning, not an error): raise the level or split into subprocesses.
 swedishInfinitiveExamples:
   - Hantera
   - Registrera

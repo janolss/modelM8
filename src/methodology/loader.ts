@@ -34,7 +34,14 @@ export interface NamingRules {
   /** Words per title: { process: { target, max }, … }. Read by the title-length rule. */
   titleForm?: Record<string, { target?: string; max?: number }>;
   /** Naming rules with stable ids; every `rule` a check reports must be listed here. */
-  rules?: Array<{ id: string; severity?: string; description?: string; hint?: string }>;
+  rules?: Array<{
+    id: string;
+    severity?: string;
+    description?: string;
+    hint?: string;
+    /** Numeric limits a check reads (for example detail-level). */
+    limits?: Record<string, number>;
+  }>;
   sources?: string[];
 }
 

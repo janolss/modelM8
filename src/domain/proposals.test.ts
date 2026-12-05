@@ -481,3 +481,33 @@ describe("inline document keys", () => {
     }
   });
 });
+
+describe("detail-level advisory", () => {
+  const pack = loadMethodologyPack();
+  const proc = (n: number, role: (i: number) => string) =>
+    ["Process: Hantera ärenden", "Input: Nytt ärende"]
+      .concat(
+        Array.from({ length: n }, (_, i) => [
+          `Aktivitet: Granska underlag ${i + 1}${role(i) ? ` — ansvarig: ${role(i)}` : ""}`,
+          `Output: Granskningsunderlag ${i + 1}`,
+        ]).flat(),
+      )
+      .join("\n");
+
+  it("is silent for a short process with handovers", () => {
+    const p = proposeModelFromText(pack, proc(4, (i) => (i % 2 ? "Säljare" : "Konsult")), "process");
+    expect(p.advisories ?? []).toEqual([]);
+  });
+
+  it("warns, without failing a naming check, when many activities", () => {
+    const p = proposeModelFromText(pack, proc(11, () => ""), "process");
+    expect(p.advisories?.[0]?.rule).toBe("detail-level");
+    expect(p.advisories?.[0]?.hint).toMatch(/11 activities/);
+    expect(p.namingChecks.some((c) => c.rule === "detail-level")).toBe(false);
+  });
+
+  it("warns when one role performs almost every activity", () => {
+    const p = proposeModelFromText(pack, proc(6, () => "Säljare"), "process");
+    expect(p.advisories?.[0]?.hint).toMatch(/"Säljare" performs 6 of 6/);
+  });
+});

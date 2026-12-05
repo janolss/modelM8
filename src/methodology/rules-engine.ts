@@ -19,7 +19,8 @@ export type NamingRule =
   | "placeholder-performer"
   | "process-wide-document-fan-out"
   | "title-language"
-  | "document-on-flow";
+  | "document-on-flow"
+  | "detail-level";
 
 /** The hint a rule carries in knowledge/rules/naming.yaml; the code default is only a fallback. */
 function ruleHint(pack: MethodologyPack, id: NamingRule, fallback: string): string {
@@ -932,7 +933,7 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
     }
     for (const r of naming.rules ?? []) {
       const text = r.hint ?? r.description ?? "";
-      out.push(`- ${r.id}: ${clip(text, 150)}`);
+      out.push(`- ${r.id}: ${clip(text, 135)}`);
     }
   }
   const tl = pack.rules["title-language"] as Record<string, unknown> | undefined;
