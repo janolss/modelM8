@@ -421,7 +421,7 @@ export function methodologyNotesForObject(pack: MethodologyPack, objectType: str
   }
   if (def.id === "activity") {
     notes.push(
-      "Model a performer (role, position or organisation) only when the source says who performs the step; never invent one.",
+      "Model a performer (role, position or organisation) when it is known. From a document: only if the document says who performs the step, never invented. When the user asks directly, do as they ask.",
     );
   }
   return notes.filter(Boolean);
@@ -846,6 +846,7 @@ function asLines(value: unknown, prefix = "- "): string[] {
 function ruleAsText(id: string, rule: unknown): string {
   const r = (rule ?? {}) as Record<string, unknown>;
   const out: string[] = [`## ${id}`];
+  if (typeof r.appliesWhen === "string") out.push(`Applies when: ${r.appliesWhen.replace(/\s+/g, " ").trim()}`);
   if (typeof r.summary === "string") out.push(r.summary.replace(/\s+/g, " ").trim());
   for (const key of ["guidance", "agentChecklist", "goodExamples", "antiPatterns"]) {
     const lines = asLines(r[key]);

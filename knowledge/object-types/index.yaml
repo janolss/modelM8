@@ -12,10 +12,10 @@ objectTypes:
     title: { sv: Aktivitet, en: Activity }
     naming: "Infinitive verb + noun, e.g. 'Registrera order', 'Upprätta ansökan'"
     usage: >
-      Planned event within a process. In reality every activity has a performer, but the
-      model records only what the business has described: when the source says who
-      performs the step, model that performer (role, position or organisation, with
-      RACI_RESPONSIBLE); when it does not, leave the performer out and never invent one.
+      Planned event within a process. In reality every activity has a performer. When a model
+      is made from a document, a performer is modelled only if the document describes it (role,
+      position or organisation, with RACI_RESPONSIBLE); if it does not, the performer is left
+      out and never invented. When a person asks directly, the performer they name is modelled.
       Inherits input from its process and always creates a result.
     descriptionGuidance: >
       The activity description complements what the user already sees on the

@@ -227,5 +227,10 @@ describe("source fidelity", () => {
     expect(bundle.parts.map((p) => p.topic)).toContain("source-fidelity");
     const { SERVER_INSTRUCTIONS } = await import("../mcp/instructions.js");
     expect(SERVER_INSTRUCTIONS).toContain("0e. **Source fidelity");
+    // The rule is for models made from documents; a direct request (chat) is its own source.
+    expect(SERVER_INSTRUCTIONS).toMatch(/does NOT apply to a direct request from the user/);
+    const part = bundle.parts.find((p) => p.topic === "source-fidelity")!;
+    expect(part.text).toMatch(/Applies when: Only when a model is made FROM a document/);
+    expect(part.text).toMatch(/add the role Projektledare/);
   });
 });
