@@ -1,0 +1,76 @@
+name: IMS development packages
+
+on:
+  push:
+    branches: ["feat/ims-take-3"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-15
+            extension: tar.gz
+            checksum: shasum -a 256
+          - target: linux-x64
+            runner: ubuntu-24.04
+            extension: tar.gz
+            checksum: sha256sum
+          - target: windows-x64
+            runner: windows-2025
+            extension: zip
+            checksum: sha256sum
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Read package version
+        id: version
+        run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Build development package
+        env:
+          MODELM8_BUILD: ims-${{ github.sha }}
+        run: |
+          ASSET="modelm8-${{ steps.version.outputs.value }}-${{ matrix.target }}.${{ matrix.extension }}"
+          node scripts/package-${{ matrix.target }}.mjs "$RUNNER_TEMP/$ASSET"
+          cd "$RUNNER_TEMP"
+          ${{ matrix.checksum }} -c "$ASSET.sha256"
+      - name: Test package
+        env:
+          MODELM8_BUILD: ims-${{ github.sha }}
+          MODELM8_PACKAGE_ARCHIVE: ${{ runner.temp }}/modelm8-${{ steps.version.outputs.value }}-${{ matrix.target }}.${{ matrix.extension }}
+        run: npm test -- src/package.test.ts
+      - name: Get JAIne integration revision
+        id: jaine
+        run: echo "revision=$(node -p "require('./scripts/jaine-compatibility.json').additionalJaine.find(x => x.jaine === '=0.6.0').jaineRevision")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: janolss/jaine
+          ref: ${{ steps.jaine.outputs.revision }}
+          path: jaine-compat-check
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - name: Test integration against simulated 2c8
+        env:
+          JAINE_TEST_IMS_TOOLS: "1"
+        run: node scripts/test-jaine-compatibility.mjs "$RUNNER_TEMP/modelm8-${{ steps.version.outputs.value }}-${{ matrix.target }}.${{ matrix.extension }}" "$GITHUB_WORKSPACE/jaine-compat-check"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ims-modelm8-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.temp }}/modelm8-${{ steps.version.outputs.value }}-${{ matrix.target }}.${{ matrix.extension }}*
+          if-no-files-found: error
+          retention-days: 7
