@@ -25,6 +25,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         documentRootKey: z.string().min(1),
         relativePath: z.string().min(1),
         sourceId: z.string().uuid(),
+        probeId: z
+          .string()
+          .uuid()
+          .optional()
+          .describe("Unique fixture ID supplied by JAIne for recovery."),
         expectedSourceFile: z
           .string()
           .min(1)

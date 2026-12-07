@@ -18,6 +18,7 @@ export async function runImsDocumentSmoke(
     relativePath: string;
     title: string;
     expectedSourceFile: string;
+    probeId?: string;
   },
 ) {
   const { repositoryId, documentRootKey, relativePath, title } = args;
@@ -51,7 +52,7 @@ export async function runImsDocumentSmoke(
       .filter((id): id is string => Boolean(id))
       .slice(0, 1),
   });
-  const fixture = `IMS smoke ${randomUUID()}`;
+  const fixture = `IMS smoke ${args.probeId ?? randomUUID()}`;
   let modelId: string | undefined;
   let symbolId: string | undefined;
   let documentId: string | undefined;

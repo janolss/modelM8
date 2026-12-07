@@ -45,6 +45,7 @@ async function fixture() {
     relativePath: "source.pdf",
     title: "Källa",
     expectedSourceFile: path.join(dir, "source.pdf"),
+    probeId: "11111111-1111-4111-8111-111111111111",
   };
   return { ctx, writer, documents, quality, writeScope, args };
 }
@@ -63,6 +64,9 @@ describe("IMS document smoke", () => {
       documentId: "doc",
       languageIds: ["sv", "en"],
     });
+    expect(writer.createProcessModel).toHaveBeenCalledWith(
+      expect.objectContaining({ title: `IMS smoke ${args.probeId}` }),
+    );
     expect(writer.addProcessStep).toHaveBeenCalledWith(
       expect.objectContaining({ forceCreate: true }),
     );
