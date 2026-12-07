@@ -152,8 +152,15 @@ export async function runImsDocumentSmoke(
       documentIds: [documentId],
       checkFileExists: true,
     });
-    allPass = verification.data.allPass === true;
-    if (!allPass) throw new Error("Document links failed verification");
+    const verifiedLanguages = verification.data.languageIds;
+    allPass =
+      verification.data.allPass === true &&
+      verification.data.truncated === false &&
+      verification.data.documentCount === 1 &&
+      verification.data.checkedCount === languageIds.length &&
+      verifiedLanguages.length === languageIds.length &&
+      languageIds.every((id) => verifiedLanguages.includes(id));
+    if (!allPass) throw new Error("Document links were not verified for every active language");
     step = "cleanup";
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);

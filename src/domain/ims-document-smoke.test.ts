@@ -34,7 +34,19 @@ async function fixture() {
     linkDocumentsToSymbol: vi.fn().mockResolvedValue({}),
     unlinkDocumentsFromSymbol: vi.fn().mockResolvedValue({}),
   };
-  const quality = { verifyDocumentLinks: vi.fn().mockResolvedValue({ data: { allPass: true } }) };
+  const quality = {
+    verifyDocumentLinks: vi
+      .fn()
+      .mockResolvedValue({
+        data: {
+          allPass: true,
+          truncated: false,
+          documentCount: 1,
+          checkedCount: 2,
+          languageIds: ["sv", "en"],
+        },
+      }),
+  };
   const writeScope = { snapshot: vi.fn().mockReturnValue({ locked: true, repositoryId: "repo" }) };
   const client = {
     request: vi
@@ -107,6 +119,20 @@ describe("IMS document smoke", () => {
       cleanupVerified: true,
     });
   });
+  it("rejects an empty or incomplete language read-back even if it reports allPass", async () => {
+    const { ctx, quality, args } = await fixture();
+    quality.verifyDocumentLinks.mockResolvedValue({
+      data: {
+        allPass: true,
+        truncated: false,
+        documentCount: 1,
+        checkedCount: 0,
+        languageIds: ["sv", "en"],
+      },
+    });
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: false, allPass: false, cleanupVerified: true });
+  });
   it("fails when the temporary objects still exist after deletion", async () => {
     const { ctx, args } = await fixture();
     ctx.client.request
@@ -142,7 +168,15 @@ describe("IMS document smoke", () => {
     const { ctx, quality, args } = await fixture();
     quality.verifyDocumentLinks.mockImplementation(async () => {
       await writeFile(args.expectedSourceFile, "changed");
-      return { data: { allPass: true } };
+      return {
+        data: {
+          allPass: true,
+          truncated: false,
+          documentCount: 1,
+          checkedCount: 2,
+          languageIds: ["sv", "en"],
+        },
+      };
     });
     const result = await run(ctx, args);
     expect(result.data).toMatchObject({ passed: false, cleanupVerified: true });
