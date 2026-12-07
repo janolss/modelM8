@@ -436,11 +436,13 @@ export class QualityService {
       reason: string;
     }> = [];
 
+    let autoDiscoveryIncomplete = false;
     if (args.autoDiscover?.modelIds?.length) {
       const AUTO_DISCOVER_MAX = 20;
       const uniqueIds = [...new Set(args.autoDiscover.modelIds)];
       const ids = uniqueIds.slice(0, AUTO_DISCOVER_MAX);
       if (uniqueIds.length > AUTO_DISCOVER_MAX) {
+        autoDiscoveryIncomplete = true;
         // Prefer contract[] for large sets — pairwise scope fan-out is O(n²).
         emptyIntersections.push({
           fromModelId: ids[0] ?? "",
@@ -461,6 +463,7 @@ export class QualityService {
         }
       });
       const scopeCache = new Map(scopeEntries);
+      if (scopeEntries.some(([, scope]) => scope === null)) autoDiscoveryIncomplete = true;
 
       for (const fromId of ids) {
         for (const toId of ids) {
@@ -619,7 +622,7 @@ export class QualityService {
             onFrom,
             onTo,
             usageCount,
-            pass: onFrom && onTo,
+            pass: false,
             ioCheckError: err instanceof Error ? err.message : String(err),
           });
           continue;
@@ -647,11 +650,12 @@ export class QualityService {
         results,
         passCount,
         total: results.length,
-        allPass: passCount === results.length,
+        allPass: passCount === results.length && !autoDiscoveryIncomplete,
         ...(discovered.length || emptyIntersections.length
           ? {
               autoDiscover: {
                 discoveredCount: discovered.length,
+                incomplete: autoDiscoveryIncomplete,
                 discovered,
                 emptyIntersections,
               },

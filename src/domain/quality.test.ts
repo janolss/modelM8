@@ -153,3 +153,44 @@ describe("verify_document_links missing resolutions", () => {
     );
   });
 });
+
+describe("verify_handoffs IO failures", () => {
+  it("does not pass when auto-discovery cannot read every requested scope", async () => {
+    const reader = {
+      findSymbolUsage: async () => ({ usages: [{ modelId: "from" }, { modelId: "to" }] }),
+      getDetailProcessScope: async () => {
+        throw new Error("scope unavailable");
+      },
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, reader as any, {} as any);
+    const result = await service.verifyHandoffs({
+      repositoryId: "repo",
+      contract: [
+        { producerModelId: "from", consumerModelId: "to", symbolId: "shared", checkIo: false },
+      ],
+      autoDiscover: { modelIds: ["from", "to"] },
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.autoDiscover?.incomplete).toBe(true);
+  });
+  it("fails when the producer or consumer cannot be checked", async () => {
+    const reader = {
+      findSymbolUsage: async () => ({ usages: [{ modelId: "from" }, { modelId: "to" }] }),
+      getDetailProcessScope: async () => {
+        throw new Error("scope unavailable");
+      },
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, reader as any, {} as any);
+    const result = await service.verifyHandoffs({
+      repositoryId: "repo",
+      contract: [{ producerModelId: "from", consumerModelId: "to", symbolId: "shared" }],
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.results[0]).toMatchObject({
+      pass: false,
+      ioCheckError: "scope unavailable",
+    });
+  });
+});
