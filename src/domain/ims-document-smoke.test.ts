@@ -85,6 +85,21 @@ describe("IMS document smoke", () => {
       symbolIds: ["symbol"],
     });
   });
+  it("fails when the temporary objects still exist after deletion", async () => {
+    const { ctx, args } = await fixture();
+    ctx.client.request.mockResolvedValue({ uuid: "still-present" });
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: false, cleanupVerified: false });
+  });
+  it("rejects a root that resolves to another file", async () => {
+    const { ctx, writer, args } = await fixture();
+    const other = path.join(path.dirname(args.expectedSourceFile), "other.pdf");
+    await writeFile(other, "different");
+    await expect(run(ctx, { ...args, expectedSourceFile: other })).rejects.toThrow(
+      "does not identify",
+    );
+    expect(writer.createProcessModel).not.toHaveBeenCalled();
+  });
   it("fails closed when cleanup cannot be confirmed", async () => {
     const { ctx, writer, args } = await fixture();
     writer.deleteModel.mockRejectedValue(new Error("unavailable"));
