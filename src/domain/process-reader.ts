@@ -13,8 +13,8 @@ import { mapWithConcurrency } from "../util/concurrency.js";
 import {
   ACTIVITY_TYPES,
   BUSINESS_OBJECT_TYPES,
-  isFlowBusinessObject,
   DECISION_TYPES,
+  isFlowBusinessObject,
   PROCESS_OBJECT_TYPES,
   RESPONSIBILITY_TYPES,
 } from "../util/model-type-sets.js";
@@ -83,7 +83,7 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-  }): Promise<{ models: Array<Record<string, unknown>>; total?: number }> {
+  }): Promise<{ models: Array<Record<string, unknown>>; total?: number; totalKnown: boolean }> {
     const pageSize = Number.parseInt(args.maxResults ?? "100", 10) || 100;
     const startAt = Number.parseInt(args.startAt ?? "0", 10) || 0;
     const collected: ModelView[] = [];
@@ -141,6 +141,7 @@ export class ProcessReader {
 
     return {
       total: args.query ? models.length : (apiTotal ?? models.length),
+      totalKnown: apiTotal !== undefined,
       models,
     };
   }
@@ -1834,6 +1835,7 @@ export class ProcessReader {
       scannedModels: modelList.length,
       maxModels,
       truncated: truncated || stoppedEarly,
+      modelScanComplete: models.totalKnown && !truncated && !stoppedEarly,
       usages,
       methodologyNotes: [
         "Usages are process/swimlane models where the symbol is placed on the canvas.",

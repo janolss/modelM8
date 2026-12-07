@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
+import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
@@ -1009,6 +1010,24 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           ],
         };
       }),
+  );
+
+  server.registerTool(
+    "link_documents_to_exclusive_model_symbol",
+    {
+      description:
+        "Attach existing MT documents to a symbol only after proving that it is used exclusively by the approved model. Fails closed if model usage cannot be fully checked.",
+      inputSchema: {
+        repositoryId,
+        modelId: uuid,
+        symbolId: uuid,
+        documentIds: z.array(uuid).min(1),
+      },
+    },
+    async (args) =>
+      runMutatingTool(ctx, args.repositoryId, () =>
+        linkDocumentsToExclusiveModelSymbol(ctx.reader, ctx.documents, args),
+      ),
   );
 
   server.registerTool(
