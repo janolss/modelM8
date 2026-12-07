@@ -37,7 +37,10 @@ async function fixture() {
   const quality = { verifyDocumentLinks: vi.fn().mockResolvedValue({ data: { allPass: true } }) };
   const writeScope = { snapshot: vi.fn().mockReturnValue({ locked: true, repositoryId: "repo" }) };
   const client = {
-    request: vi.fn().mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture")),
+    request: vi
+      .fn()
+      .mockResolvedValueOnce({ documents: [{ id: "doc" }] })
+      .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture")),
   };
   const ctx = { writer, documents, quality, writeScope, client };
   const args = {
@@ -63,6 +66,7 @@ describe("IMS document smoke", () => {
       cleanupVerified: true,
       reused: true,
       allPass: true,
+      attachmentVerified: true,
       documentId: "doc",
       languageIds: ["sv", "en"],
     });
@@ -80,11 +84,25 @@ describe("IMS document smoke", () => {
     expect(quality.verifyDocumentLinks).toHaveBeenCalledWith(
       expect.not.objectContaining({ languageId: expect.anything() }),
     );
+    expect(documents.linkDocumentsToSymbol).toHaveBeenCalledTimes(2);
     expect(documents.unlinkDocumentsFromSymbol).toHaveBeenCalledOnce();
     expect(writer.deleteModel).toHaveBeenCalledWith({ repositoryId: "repo", modelId: "model" });
     expect(writer.deleteSymbols).toHaveBeenCalledWith({
       repositoryId: "repo",
       symbolIds: ["symbol"],
+    });
+  });
+  it("rejects missing or duplicate document attachments", async () => {
+    const { ctx, args } = await fixture();
+    ctx.client.request
+      .mockReset()
+      .mockResolvedValueOnce({ documents: [{ id: "doc" }, { id: "doc" }] })
+      .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({
+      passed: false,
+      attachmentVerified: false,
+      cleanupVerified: true,
     });
   });
   it("fails when the temporary objects still exist after deletion", async () => {
@@ -131,6 +149,7 @@ describe("IMS document smoke", () => {
   });
   it("does not pass when the second link does not reuse the document", async () => {
     const { ctx, documents, args } = await fixture();
+    ctx.client.request.mockReset().mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
     documents.createOrReuseMtDocument
       .mockReset()
       .mockResolvedValueOnce({ documentId: "doc", reused: false })

@@ -74,6 +74,7 @@ export async function runImsDocumentSmoke(
   let failure: string | undefined;
   let reused = false;
   let allPass = false;
+  let attachmentVerified = false;
   const cleanupErrors: string[] = [];
   let modelAbsent = false;
   let symbolAbsent = false;
@@ -111,6 +112,24 @@ export async function runImsDocumentSmoke(
     const second = await ctx.documents.createOrReuseMtDocument(repositoryId, body);
     reused = second.reused && second.documentId === documentId;
     if (!reused) throw new Error("Second document creation did not reuse the same document");
+    step = "verify-attachment";
+    await ctx.documents.linkDocumentsToSymbol({
+      repositoryId,
+      symbolId,
+      documentIds: [documentId],
+    });
+    const symbol = await ctx.client.request<{
+      documents?: Array<string | { id?: string; uuid?: string }>;
+    }>({
+      path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+      pathParams: { repositoryId, symbolId },
+      query: { projection: "ALL" },
+    });
+    const refs = (symbol.documents ?? []).map((ref) =>
+      typeof ref === "string" ? ref : (ref.id ?? ref.uuid),
+    );
+    attachmentVerified = refs.length === 1 && refs[0] === documentId;
+    if (!attachmentVerified) throw new Error("Document attachment was not confirmed exactly once");
     step = "verify-languages";
     const verification = await ctx.quality.verifyDocumentLinks({
       repositoryId,
@@ -178,7 +197,7 @@ export async function runImsDocumentSmoke(
   );
   if (!failure && !(await sourceMatches().catch(() => false)))
     failure = "Document source changed during the smoke test";
-  const passed = !failure && cleanupVerified && reused && allPass;
+  const passed = !failure && cleanupVerified && reused && allPass && attachmentVerified;
   return {
     data: {
       passed,
@@ -194,6 +213,7 @@ export async function runImsDocumentSmoke(
       documentId,
       reused,
       allPass,
+      attachmentVerified,
       fixture,
       modelId,
       symbolId,
