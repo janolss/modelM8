@@ -1,0 +1,193 @@
+import { randomUUID } from "node:crypto";
+import { realpath, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { TwoC8ApiError } from "../api/twoc8-client.js";
+import type { ToolContext } from "../tools/context.js";
+import { buildAbsoluteDocumentBody, joinRootValueAndRelativePath } from "./document-paths.js";
+
+type Context = Pick<ToolContext, "client" | "documents" | "quality" | "writeScope"> & {
+  writer: NonNullable<ToolContext["writer"]>;
+};
+
+/** A bounded temporary fixture. Existing or newly created source documents are never deleted. */
+export async function runImsDocumentSmoke(
+  ctx: Context,
+  args: {
+    repositoryId: string;
+    documentRootKey: string;
+    relativePath: string;
+    title: string;
+    expectedSourceFile: string;
+  },
+) {
+  const { repositoryId, documentRootKey, relativePath, title } = args;
+  const scope = ctx.writeScope.snapshot();
+  if (!scope.locked || scope.repositoryId !== repositoryId)
+    throw new Error("Target repository must be locked before document smoke");
+  const { roots } = await ctx.documents.listRoots(repositoryId);
+  const root = roots.find((item) => item.key === documentRootKey);
+  if (!root?.value) throw new Error("The requested document root is unavailable");
+  const { documentTypes } = await ctx.documents.listTypes(repositoryId);
+  if (!documentTypes.some((type) => type.uuid))
+    throw new Error("No document type with an ID is available");
+  const languageIds = await ctx.documents.listLanguageIds(repositoryId);
+  if (!languageIds.length) throw new Error("No repository language is available");
+  const absoluteUrl = joinRootValueAndRelativePath(root.value, relativePath);
+  if (!absoluteUrl.startsWith("file:///"))
+    throw new Error("Document smoke requires a local source file");
+  const actualFile = await realpath(fileURLToPath(absoluteUrl));
+  const expectedFile = await realpath(args.expectedSourceFile);
+  if (actualFile !== expectedFile || !(await stat(actualFile)).isFile())
+    throw new Error("Document link does not identify the selected source file");
+  const titles = Object.fromEntries(languageIds.map((id) => [id, title]));
+  const body = buildAbsoluteDocumentBody({
+    documentRootValue: root.value,
+    relativePath,
+    title,
+    languageId: languageIds[0],
+    extraTitles: titles,
+    documentTypes: documentTypes
+      .map((type) => type.uuid)
+      .filter((id): id is string => Boolean(id))
+      .slice(0, 1),
+  });
+  const fixture = `IMS smoke ${randomUUID()}`;
+  let modelId: string | undefined;
+  let symbolId: string | undefined;
+  let documentId: string | undefined;
+  let linked = false;
+  let step = "create-model";
+  let failure: string | undefined;
+  let reused = false;
+  let allPass = false;
+  const cleanupErrors: string[] = [];
+  let modelAbsent = false;
+  let symbolAbsent = false;
+  try {
+    const model = await ctx.writer.createProcessModel({
+      repositoryId,
+      title: fixture,
+      languageId: languageIds[0],
+    });
+    const data = model.data as { uuid?: string; model?: { uuid?: string } };
+    modelId = data?.uuid ?? data?.model?.uuid;
+    if (!modelId) throw new Error("Temporary model ID missing");
+    step = "create-symbol";
+    const added = await ctx.writer.addProcessStep({
+      repositoryId,
+      modelId,
+      title: fixture,
+      languageId: languageIds[0],
+      forceCreate: true,
+    });
+    symbolId = added.data.symbolId;
+    if (!symbolId) throw new Error("Temporary symbol ID missing");
+    step = "create-document";
+    const first = await ctx.documents.createOrReuseMtDocument(repositoryId, body);
+    documentId = first.documentId;
+    if (!documentId) throw new Error("Document ID missing");
+    step = "link-document";
+    await ctx.documents.linkDocumentsToSymbol({
+      repositoryId,
+      symbolId,
+      documentIds: [documentId],
+    });
+    linked = true;
+    step = "reuse-document";
+    const second = await ctx.documents.createOrReuseMtDocument(repositoryId, body);
+    reused = second.reused && second.documentId === documentId;
+    if (!reused) throw new Error("Second document creation did not reuse the same document");
+    step = "verify-languages";
+    const verification = await ctx.quality.verifyDocumentLinks({
+      repositoryId,
+      documentIds: [documentId],
+      checkFileExists: true,
+    });
+    allPass = verification.data.allPass === true;
+    if (!allPass) throw new Error("Document links failed verification");
+    step = "cleanup";
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (linked && symbolId && documentId) {
+      try {
+        await ctx.documents.unlinkDocumentsFromSymbol({
+          repositoryId,
+          symbolId,
+          documentIds: [documentId],
+        });
+      } catch (error) {
+        cleanupErrors.push(`unlink: ${String(error)}`);
+      }
+    }
+    if (modelId) {
+      try {
+        await ctx.writer.deleteModel({ repositoryId, modelId });
+      } catch (error) {
+        cleanupErrors.push(`model: ${String(error)}`);
+      }
+    }
+    if (symbolId) {
+      try {
+        const deleted = await ctx.writer.deleteSymbols({ repositoryId, symbolIds: [symbolId] });
+        if (deleted.data.errors.length || !deleted.data.deleted.includes(symbolId))
+          cleanupErrors.push("symbol deletion was not confirmed");
+      } catch (error) {
+        cleanupErrors.push(`symbol: ${String(error)}`);
+      }
+    }
+  }
+  async function absent(path: string, idKey: "modelId" | "symbolId", id: string): Promise<boolean> {
+    try {
+      await ctx.client.request({ path, pathParams: { repositoryId, [idKey]: id } });
+      return false;
+    } catch (error) {
+      return error instanceof TwoC8ApiError && error.status === 404;
+    }
+  }
+  if (modelId && symbolId && cleanupErrors.length === 0) {
+    modelAbsent = await absent(
+      "/api/v1/repositories/{repositoryId}/models/{modelId}",
+      "modelId",
+      modelId,
+    );
+    symbolAbsent = await absent(
+      "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+      "symbolId",
+      symbolId,
+    );
+    if (!modelAbsent || !symbolAbsent)
+      cleanupErrors.push("temporary fixture absence was not verified");
+  }
+  const cleanupVerified = Boolean(
+    modelId && symbolId && modelAbsent && symbolAbsent && cleanupErrors.length === 0,
+  );
+  const passed = !failure && cleanupVerified && reused && allPass;
+  return {
+    data: {
+      passed,
+      cleanupVerified,
+      repositoryId,
+      documentRootKey,
+      relativePath,
+      absoluteUrl,
+      languageIds,
+      documentTypeIds: documentTypes
+        .map((type) => type.uuid)
+        .filter((id): id is string => Boolean(id)),
+      documentId,
+      reused,
+      allPass,
+      fixture,
+      modelId,
+      symbolId,
+      step,
+      failure,
+      cleanupErrors,
+    },
+    methodologyNotes: [
+      "Only the temporary model and force-created symbol are removed; the source document is retained for reuse.",
+      "After mass document linking, match document roots in the 2c8 UI.",
+    ],
+  };
+}

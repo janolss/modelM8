@@ -1,0 +1,106 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TwoC8ApiError } from "../api/twoc8-client.js";
+import { runImsDocumentSmoke } from "./ims-document-smoke.js";
+
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+async function fixture() {
+  const dir = await mkdtemp(path.join(tmpdir(), "ims-smoke-test-"));
+  dirs.push(dir);
+  await writeFile(path.join(dir, "source.pdf"), "source");
+  const writer = {
+    createProcessModel: vi.fn().mockResolvedValue({ data: { uuid: "model" } }),
+    addProcessStep: vi.fn().mockResolvedValue({ data: { symbolId: "symbol" } }),
+    deleteModel: vi.fn().mockResolvedValue({}),
+    deleteSymbols: vi.fn().mockResolvedValue({ data: { deleted: ["symbol"], errors: [] } }),
+  };
+  const documents = {
+    listRoots: vi
+      .fn()
+      .mockResolvedValue({ roots: [{ key: "docs", value: pathToFileURL(`${dir}/`).href }] }),
+    listTypes: vi.fn().mockResolvedValue({ documentTypes: [{ uuid: "type" }] }),
+    listLanguageIds: vi.fn().mockResolvedValue(["sv", "en"]),
+    createOrReuseMtDocument: vi
+      .fn()
+      .mockResolvedValueOnce({ documentId: "doc", reused: false })
+      .mockResolvedValueOnce({ documentId: "doc", reused: true }),
+    linkDocumentsToSymbol: vi.fn().mockResolvedValue({}),
+    unlinkDocumentsFromSymbol: vi.fn().mockResolvedValue({}),
+  };
+  const quality = { verifyDocumentLinks: vi.fn().mockResolvedValue({ data: { allPass: true } }) };
+  const writeScope = { snapshot: vi.fn().mockReturnValue({ locked: true, repositoryId: "repo" }) };
+  const client = {
+    request: vi.fn().mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture")),
+  };
+  const ctx = { writer, documents, quality, writeScope, client };
+  const args = {
+    repositoryId: "repo",
+    documentRootKey: "docs",
+    relativePath: "source.pdf",
+    title: "Källa",
+    expectedSourceFile: path.join(dir, "source.pdf"),
+  };
+  return { ctx, writer, documents, quality, writeScope, args };
+}
+const run = (ctx: unknown, args: Parameters<typeof runImsDocumentSmoke>[1]) =>
+  runImsDocumentSmoke(ctx as Parameters<typeof runImsDocumentSmoke>[0], args);
+
+describe("IMS document smoke", () => {
+  it("checks reuse and every language and removes only its own fixture", async () => {
+    const { ctx, writer, documents, quality, args } = await fixture();
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({
+      passed: true,
+      cleanupVerified: true,
+      reused: true,
+      allPass: true,
+      documentId: "doc",
+      languageIds: ["sv", "en"],
+    });
+    expect(writer.addProcessStep).toHaveBeenCalledWith(
+      expect.objectContaining({ forceCreate: true }),
+    );
+    expect(documents.createOrReuseMtDocument).toHaveBeenCalledTimes(2);
+    const body = documents.createOrReuseMtDocument.mock.calls[0][1] as {
+      languages: Record<string, { content: string }>;
+    };
+    expect(body.languages.sv.content).toBe(body.languages.en.content);
+    expect(quality.verifyDocumentLinks).toHaveBeenCalledWith(
+      expect.not.objectContaining({ languageId: expect.anything() }),
+    );
+    expect(documents.unlinkDocumentsFromSymbol).toHaveBeenCalledOnce();
+    expect(writer.deleteModel).toHaveBeenCalledWith({ repositoryId: "repo", modelId: "model" });
+    expect(writer.deleteSymbols).toHaveBeenCalledWith({
+      repositoryId: "repo",
+      symbolIds: ["symbol"],
+    });
+  });
+  it("fails closed when cleanup cannot be confirmed", async () => {
+    const { ctx, writer, args } = await fixture();
+    writer.deleteModel.mockRejectedValue(new Error("unavailable"));
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: false, cleanupVerified: false });
+    expect(result.data.cleanupErrors).toHaveLength(1);
+  });
+  it("does not write when the source does not exist", async () => {
+    const { ctx, writer, args } = await fixture();
+    await expect(run(ctx, { ...args, relativePath: "missing.pdf" })).rejects.toThrow();
+    expect(writer.createProcessModel).not.toHaveBeenCalled();
+  });
+  it("does not pass when the second link does not reuse the document", async () => {
+    const { ctx, documents, args } = await fixture();
+    documents.createOrReuseMtDocument
+      .mockReset()
+      .mockResolvedValueOnce({ documentId: "doc", reused: false })
+      .mockResolvedValueOnce({ documentId: "other", reused: false });
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: false, cleanupVerified: true, reused: false });
+    expect(documents.unlinkDocumentsFromSymbol).toHaveBeenCalledOnce();
+  });
+});

@@ -9,7 +9,11 @@ summary: >
 steps:
   - >
     Confirm the repository and its write lock, available languages and document configuration.
-    Use the approved process title to create_process_model without a custom body, then use
+    Before creating the pilot, run run_ims_document_smoke with a readable sourceId and its exact
+    relativePath in the selected document folder, its documentRootKey and title. JAIne supplies
+    expectedSourceFile from the source manifest. Continue only when the test and cleanup pass;
+    inspect an interrupted or failed test before any retry. The source document is retained.
+    Then use the approved process title to create_process_model without a custom body and use
     the returned model ID for all subsequent pilot operations.
   - >
     Use propose_model_from_text and validate the proposal against the sources and methodology.

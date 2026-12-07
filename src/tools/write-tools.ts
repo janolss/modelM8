@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
+import { runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
@@ -13,6 +14,33 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     return;
   }
   const writer = ctx.writer;
+
+  server.registerTool(
+    "run_ims_document_smoke",
+    {
+      description:
+        "Verify a real local source, document reuse and all repository languages using a temporary model and force-created symbol. The tool removes only its own temporary model and symbol and retains the source document. A failed or interrupted result requires inspection before any retry.",
+      inputSchema: {
+        repositoryId,
+        documentRootKey: z.string().min(1),
+        relativePath: z.string().min(1),
+        sourceId: z.string().uuid(),
+        expectedSourceFile: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Injected by JAIne from the selected source manifest; do not guess this path."),
+        title: z.string().min(1),
+      },
+    },
+    async (args) =>
+      runMutatingTool(ctx, args.repositoryId, () =>
+        runImsDocumentSmoke(
+          { ...ctx, writer },
+          { ...args, expectedSourceFile: args.expectedSourceFile ?? "" },
+        ),
+      ),
+  );
 
   server.registerTool(
     "create_repository",
