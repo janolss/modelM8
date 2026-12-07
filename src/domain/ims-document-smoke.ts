@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
@@ -18,6 +19,7 @@ export async function runImsDocumentSmoke(
     relativePath: string;
     title: string;
     expectedSourceFile: string;
+    expectedSourceSha256: string;
     probeId?: string;
   },
 ) {
@@ -40,6 +42,12 @@ export async function runImsDocumentSmoke(
   const expectedFile = await realpath(args.expectedSourceFile);
   if (actualFile !== expectedFile || !(await stat(actualFile)).isFile())
     throw new Error("Document link does not identify the selected source file");
+  async function sourceMatches(): Promise<boolean> {
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(actualFile)) hash.update(chunk);
+    return hash.digest("hex") === args.expectedSourceSha256;
+  }
+  if (!(await sourceMatches())) throw new Error("Document source has changed since import");
   const titles = Object.fromEntries(languageIds.map((id) => [id, title]));
   const body = buildAbsoluteDocumentBody({
     documentRootValue: root.value,
@@ -163,6 +171,8 @@ export async function runImsDocumentSmoke(
   const cleanupVerified = Boolean(
     modelId && symbolId && modelAbsent && symbolAbsent && cleanupErrors.length === 0,
   );
+  if (!failure && !(await sourceMatches().catch(() => false)))
+    failure = "Document source changed during the smoke test";
   const passed = !failure && cleanupVerified && reused && allPass;
   return {
     data: {

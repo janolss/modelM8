@@ -30,6 +30,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           .uuid()
           .optional()
           .describe("Unique fixture ID supplied by JAIne for recovery."),
+        expectedSourceSha256: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional()
+          .describe("Injected by JAIne from the source snapshot."),
         expectedSourceFile: z
           .string()
           .min(1)
@@ -42,7 +47,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       runMutatingTool(ctx, args.repositoryId, () =>
         runImsDocumentSmoke(
           { ...ctx, writer },
-          { ...args, expectedSourceFile: args.expectedSourceFile ?? "" },
+          {
+            ...args,
+            expectedSourceFile: args.expectedSourceFile ?? "",
+            expectedSourceSha256: args.expectedSourceSha256 ?? "",
+          },
         ),
       ),
   );

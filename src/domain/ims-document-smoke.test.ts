@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,6 +46,7 @@ async function fixture() {
     relativePath: "source.pdf",
     title: "Källa",
     expectedSourceFile: path.join(dir, "source.pdf"),
+    expectedSourceSha256: createHash("sha256").update("source").digest("hex"),
     probeId: "11111111-1111-4111-8111-111111111111",
   };
   return { ctx, writer, documents, quality, writeScope, args };
@@ -99,6 +101,21 @@ describe("IMS document smoke", () => {
       "does not identify",
     );
     expect(writer.createProcessModel).not.toHaveBeenCalled();
+  });
+  it("rejects a changed source before modifying the repository", async () => {
+    const { ctx, writer, args } = await fixture();
+    await writeFile(args.expectedSourceFile, "changed");
+    await expect(run(ctx, args)).rejects.toThrow("changed since import");
+    expect(writer.createProcessModel).not.toHaveBeenCalled();
+  });
+  it("fails if a source changes during the smoke test", async () => {
+    const { ctx, quality, args } = await fixture();
+    quality.verifyDocumentLinks.mockImplementation(async () => {
+      await writeFile(args.expectedSourceFile, "changed");
+      return { data: { allPass: true } };
+    });
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: false, cleanupVerified: true });
   });
   it("fails closed when cleanup cannot be confirmed", async () => {
     const { ctx, writer, args } = await fixture();
