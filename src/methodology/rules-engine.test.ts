@@ -204,7 +204,9 @@ describe("document-to-model bundle", () => {
     expect(b.kind).toBe("document-to-model");
     const topics = b.parts.map((p) => p.topic);
     expect(topics.slice(0, 2)).toEqual(["document-to-model", "text-format"]);
-    expect(topics).toEqual(expect.arrayContaining(["naming", "business-objects", "documents-on-process"]));
+    expect(topics).toEqual(
+      expect.arrayContaining(["naming", "business-objects", "documents-on-process"]),
+    );
     const all = b.parts.map((p) => p.text).join("\n");
     expect(all).toContain("Styrdokument:");
     expect(all).toContain("placeholder-performer");
@@ -217,7 +219,10 @@ describe("document-to-model bundle", () => {
 describe("source fidelity", () => {
   const pack = loadMethodologyPack();
   it("is a rule of its own, first in the document-to-model bundle and in the server instructions", async () => {
-    const rule = getMethodologyTopic(pack, "source-fidelity") as { kind: string; guidance: string[] };
+    const rule = getMethodologyTopic(pack, "source-fidelity") as {
+      kind: string;
+      guidance: string[];
+    };
     expect(rule.kind).toBe("rule");
     expect(rule.guidance.join(" ")).toMatch(/placeholder/);
     const bundle = getMethodologyTopic(pack, "document-to-model") as {
@@ -262,5 +267,16 @@ describe("compact document-to-model bundle", () => {
     // the full bundle is unchanged
     const full = getMethodologyTopic(pack, "document-to-model") as { compact?: boolean };
     expect(full.compact).toBeUndefined();
+  });
+});
+
+describe("scoped IMS pilot methodology", () => {
+  it("returns the model creation and document linking method", () => {
+    const topic = getMethodologyTopic(loadMethodologyPack(), "ims-pilot") as {
+      id?: string;
+      steps?: string[];
+    };
+    expect(topic.id).toBe("ims-pilot");
+    expect(topic.steps?.join(" ")).toContain("link_documents_to_exclusive_model_symbol");
   });
 });

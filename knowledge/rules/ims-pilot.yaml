@@ -1,0 +1,25 @@
+id: ims-pilot
+title:
+  sv: Avgränsad pilotprocess
+  en: Scoped pilot process
+summary: >
+  Build and review one approved process model while preserving other models in the repository.
+  Apply the document-to-model, source-fidelity, naming, business-objects, process-flow,
+  documents-on-process, reuse-first and language rules as appropriate.
+steps:
+  - >
+    Confirm the repository and its write lock, available languages and document configuration.
+    Use the approved process title to create_process_model without a custom body, then use
+    the returned model ID for all subsequent pilot operations.
+  - >
+    Use propose_model_from_text and validate the proposal against the sources and methodology.
+    Apply the proposal to the existing model ID with apply_model_proposal. Use model-scoped
+    modification tools for later corrections and read the model back after changes.
+  - >
+    To attach an MT document, first use link_document without a symbol or update fields to create
+    or reuse the document. Then call link_documents_to_exclusive_model_symbol with the approved
+    model ID, the target symbol and document IDs. The tool checks all model usages and refuses
+    to change a symbol if exclusivity cannot be established.
+  - >
+    Run review_process_model, inspect the process flow and document links, and compare the
+    result to the original source passages. Report missing evidence and unresolved findings.
