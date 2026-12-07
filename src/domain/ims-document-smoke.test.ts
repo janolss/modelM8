@@ -39,6 +39,7 @@ async function fixture() {
   const client = {
     request: vi
       .fn()
+      .mockResolvedValueOnce({ data: [{ uuid: "description-type" }] })
       .mockResolvedValueOnce({ documents: [{ id: "doc" }] })
       .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture")),
   };
@@ -96,6 +97,7 @@ describe("IMS document smoke", () => {
     const { ctx, args } = await fixture();
     ctx.client.request
       .mockReset()
+      .mockResolvedValueOnce({ data: [{ uuid: "description-type" }] })
       .mockResolvedValueOnce({ documents: [{ id: "doc" }, { id: "doc" }] })
       .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
     const result = await run(ctx, args);
@@ -107,7 +109,11 @@ describe("IMS document smoke", () => {
   });
   it("fails when the temporary objects still exist after deletion", async () => {
     const { ctx, args } = await fixture();
-    ctx.client.request.mockResolvedValue({ uuid: "still-present" });
+    ctx.client.request
+      .mockReset()
+      .mockResolvedValueOnce({ data: [{ uuid: "description-type" }] })
+      .mockResolvedValueOnce({ documents: [{ id: "doc" }] })
+      .mockResolvedValue({ uuid: "still-present" });
     const result = await run(ctx, args);
     expect(result.data).toMatchObject({ passed: false, cleanupVerified: false });
   });
@@ -118,6 +124,12 @@ describe("IMS document smoke", () => {
     await expect(run(ctx, { ...args, expectedSourceFile: other })).rejects.toThrow(
       "does not identify",
     );
+    expect(writer.createProcessModel).not.toHaveBeenCalled();
+  });
+  it("requires a description type before creating a fixture", async () => {
+    const { ctx, writer, args } = await fixture();
+    ctx.client.request.mockReset().mockResolvedValue({ data: [] });
+    await expect(run(ctx, args)).rejects.toThrow("No description type");
     expect(writer.createProcessModel).not.toHaveBeenCalled();
   });
   it("rejects a changed source before modifying the repository", async () => {
@@ -149,7 +161,10 @@ describe("IMS document smoke", () => {
   });
   it("does not pass when the second link does not reuse the document", async () => {
     const { ctx, documents, args } = await fixture();
-    ctx.client.request.mockReset().mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
+    ctx.client.request
+      .mockReset()
+      .mockResolvedValueOnce({ data: [{ uuid: "description-type" }] })
+      .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
     documents.createOrReuseMtDocument
       .mockReset()
       .mockResolvedValueOnce({ documentId: "doc", reused: false })

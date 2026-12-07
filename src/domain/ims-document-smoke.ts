@@ -35,6 +35,22 @@ export async function runImsDocumentSmoke(
     throw new Error("No document type with an ID is available");
   const languageIds = await ctx.documents.listLanguageIds(repositoryId);
   if (!languageIds.length) throw new Error("No repository language is available");
+  const descriptions = await ctx.client.request<unknown>({
+    path: "/api/v1/repositories/{repositoryId}/description-types",
+    pathParams: { repositoryId },
+  });
+  const entries = Array.isArray(descriptions)
+    ? descriptions
+    : descriptions &&
+        typeof descriptions === "object" &&
+        "data" in descriptions &&
+        Array.isArray(descriptions.data)
+      ? descriptions.data
+      : [];
+  const descriptionTypeIds = entries
+    .map((item) => item?.uuid)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (!descriptionTypeIds.length) throw new Error("No description type with an ID is available");
   const absoluteUrl = joinRootValueAndRelativePath(root.value, relativePath);
   if (!absoluteUrl.startsWith("file:///"))
     throw new Error("Document smoke requires a local source file");
@@ -207,6 +223,7 @@ export async function runImsDocumentSmoke(
       relativePath,
       absoluteUrl,
       languageIds,
+      descriptionTypeIds,
       documentTypeIds: documentTypes
         .map((type) => type.uuid)
         .filter((id): id is string => Boolean(id)),
