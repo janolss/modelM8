@@ -44,7 +44,12 @@ export async function runImsDocumentSmoke(
     throw new Error("Document link does not identify the selected source file");
   async function sourceMatches(): Promise<boolean> {
     const hash = createHash("sha256");
-    for await (const chunk of createReadStream(actualFile)) hash.update(chunk);
+    let total = 0;
+    for await (const chunk of createReadStream(actualFile)) {
+      total += chunk.length;
+      if (total > 64 * 1024 * 1024) throw new Error("Document source exceeds the import limit");
+      hash.update(chunk);
+    }
     return hash.digest("hex") === args.expectedSourceSha256;
   }
   if (!(await sourceMatches())) throw new Error("Document source has changed since import");
