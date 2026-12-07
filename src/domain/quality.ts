@@ -999,7 +999,10 @@ export class QualityService {
           documentKeys: chunk,
           languageId,
         });
+        const resolvedIds = new Set<string>();
         for (const doc of documents) {
+          if (!doc.id || !chunk.includes(doc.id) || resolvedIds.has(doc.id)) continue;
+          resolvedIds.add(doc.id);
           checked += 1;
           // Prefer absolute as stored; if UI matching left a relative path, try root values.
           let absoluteLink = doc.link;
@@ -1042,6 +1045,17 @@ export class QualityService {
               });
               if (findings.length >= maxIssues) break;
             }
+          }
+        }
+        for (const id of chunk) {
+          if (findings.length >= maxIssues) break;
+          if (!resolvedIds.has(id)) {
+            findings.push({
+              documentId: id,
+              languageId,
+              code: "unresolved-document",
+              detail: `Document could not be resolved for languageId=${languageId}`,
+            });
           }
         }
       }

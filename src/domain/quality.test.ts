@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QualityService, collectModelTitles, modelMatchesExpected } from "./quality.js";
+import { collectModelTitles, modelMatchesExpected, QualityService } from "./quality.js";
 
 /** Mirrors verify_handoffs title resolution (exact match only; no first-hit fallback). */
 function resolveHandoffSymbolId(
@@ -128,5 +128,28 @@ describe("list_untranslated_symbols unchangedTitles", () => {
     expect(after.data.symbols.map((s) => s.uuid)).toEqual(["b"]);
     expect(after.data.unchangedProperNames).toEqual([{ uuid: "a", title: "Cinode CRM" }]);
     expect(after.data.total).toBe(1);
+  });
+});
+
+describe("verify_document_links missing resolutions", () => {
+  it("reports a document absent in one language instead of passing", async () => {
+    const documents = {
+      listRoots: async () => ({ roots: [{ key: "docs", value: "file:///docs/" }] }),
+      listLanguageIds: async () => ["sv", "en"],
+      resolveDocuments: async ({ languageId }: { languageId: string }) => ({
+        documents: languageId === "sv" ? [{ id: "doc", link: "file:///docs/a.pdf" }] : [],
+      }),
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, {} as any, documents as any);
+    const result = await service.verifyDocumentLinks({
+      repositoryId: "repo",
+      documentIds: ["doc"],
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.checkedCount).toBe(1);
+    expect(result.data.findings).toContainEqual(
+      expect.objectContaining({ code: "unresolved-document", documentId: "doc", languageId: "en" }),
+    );
   });
 });
