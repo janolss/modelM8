@@ -38,6 +38,7 @@ import {
   titleOf,
   toWildcardFilter,
 } from "./reader/vertex-utils.js";
+import { checkTranslations, translationFindings } from "./translation-check.js";
 
 /** Default scan budget for find_symbol_usage (models checked for canvas placement). */
 const DEFAULT_USAGE_MAX_MODELS = 80;
@@ -438,11 +439,13 @@ export class ProcessReader {
     modelId: string;
     detailModelIds?: string[];
     layoutMode?: "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
+    unchangedTitles?: string[];
   }): Promise<Record<string, unknown>> {
     const loaded = await this.loadModelAndCanvas(args);
-    const [flow, repoConfig] = await Promise.all([
+    const [flow, repoConfig, translations] = await Promise.all([
       this.getFlow({ ...args, includeDocuments: true }, loaded),
       loadRepoConfiguration(this.client, args.repositoryId),
+      checkTranslations(this.client, { ...args, ...loaded }),
     ]);
     const canvas = loaded.canvas;
 
@@ -486,7 +489,7 @@ export class ProcessReader {
       }));
     }
 
-    const findings = [...base.findings, ...scopeFindings];
+    const findings = [...base.findings, ...scopeFindings, ...translationFindings(translations)];
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
     const infoCount = findings.filter((f) => f.severity === "info").length;
@@ -508,8 +511,10 @@ export class ProcessReader {
       ok,
       summary: { errorCount, warningCount, infoCount, ok },
       findings,
+      translations,
       summaryText: summaryLines.join("\n"),
       methodologyNotes: [
+        "translations covers the model title, the symbols on the canvas and edge labels in every repository language. Linked documents are not included.",
         "review_process_model checks methodology (BO in/out, performers, no join/gateway, no role fan-out, compound performer titles, orphan performers, role→CONTROLS) and layout (overlap, spine alignment, spacing, FLOW sides, crossings, multi-I/O stacking).",
         "Text-to-model / create flows should end with this review; fix errors before considering the model done.",
         "Visual goal: readable for end users — straight baselines, orthogonal FLOW, no spaghetti.",

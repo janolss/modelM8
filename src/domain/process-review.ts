@@ -21,7 +21,7 @@ import {
 import { isForbiddenJoinType } from "../util/object-types.js";
 
 export type ReviewSeverity = "error" | "warning" | "info";
-export type ReviewCategory = "methodology" | "layout";
+export type ReviewCategory = "methodology" | "layout" | "translation";
 
 export interface ReviewFinding {
   id: string;

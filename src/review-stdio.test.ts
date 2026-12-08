@@ -40,6 +40,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       );
     } else if (req.url === configPath) {
       res.end("{}");
+    } else if (req.url === `/mt-backend/api/v1/repositories/${repositoryId}/languages`) {
+      res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }] }));
     } else if (req.url === `${modelPath}/canvas`) {
       if (canvasMode === "failure") {
         res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable", apiKey }));
@@ -211,9 +213,12 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
     expect(requests.length).toBeGreaterThanOrEqual(10);
     for (const request of requests) {
       expect(request).toMatchObject({ method: "GET", key: apiKey });
-      expect([`${modelPath}?projection=ALL`, `${modelPath}/canvas`, configPath]).toContain(
-        request.url,
-      );
+      expect([
+        `${modelPath}?projection=ALL`,
+        `${modelPath}/canvas`,
+        configPath,
+        `/mt-backend/api/v1/repositories/${repositoryId}/languages`,
+      ]).toContain(request.url);
     }
     expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);
     expect(requests.filter((request) => request.url === configPath)).toHaveLength(4);

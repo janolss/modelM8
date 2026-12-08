@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import type { TwoC8Client } from "../api/twoc8-client.js";
+import { checkTranslations, translationFindings } from "./translation-check.js";
+
+const client = (symbols: Record<string, Record<string, { title: string }>>) =>
+  ({
+    request: async (req: { path: string; pathParams?: Record<string, string> }) =>
+      req.path.endsWith("/languages")
+        ? {
+            data: [
+              { uuid: "en", name: "English", defaultLanguage: true },
+              { uuid: "sv", name: "Svenska" },
+            ],
+          }
+        : { titles: symbols[req.pathParams!.symbolId!] },
+  }) as unknown as TwoC8Client;
+
+const both = (en: string, sv: string) => ({ en: { title: en }, sv: { title: sv } });
+const canvas = { vertices: [{ symbol: "a" }, { symbol: "b" }, { symbol: "a" }], edges: [] };
+
+it("a title mirrored to the default language is untranslated", async () => {
+  const check = await checkTranslations(
+    client({
+      a: both("Planera revision", "Planera revision"),
+      b: { sv: { title: "Revisionsplan" } },
+    }),
+    {
+      repositoryId: "r",
+      modelId: "m",
+      model: { titles: both("Internal audit", "Internrevision") },
+      canvas,
+    },
+  );
+  expect(check.passed).toBe(false);
+  expect(check.symbolIds).toEqual(["a", "b"]);
+  expect(check.untranslated.map((u) => [u.id, u.languageId, u.reason])).toEqual([
+    ["a", "sv", "same-as-default"],
+    ["b", "en", "missing"],
+  ]);
+  expect(translationFindings(check).length).toBe(2);
+});
+
+it("declared proper names pass and are listed", async () => {
+  const check = await checkTranslations(
+    client({ a: both("Cinode CRM", "Cinode CRM"), b: both("Auditor", "Revisor") }),
+    {
+      repositoryId: "r",
+      modelId: "m",
+      model: { titles: both("Sales", "Försäljning") },
+      canvas,
+      unchangedTitles: ["cinode crm"],
+    },
+  );
+  expect(check.passed).toBe(true);
+  expect(check.unchangedProperNames).toEqual(["Cinode CRM"]);
+});
+
+it("a check that cannot be made does not pass", async () => {
+  const failing = {
+    request: async () => {
+      throw new Error("offline");
+    },
+  } as unknown as TwoC8Client;
+  const check = await checkTranslations(failing, {
+    repositoryId: "r",
+    modelId: "m",
+    model: null,
+    canvas,
+  });
+  expect(check.passed).toBe(false);
+  expect(translationFindings(check)[0]?.id).toBe("translation-check-failed");
+});

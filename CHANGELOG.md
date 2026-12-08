@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `review_process_model` reports titles that are missing or identical across the repository languages (`translations`, and a warning per title). Real proper names are declared with `unchangedTitles`. `list_untranslated_symbols` is a basic review tool.
+
 - Activity marking for clients with little context: tools carry `_meta["modelm8/baseFor"]`, and `get_methodology` topic `activity-index` returns the server instructions in blocks marked by kind of 2c8 work, with the methodology topics and repository reads each kind needs. The server instructions themselves are unchanged.
 
 - Windows x64 package (`modelm8-<version>-windows-x64.zip`): official Node.js `node.exe` (hash-locked, Authenticode-checked), `bin\modelm8.cmd`, a `launch` manifest entry for JAIne, a deterministic zip writer, a `windows-2025` CI job and a release job.

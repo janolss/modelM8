@@ -123,7 +123,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "review_process_model",
     {
       description:
-        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch). Call after apply_model_proposal / create_process_map before considering the work done. Optional detailModelIds for overview scope checks. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings.",
+        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch) + translations (titles missing or identical across repository languages). Call after apply_model_proposal / create_process_map before considering the work done. Optional detailModelIds for overview scope checks. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings.",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Model UUID to review"),
@@ -138,6 +138,12 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
           .optional()
           .describe(
             "auto=infer. peerRows/parallelTracks=per-row midlines. threeBand=approve management/support without FLOW.",
+          ),
+        unchangedTitles: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Titles that are proper names and therefore the same in every language (product, system or company names). Never ordinary words left untranslated.",
           ),
       },
     },

@@ -48,6 +48,7 @@ const BASE_TOOLS: Record<Activity, string[]> = {
     "get_process_flow",
     "list_canvas_vertices",
     "review_process_model",
+    "list_untranslated_symbols",
   ],
   scoped: [],
 };
