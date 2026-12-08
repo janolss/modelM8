@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Activity marking for clients with little context: tools carry `_meta["modelm8/baseFor"]`, and `get_methodology` topic `activity-index` returns the server instructions in blocks marked by kind of 2c8 work, with the methodology topics and repository reads each kind needs. The server instructions themselves are unchanged.
+
 - Windows x64 package (`modelm8-<version>-windows-x64.zip`): official Node.js `node.exe` (hash-locked, Authenticode-checked), `bin\modelm8.cmd`, a `launch` manifest entry for JAIne, a deterministic zip writer, a `windows-2025` CI job and a release job.
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
 - `verify_process_coverage`: match `title` / `titleContains` / `code` against **all** language titles by default (optional `languageId`); fixes SV register vs EN default after translation (Inera loop3)

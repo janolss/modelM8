@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { BASE_FOR_META, baseFor } from "../mcp/activities.js";
 import { registerAnalysisTools } from "./analysis-tools.js";
 import {
   registerConfigurationDeleteTools,
@@ -14,7 +15,22 @@ import { registerQualityTools } from "./quality-tools.js";
 import { registerScopeTools } from "./scope-tools.js";
 import { registerWriteTools } from "./write-tools.js";
 
-export function registerAllTools(server: McpServer, ctx: ToolContext): void {
+/** Adds to each tool, as it is registered, which activities it is a basic tool for. */
+function markActivities(server: McpServer): McpServer {
+  const register = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+  const marked = (name: string, config: Record<string, unknown>, handler: unknown) => {
+    const activities = baseFor(name);
+    const meta = { ...(config._meta as object | undefined), [BASE_FOR_META]: activities };
+    return register(name, activities.length > 0 ? { ...config, _meta: meta } : config, handler);
+  };
+  return new Proxy(server, {
+    get: (target, property) =>
+      property === "registerTool" ? marked : Reflect.get(target, property, target),
+  });
+}
+
+export function registerAllTools(mcpServer: McpServer, ctx: ToolContext): void {
+  const server = markActivities(mcpServer);
   registerMethodologyTools(server, ctx);
   registerConsumeTools(server, ctx);
   registerAnalysisTools(server, ctx);
