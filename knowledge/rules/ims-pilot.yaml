@@ -8,8 +8,8 @@ summary: >
   documents-on-process, reuse-first and language rules as appropriate.
 steps:
   - >
-    Confirm the repository and its write lock, available languages, document roots,
-    document types and description types. Create missing types within the approved mandate.
+    Confirm the repository, available languages, document roots, document types and
+    description types. Check and set the write lock only if your client does not do it. Create missing types within the approved mandate.
     Before creating the pilot, run run_ims_document_smoke with a readable sourceId and its exact
     relativePath in the selected document folder, its documentRootKey and title. JAIne supplies
     expectedSourceFile from the source manifest. Continue only when the test and cleanup pass;

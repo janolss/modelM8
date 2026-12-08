@@ -267,6 +267,7 @@ describe("compact document-to-model bundle", () => {
     // the full bundle is unchanged
     const full = getMethodologyTopic(pack, "document-to-model") as { compact?: boolean };
     expect(full.compact).toBeUndefined();
+    expect(JSON.stringify(full)).toContain("Beslut och åtgärder");
   });
 });
 

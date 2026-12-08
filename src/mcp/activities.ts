@@ -30,6 +30,7 @@ const BASE_TOOLS: Record<Activity, string[]> = {
   design: ["get_methodology"],
   model: [
     "get_methodology",
+    "get_repository",
     "find_models",
     "list_languages",
     "search_symbols",
