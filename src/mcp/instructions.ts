@@ -87,7 +87,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-5b",
     activities: ["design", "model"],
-    text: `5b. Compound performer titles ("A och B"): when source names two distinct actors in one title (e.g. "Projektägare och Projektkontoret", "Dokumentägare och kvalitetsfunktion"), prefer **two** symbols + **two** RACI edges — search_symbols for each part first. Keep one combined title only when the organisation intentionally models a single joint function. Coordinated compounds with hyphen before och (e.g. "Hälso- och sjukvårdschef") are one title. Soft hyphens (¬) are layout-only. get_methodology(role|naming|process-flow).
+    text: `5b. Compound performer titles ("A och B"): when source names two distinct actors in one title (e.g. "Projektägare och Projektkontoret", "Dokumentägare och kvalitetsfunktion"), prefer **two** symbols + **two** RACI edges — search_symbols for each part first. Keep one combined title only when the organisation intentionally models a single joint function. Coordinated compounds with hyphen before och (e.g. "Hälso- och sjukvårdschef") are one title. Soft hyphens (¬) are layout-only. 'A / B' is two actors, each named as the source writes it; splitting is not renaming. Keep one title only when the source says it is one position. This holds already in registers and designs made from sources, before anything is modelled. get_methodology(role|naming|process-flow).
 `,
   },
   {

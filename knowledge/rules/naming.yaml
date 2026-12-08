@@ -29,8 +29,9 @@ patterns:
     hint: >
       One role name per symbol. If source writes "A och B" for two distinct
       actors (e.g. Projektägare och Projektkontoret), create/reuse two
-      symbols and two RACI edges — do not keep the dual title. One combined
-      title only for an intentional joint function. "X- och Y…" (hyphen
+      symbols and two RACI edges — do not keep the dual title. "A / B" is
+      likewise two, each named as the source writes it, unless the source says
+      it is one position. "X- och Y…" (hyphen
       before och) is one coordinated compound, not two performers.
   position:
     hint: >
@@ -61,7 +62,8 @@ rules:
       One symbol, one name. 'A och B', 'A and B', 'A / B' or 'A, B' in one title makes two symbols in
       one. This applies to roles, positions, organisations, applications and documents alike. A
       coordinated compound is one name ('Hälso- och sjukvårdschef', 'Health and Safety Manager').
-      If the source writes 'A / B' for two actors, make two symbols; never drop the performer.
+      'A / B' in a source is two actors, each named as the source writes it (splitting is not
+      renaming); one title only when the source says it is one position. Never drop the performer.
     hint: >
       One symbol, one name: 'A och B', 'A and B' or 'A / B' in one title is two symbols. Create one
       symbol each and list them separately (the performer and 'used by' lists take several). Do not
@@ -69,8 +71,9 @@ rules:
   - id: compound-performer
     severity: warning
     description: >
-      Dual-actor performer titles joined by och/and/'/' become two performer symbols and two RACI
-      edges. Keep one title only for an intentional joint function.
+      'A / B' becomes two performer symbols and two RACI edges, each named as the source writes
+      it, unless the source says it is one position. 'A och B' / 'A and B' is judged: two actors
+      become two symbols; one coordinated name ('Health and Safety Manager') stays one.
   - id: placeholder-performer
     severity: warning
     description: >

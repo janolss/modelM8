@@ -587,9 +587,9 @@ export function reviewProcessCanvas(args: {
         id: "compound-performer-title",
         severity: "warning",
         category: "methodology",
-        message: `Performer "${title}" joins two actors with "och" in one title.`,
+        message: `Performer "${title}" joins two actors in one title.`,
         suggestion:
-          "Prefer two symbols + two RACI_RESPONSIBLE edges (search_symbols per part). Keep one combined title only for an intentional joint function; coordinated 'X- och Y…' compounds are fine.",
+          "Delete this performer's edges and vertex, then set_activity_performer once per name on each activity, each name as the source writes it. Keep one title only when the source says it is one position.",
         titles: [title],
         vertexIds: [v.uuid],
       });

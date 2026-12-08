@@ -52,7 +52,7 @@ export function findObjectType(
 }
 
 const COMPOUND_PERFORMER_HINT =
-  "Prefer two performer symbols + two RACI edges when the title joins two distinct actors with 'och' (e.g. 'Projektägare' + 'Projektkontoret'). Keep one combined title only for an intentional joint function. Coordinated compounds with a hyphen before och (e.g. 'Hälso- och sjukvårdschef') are one title.";
+  "'A / B' is two actors, each named as the source writes it; splitting is not renaming. Keep one title only when the source says it is one position. Likewise two performer symbols + two RACI edges when 'och'/'and' joins two distinct actors. Coordinated compounds with a hyphen before och (e.g. 'Hälso- och sjukvårdschef') are one title.";
 
 const PERFORMER_TYPE_IDS = new Set(["role", "position", "organisation"]);
 

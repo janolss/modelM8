@@ -16,9 +16,10 @@ summary: >
 guidance:
   - "(Document case only; a direct request from a person is its own source.) Model only what the source states. A step, performer, system, document or relation the source does not name is left out."
   - "Do not infer from what seems reasonable, from the type of business or from how similar models look. 'Probably', 'usually' and 'must be' are not sources."
-  - "A general section (a roles table, a policy list, a glossary) is not a statement about a particular step. It supports a link only where it ties the two together, as when a role's listed responsibility names the step's work."
+  - "A general section (roles table, policy list) supports a link only where it ties the two, e.g. a role's responsibility names the step's work."
   - "Never fill a gap with a placeholder ('Ej angiven', 'Not specified', 'TBD'). Leave the symbol or field out and report the gap."
-  - "Translating or shortening a title is not inventing. Adding a step, a performer, a system or a relation is."
+  - "'A / B' is two names, in registers and designs too; splitting is not renaming."
+  - "Translating or shortening a title is not inventing; adding a step, performer, system or relation is."
   - "When the source is unclear or contradicts itself, keep what is stated, leave the unclear part out, and report it."
   - "Descriptions summarise only what the sources say; if they say nothing, the description stays empty."
   - "Every process, and every part of it, can be traced to a place in a source (document and section)."

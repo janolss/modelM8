@@ -38,6 +38,7 @@ import {
   titleOf,
   toWildcardFilter,
 } from "./reader/vertex-utils.js";
+import { withCorrections } from "./review-corrections.js";
 import { checkTranslations, translationFindings } from "./translation-check.js";
 
 /** Default scan budget for find_symbol_usage (models checked for canvas placement). */
@@ -486,7 +487,11 @@ export class ProcessReader {
       }));
     }
 
-    const findings = [...base.findings, ...scopeFindings, ...translationFindings(translations)];
+    const { findings, correctionTools } = withCorrections<Record<string, unknown>>([
+      ...base.findings.map((f) => ({ ...f })),
+      ...scopeFindings,
+      ...translationFindings(translations).map((f) => ({ ...f })),
+    ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
     const infoCount = findings.filter((f) => f.severity === "info").length;
@@ -508,6 +513,7 @@ export class ProcessReader {
       ok,
       summary: { errorCount, warningCount, infoCount, ok },
       findings,
+      correctionTools,
       translations,
       summaryText: summaryLines.join("\n"),
       methodologyNotes: [
@@ -516,16 +522,9 @@ export class ProcessReader {
         "Text-to-model / create flows should end with this review; fix errors before considering the model done.",
         "Visual goal: readable for end users — straight baselines, orthogonal FLOW, no spaghetti.",
       ],
-      nextSuggestedTools: ok
-        ? ["describe_process", "describe_process_map"]
-        : [
-            "delete_canvas_edge",
-            "move_canvas_vertices",
-            "update_canvas_edges",
-            "set_activity_performer",
-            "set_step_io",
-            "create_canvas_edge",
-          ],
+      nextSuggestedTools: correctionTools.length
+        ? correctionTools
+        : ["describe_process", "describe_process_map"],
     };
   }
 
