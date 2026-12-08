@@ -482,14 +482,19 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
   server.registerTool(
     "list_languages",
     {
-      description: "List languages configured for a repository",
-      inputSchema: { repositoryId },
+      description: "List languages configured for a repository; page with startAt and maxResults",
+      inputSchema: {
+        repositoryId,
+        startAt: z.number().int().min(0).optional(),
+        maxResults: z.number().int().min(1).optional(),
+      },
     },
-    async ({ repositoryId: id }) =>
+    async ({ repositoryId: id, startAt, maxResults }) =>
       runTool(() =>
         ctx.client.request({
           path: "/api/v1/repositories/{repositoryId}/languages",
           pathParams: { repositoryId: id },
+          query: { startAt, maxResults },
         }),
       ),
   );

@@ -54,13 +54,19 @@ export async function checkTranslations(
     unchangedProperNames: [],
   };
   try {
-    const page = await client.request<
-      Page<{ uuid?: string; name?: string; locale?: string; defaultLanguage?: boolean }>
-    >({
-      path: "/api/v1/repositories/{repositoryId}/languages",
-      pathParams: { repositoryId: args.repositoryId },
-    });
-    result.languages = (page.data ?? []).flatMap((l) =>
+    // Every language, not only the first page.
+    type Language = { uuid?: string; name?: string; locale?: string; defaultLanguage?: boolean };
+    const rows: Language[] = [];
+    for (;;) {
+      const page = await client.request<Page<Language>>({
+        path: "/api/v1/repositories/{repositoryId}/languages",
+        pathParams: { repositoryId: args.repositoryId },
+        query: { startAt: rows.length, maxResults: 200 },
+      });
+      rows.push(...(page.data ?? []));
+      if (!page.data?.length || rows.length >= (page.total ?? 0)) break;
+    }
+    result.languages = rows.flatMap((l) =>
       l.uuid
         ? [{ id: l.uuid, name: l.name ?? l.locale ?? l.uuid, default: l.defaultLanguage === true }]
         : [],

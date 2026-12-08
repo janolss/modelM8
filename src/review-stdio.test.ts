@@ -40,7 +40,10 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       );
     } else if (req.url === configPath) {
       res.end("{}");
-    } else if (req.url === `/mt-backend/api/v1/repositories/${repositoryId}/languages`) {
+    } else if (
+      req.url ===
+      `/mt-backend/api/v1/repositories/${repositoryId}/languages?startAt=0&maxResults=200`
+    ) {
       res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }] }));
     } else if (req.url === `${modelPath}/canvas`) {
       if (canvasMode === "failure") {
@@ -217,7 +220,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         `${modelPath}?projection=ALL`,
         `${modelPath}/canvas`,
         configPath,
-        `/mt-backend/api/v1/repositories/${repositoryId}/languages`,
+        `/mt-backend/api/v1/repositories/${repositoryId}/languages?startAt=0&maxResults=200`,
       ]).toContain(request.url);
     }
     expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);

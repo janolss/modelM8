@@ -70,3 +70,25 @@ it("a check that cannot be made does not pass", async () => {
   expect(check.passed).toBe(false);
   expect(translationFindings(check)[0]?.id).toBe("translation-check-failed");
 });
+
+it("checks every repository language, also beyond the first page", async () => {
+  const languages = ["en", "sv", "de"].map((id) => ({
+    uuid: id,
+    name: id,
+    defaultLanguage: id === "en",
+  }));
+  const paged = {
+    request: async (req: { path: string; query?: { startAt: number } }) =>
+      req.path.endsWith("/languages")
+        ? { data: languages.slice(req.query!.startAt, req.query!.startAt + 2), total: 3 }
+        : { titles: {} },
+  } as unknown as TwoC8Client;
+  const check = await checkTranslations(paged, {
+    repositoryId: "r",
+    modelId: "m",
+    model: { titles: both("Internal audit", "Internrevision") },
+    canvas: { vertices: [], edges: [] },
+  });
+  expect(check.languages.map((l) => l.id)).toEqual(["en", "sv", "de"]);
+  expect(check.untranslated.map((u) => u.languageId)).toEqual(["de"]);
+});
