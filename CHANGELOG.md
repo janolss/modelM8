@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New activities `overview` and `writeControl`: rules for process maps, and for the write scope and deleting, are marked with them so that a client can leave them out of work that does not need them. The instructions every client gets are unchanged.
+
 - `get_repository` is a basic `model` tool, and `ims-pilot` asks for the write lock only from clients that do not manage it.
 
 - Document tools are basic tools for `documents` work, so a client that loads tools by activity has them from the start. `source-fidelity` is listed for `design` only; modelling gets it inside `document-to-model`.

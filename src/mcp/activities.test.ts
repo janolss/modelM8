@@ -39,6 +39,34 @@ describe("activity index", () => {
     }
   });
 
+  it("keeps map and write-control rules out of the building of one model", () => {
+    const given = (activities: string[]) =>
+      activityIndex()
+        .instructionBlocks.filter(
+          (block) =>
+            !block.activities.length || block.activities.some((a) => activities.includes(a)),
+        )
+        .map((block) => block.id);
+    const maps = [
+      "policy-0c",
+      "policy-5d",
+      "policy-13",
+      "policy-14",
+      "policy-22",
+      "workflow-process-map",
+      "workflow-top-map",
+    ];
+    const control = ["policy-0", "policy-19"];
+    const one = given(["model", "documents", "review", "scoped"]);
+    for (const id of [...maps, ...control]) expect(one).not.toContain(id);
+    const several = given(["model", "documents", "review", "overview"]);
+    for (const id of maps) expect(several).toContain(id);
+    for (const id of control) expect(several).not.toContain(id);
+    expect(given(["explore", "design"])).toEqual(
+      expect.arrayContaining(["policy-13", "policy-14"]),
+    );
+  });
+
   it("marks basic tools by activity", () => {
     expect(baseFor("apply_model_proposal")).toEqual(["model"]);
     expect(baseFor("get_matrix")).toEqual([]);

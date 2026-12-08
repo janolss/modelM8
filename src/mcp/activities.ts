@@ -10,6 +10,8 @@ export const ACTIVITIES = {
   documents: "Link documents to models and symbols.",
   review: "Check and verify what was built.",
   scoped: "Build one approved model while leaving every other model untouched.",
+  overview: "Build process maps over several models.",
+  writeControl: "Set the write scope and delete, for a client that does not manage these itself.",
 } as const;
 
 export type Activity = keyof typeof ACTIVITIES;
@@ -63,6 +65,8 @@ const BASE_TOOLS: Record<Activity, string[]> = {
     "list_untranslated_symbols",
   ],
   scoped: [],
+  overview: [],
+  writeControl: [],
 };
 
 /** Methodology topics a client should give the agent before doing an activity. */

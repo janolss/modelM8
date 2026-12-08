@@ -26,7 +26,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-0",
-    activities: ["model", "documents"],
+    activities: ["writeControl"],
     text: `0. **Write scope (when writes/deletes enabled):** Before mutating tools, call get_write_scope. If unlocked, call lock_write_repository with the confirmed target repositoryId (create_repository auto-locks when unlocked). Mutating calls with any other repositoryId are rejected by the server — do not retry other repos, invent UUIDs, or attempt unlock. Unscoped mutating paths also require an active lock. create_repository is blocked while locked — unlock first to create another repo. Unlock is operator-controlled; on Write blocked / write scope errors: stop and ask the user.
 `,
   },
@@ -38,7 +38,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-0c",
-    activities: ["model"],
+    activities: ["overview"],
     text: `0c. **Overview order / no duplicate titles:** Build detail models and get_detail_process_scope first; only then create_process_map / L1. If a model with the same title already exists, repair it — never create a second overview/detail with the same name.
 `,
   },
@@ -98,7 +98,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-5d",
-    activities: ["model"],
+    activities: ["overview"],
     text: `5d. Peer overviews without a shared handoff BO: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand; review with layoutMode "threeBand".
 `,
   },
@@ -146,13 +146,13 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-13",
-    activities: ["design", "model"],
+    activities: ["design", "overview"],
     text: `13. Process maps / overviews: use process chevrons + business objects on FLOW (not activities). Prefer create_process_map(detailModelIds) + breakdowns. Reuse process symbol UUIDs. Side loops stack under a state BO (never left of it). Peer variants (sales/delivery types) use parallelTracks — not sideLoops and not a false linear chain. L0 three-band: create_process_map(layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds }) — management/support/coreProcessIds chevrons without FLOW.
 `,
   },
   {
     id: "policy-14",
-    activities: ["design", "model"],
+    activities: ["design", "overview"],
     text: `14. OVERVIEW SCOPE (critical — do not invent I/O):
     - A process on the overview MUST have the same input(s) and output(s) as its breakdown detail model (same symbol UUIDs).
     - Workflow: get_detail_process_scope for each detail → create_process_map({ detailModelIds: [...] }) so the server derives the BO chain. Never invent overview-only business objects.
@@ -195,7 +195,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-19",
-    activities: ["model"],
+    activities: ["writeControl"],
     text: `19. delete_model / delete_symbol / delete_mt_document exist only when TWO_C8_ALLOW_DELETES=true — irreversible. delete_canvas_vertex is canvas-only (symbol remains) and needs writes only. Failed apply/create_process_map rolls back empty model shells automatically.
 `,
   },
@@ -219,7 +219,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "policy-22",
-    activities: ["model"],
+    activities: ["overview"],
     text: `22. get_detail_process_scope outputs = primary (main-path) terminals; secondaryOutputs = branch ends. Overview handoffs use primary only. Side loops need FLOW in from a state BO, not full spine I/O.
 `,
   },
@@ -299,13 +299,13 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   },
   {
     id: "workflow-process-map",
-    activities: ["model"],
+    activities: ["overview"],
     text: `- Process map: get_methodology process-map → get_detail_process_scope → create_process_map({ detailModelIds }) → describe_process_map(detailModelIds) → **review_process_model(detailModelIds)** before done
 `,
   },
   {
     id: "workflow-top-map",
-    activities: ["model"],
+    activities: ["overview"],
     text: `- L0: create_process_map({ layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds } }) — coreDetail = linear shared-BO spine; coreProcessIds = peer L1 on core band without FLOW; ledning/stöd = band ids without FLOW. Peers without shared BO → coreProcessIds (L0) or peerRows L1. Append bands: create_process_map({ modelId: L0, layout: { mode: "threeBand", coreProcessIds / supportProcessIds } }) without chain. → get_navigation_tree → review
 `,
   },
