@@ -1,6 +1,7 @@
 import type { TwoC8Client } from "../../api/twoc8-client.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
+  classifyUsedBy,
   extractQuickdrawDistance,
   labelPlacementForObjectType,
   loadRepoConfiguration,
@@ -16,7 +17,6 @@ import { mapWithConcurrency } from "../../util/concurrency.js";
 import { applySoftBreaks, stripSoftBreaks } from "../../util/soft-breaks.js";
 import { pickTitle } from "../../util/titles.js";
 import { ProcessReader } from "../process-reader.js";
-import { classifyUsedBy } from "../../methodology/rules-engine.js";
 import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { layoutBottomSatellites } from "../satellite-layout.js";
 
@@ -522,6 +522,11 @@ export class ProcessWriter {
       titles?: Record<string, string>;
     }>;
   }) {
+    if (args.items?.length && (args.title || args.modelId || args.symbolId || args.edgeId)) {
+      throw new Error(
+        "Nothing was written to 2c8. With items, put every target and title inside items.",
+      );
+    }
     const batch =
       args.items && args.items.length > 0
         ? args.items
@@ -636,8 +641,12 @@ export class ProcessWriter {
     });
 
     const okCount = updated.filter((u) => u.ok).length;
+    if (okCount === 0) {
+      const errors = updated.map((u) => ("error" in u ? u.error : "")).filter(Boolean);
+      throw new Error(`No title was updated: ${[...new Set(errors)].join("; ")}`);
+    }
     return {
-      data: { updated, okCount, total: updated.length },
+      data: { updated, okCount, failedCount: updated.length - okCount, total: updated.length },
       methodologyNotes: [
         "Writes title + rawTitle and sets translated:true (marks language as translated — clears GUI globe).",
         "Batch via items[{ modelId|symbolId|edgeId+modelId, title, languageId? }] — one call for all translations.",
@@ -5008,6 +5017,15 @@ export class ProcessWriter {
         businessObjectCount: placedBoCount,
         chainBusinessObjectCount: boCount,
         branchCount: branches.length,
+        linked: {
+          performers: placed.filter((p) => p.kind === "performer").length,
+          controls: placed.filter((p) => p.kind === "controls").length,
+          usedBy: placed.filter((p) => p.kind === "usedBy").length,
+        },
+        skipped: args.results.flatMap((r) => {
+          const why = (r as { branchSkipped?: string }).branchSkipped;
+          return why ? [why] : [];
+        }),
         ok: true,
       },
       methodologyNotes: [
@@ -5031,18 +5049,24 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    performerSymbolId: string;
+    performerSymbolId?: string;
     languageId: string;
     performerTitle?: string;
     edgeType?: string;
     x?: number;
     y?: number;
   }) {
+    const performerSymbolId = await this.satelliteSymbol(
+      args,
+      args.performerSymbolId,
+      args.performerTitle,
+      "role",
+    );
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.performerSymbolId,
+      satelliteSymbolId: performerSymbolId,
       languageId: args.languageId,
       satelliteTitle: args.performerTitle,
       objectType: "role",
@@ -5078,7 +5102,7 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    usedBySymbolId: string;
+    usedBySymbolId?: string;
     languageId: string;
     usedByTitle?: string;
     objectTypeHint?: string;
@@ -5086,15 +5110,21 @@ export class ProcessWriter {
     x?: number;
     y?: number;
   }) {
+    const usedBySymbolId = await this.satelliteSymbol(
+      args,
+      args.usedBySymbolId,
+      args.usedByTitle,
+      args.objectTypeHint ?? classifyUsedBy(args.usedByTitle ?? ""),
+    );
     const objectType =
       args.objectTypeHint ??
-      (await this.resolveSymbolObjectType(args.repositoryId, args.usedBySymbolId)) ??
+      (await this.resolveSymbolObjectType(args.repositoryId, usedBySymbolId)) ??
       "application";
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.usedBySymbolId,
+      satelliteSymbolId: usedBySymbolId,
       languageId: args.languageId,
       satelliteTitle: args.usedByTitle,
       objectType,
@@ -5129,21 +5159,26 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    controlsSymbolId: string;
+    controlsSymbolId?: string;
     languageId: string;
     controlsTitle?: string;
     edgeType?: string;
     x?: number;
     y?: number;
   }) {
+    const controlsSymbolId = await this.satelliteSymbol(
+      args,
+      args.controlsSymbolId,
+      args.controlsTitle,
+      "core_document",
+    );
     const objectType =
-      (await this.resolveSymbolObjectType(args.repositoryId, args.controlsSymbolId)) ??
-      "core_document";
+      (await this.resolveSymbolObjectType(args.repositoryId, controlsSymbolId)) ?? "core_document";
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.controlsSymbolId,
+      satelliteSymbolId: controlsSymbolId,
       languageId: args.languageId,
       satelliteTitle: args.controlsTitle,
       objectType,
@@ -5167,6 +5202,26 @@ export class ProcessWriter {
       ],
       nextSuggestedTools: ["review_process_model", "get_controlling_documents"],
     };
+  }
+
+  /** The symbol to link: the one named by id, or the one with the title, made if missing. */
+  private async satelliteSymbol(
+    args: { repositoryId: string; languageId: string },
+    symbolId: string | undefined,
+    title: string | undefined,
+    objectType: string,
+  ): Promise<string> {
+    if (symbolId) return symbolId;
+    if (!title?.trim()) {
+      throw new Error("Nothing was written to 2c8. Give the symbol id or the title.");
+    }
+    return this.resolveOrCreateSymbol({
+      repositoryId: args.repositoryId,
+      languageId: args.languageId,
+      title,
+      objectType,
+      cache: new Map(),
+    });
   }
 
   private async resolveSymbolObjectType(

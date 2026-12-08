@@ -35,17 +35,15 @@ async function fixture() {
     unlinkDocumentsFromSymbol: vi.fn().mockResolvedValue({}),
   };
   const quality = {
-    verifyDocumentLinks: vi
-      .fn()
-      .mockResolvedValue({
-        data: {
-          allPass: true,
-          truncated: false,
-          documentCount: 1,
-          checkedCount: 2,
-          languageIds: ["sv", "en"],
-        },
-      }),
+    verifyDocumentLinks: vi.fn().mockResolvedValue({
+      data: {
+        allPass: true,
+        truncated: false,
+        documentCount: 1,
+        checkedCount: 2,
+        languageIds: ["sv", "en"],
+      },
+    }),
   };
   const writeScope = { snapshot: vi.fn().mockReturnValue({ locked: true, repositoryId: "repo" }) };
   const client = {
@@ -79,6 +77,25 @@ describe("IMS document smoke", () => {
     );
     expect(writer.createProcessModel).not.toHaveBeenCalled();
     expect(documents.createOrReuseMtDocument).not.toHaveBeenCalled();
+  });
+
+  it("makes the document root and document type itself when they are missing", async () => {
+    const { ctx, documents, args } = await fixture();
+    const created = vi.fn().mockResolvedValue({});
+    Object.assign(documents, { createDocumentRoot: created, createDocumentType: created });
+    documents.listRoots.mockResolvedValue({ roots: [] });
+    documents.listTypes
+      .mockResolvedValueOnce({ documentTypes: [] })
+      .mockResolvedValue({ documentTypes: [{ uuid: "type" }] });
+    ctx.client.request = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ uuid: "description-type" }] })
+      .mockResolvedValueOnce({ data: [{ uuid: "sv", name: "Svenska" }] })
+      .mockResolvedValueOnce({ documents: [{ id: "doc" }] })
+      .mockRejectedValue(new TwoC8ApiError(404, "", "GET", "/fixture"));
+    const result = await run(ctx, args);
+    expect(result.data).toMatchObject({ passed: true, documentTypeIds: ["type"] });
+    expect(created).toHaveBeenCalledTimes(2);
   });
 
   it("checks reuse and every language and removes only its own fixture", async () => {

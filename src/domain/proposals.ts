@@ -1,10 +1,10 @@
 import type { MethodologyPack } from "../methodology/loader.js";
-import { titleLanguageChecks } from "../methodology/rules-engine.js";
 import {
-  classifyUsedBy,
   checkBusinessObjectValue,
   checkNaming,
+  classifyUsedBy,
   methodologyNotesForObject,
+  titleLanguageChecks,
 } from "../methodology/rules-engine.js";
 
 /** Node on the main FLOW spine (business object, activity, or rule/gateway). */
@@ -363,25 +363,40 @@ export function detailLevelAdvice(
   const signals: string[] = [];
   const few = lim.activitiesFew ?? 3;
   if (n >= toReview) signals.push(`${n} activities`);
-  else if (n > 0 && n <= few) signals.push(`only ${n} activities: the process may be cut too small or continue in the next part of the source`);
+  else if (n > 0 && n <= few)
+    signals.push(
+      `only ${n} activities: the process may be cut too small or continue in the next part of the source`,
+    );
   const withRole = activities.filter((a) => (a.performers ?? []).length > 0);
   if (withRole.length >= roleMin) {
     const count = new Map<string, number>();
-    for (const a of withRole) for (const p of new Set(a.performers)) count.set(p, (count.get(p) ?? 0) + 1);
+    for (const a of withRole)
+      for (const p of new Set(a.performers)) count.set(p, (count.get(p) ?? 0) + 1);
     const [role, k] = [...count.entries()].sort((x, y) => y[1] - x[1])[0] ?? ["", 0];
     if (role && k / withRole.length >= share) {
-      signals.push(`"${role}" performs ${k} of ${withRole.length} activities with a role, so few handovers between roles`);
+      signals.push(
+        `"${role}" performs ${k} of ${withRole.length} activities with a role, so few handovers between roles`,
+      );
     }
   }
   const echoes = namingChecks.filter((c) => c.pass === false && c.rule === "status-echo").length;
   if (boCount >= 3 && echoes >= Math.ceil(boCount / 2)) {
-    signals.push(`${echoes} of ${boCount} business objects echo the activity instead of naming a deliverable`);
+    signals.push(
+      `${echoes} of ${boCount} business objects echo the activity instead of naming a deliverable`,
+    );
   }
   if (!signals.length) return [];
   const hint =
     rule?.hint?.replace(/\s+/g, " ").trim() ??
     "Consider whether the level is too detailed (a warning, not an error). Raise the level or split into subprocesses.";
-  return [{ rule: "detail-level", title: processTitle, severity: rule?.severity ?? "warning", hint: `${signals.join("; ")}. ${hint}` }];
+  return [
+    {
+      rule: "detail-level",
+      title: processTitle,
+      severity: rule?.severity ?? "warning",
+      hint: `${signals.join("; ")}. ${hint}`,
+    },
+  ];
 }
 
 function buildNamingChecks(
@@ -1635,6 +1650,43 @@ function applyReuseHints(chain: ProposedChainNode[], reuseHints?: Record<string,
   }
 }
 
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const union = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])];
+
+/** What `activities` says is added to the activities rebuilt from `steps`; nothing is dropped. */
+function withDetails(
+  fromSteps: ProposedActivityDetail[],
+  sent: ProposedActivityDetail[],
+): ProposedActivityDetail[] {
+  const merged = fromSteps.map((activity) => {
+    const detail = sent.find((d) => sameTitle(d.title, activity.title));
+    if (!detail) return activity;
+    return {
+      ...detail,
+      title: activity.title,
+      performers: union(activity.performers, detail.performers),
+      controlledBy: union(activity.controlledBy, detail.controlledBy),
+      usedBy: union(activity.usedBy, detail.usedBy),
+    };
+  });
+  // Kept even without a step, so that apply can refuse them by name.
+  return [...merged, ...sent.filter((d) => !fromSteps.some((a) => sameTitle(a.title, d.title)))];
+}
+
+/** Activity details that no activity of the proposal would receive. */
+export function unplacedActivityDetails(proposal: ModelProposal): string[] {
+  const placed = [
+    ...(proposal.chain ?? []).filter((n) => n.kind === "activity").map((n) => n.title),
+    ...(proposal.branches ?? [])
+      .filter((b) => (b.toKind ?? "activity") === "activity")
+      .map((b) => b.toTitle),
+  ];
+  return (proposal.activities ?? [])
+    .filter((a) => a.performers?.length || a.controlledBy?.length || a.usedBy?.length)
+    .filter((a) => !placed.some((title) => sameTitle(title, a.title)))
+    .map((a) => a.title);
+}
+
 /**
  * Normalize legacy/hand-built proposals, then run the same finalize checks as text-to-model
  * (alternation, namingChecks, repairHints) when a methodology pack is provided.
@@ -1690,6 +1742,7 @@ export function normalizeProposal(proposal: ModelProposal, pack?: MethodologyPac
       }
     }
     applyReuseHints(chain, proposal.reuseHints);
+    activities = withDetails(activities, proposal.activities ?? []);
   }
 
   if (pack) {

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `propose_model_from_text` and `propose_model_from_document` return a `proposalId`; `apply_model_proposal` takes it, so a proposal need not be typed out again.
+- Write tools refuse arguments they do not know instead of dropping them. `apply_model_proposal` keeps `secondaryOutputs` and `activities` sent without a `chain`, refuses details for an activity the proposal does not have, and reports what it linked.
+- `set_activity_performer`, `set_activity_used_by` and `set_activity_controls` accept a title instead of a symbol id.
+- `link_document` and `update_titles` fail when a call would do nothing or use only part of its arguments.
+- `run_ims_document_smoke` creates a missing document root and document type itself.
+
 - `run_ims_document_smoke` starts the error of a failed precondition with "Nothing was written to 2c8." and names the tool that creates a missing type.
 
 - `create_repository` requires `languages` and, in the same call, creates the description type Beskrivning/Description connected to every model and symbol type, then reads both back. The call fails if the repository is not complete.

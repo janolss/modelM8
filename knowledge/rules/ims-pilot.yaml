@@ -8,17 +8,18 @@ summary: >
   documents-on-process, reuse-first and language rules as appropriate.
 steps:
   - >
-    Confirm the repository, available languages, document roots, document types and
-    description types. Check and set the write lock only if your client does not do it. Create missing types within the approved mandate.
-    Before creating the pilot, run run_ims_document_smoke with a readable sourceId and its exact
+    Skip this step when your client has already done the setup and given you the pilot model ID.
+    Otherwise confirm the repository and its languages. Check and set the write lock only if your
+    client does not do it. Before creating the pilot, run run_ims_document_smoke with a readable sourceId and its exact
     relativePath in the selected document folder, its documentRootKey and title. JAIne supplies
-    expectedSourceFile from the source manifest. Continue only when the test and cleanup pass;
+    expectedSourceFile from the source manifest. The test creates a missing document root and
+    document type itself. Continue only when the test and cleanup pass;
     inspect an interrupted or failed test before any retry. The source document is retained.
     Then use the approved process title to create_process_model without a custom body and use
     the returned model ID for all subsequent pilot operations.
   - >
     Use propose_model_from_text and validate the proposal against the sources and methodology.
-    Apply the proposal to the existing model ID with apply_model_proposal. Use model-scoped
+    Apply it to the existing model ID with apply_model_proposal and its proposalId. Use model-scoped
     modification tools for later corrections and read the model back after changes.
   - >
     To attach an MT document, first use link_document without a symbol or update fields to create

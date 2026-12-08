@@ -1,17 +1,21 @@
+import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { NOTHING_WRITTEN } from "../domain/ims-document-smoke.js";
 import {
   type ModelProposal,
   normalizeProposal,
   proposeModelFromDocument,
   proposeModelFromText,
+  unplacedActivityDetails,
 } from "../domain/proposals.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
+import { strictTools } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
-const proposedStepSchema = z.object({
+const proposedStepSchema = z.strictObject({
   title: z.string(),
   objectType: z.string(),
   performerTitle: z.string().optional(),
@@ -30,22 +34,23 @@ const chainKindSchema = z.preprocess(
     .describe('Exclusive choice is "or" (Regel Eller) — "gateway" is rejected/normalized to "or"'),
 );
 
-const chainNodeSchema = z.object({
+const chainNodeSchema = z.strictObject({
   kind: chainKindSchema,
   title: z.string(),
   objectType: z.string(),
   symbolId: uuid.optional().describe("Reuse existing symbol UUID (handoff / CATALOG)"),
 });
 
-const activityDetailSchema = z.object({
+const activityDetailSchema = z.strictObject({
   title: z.string(),
   performers: z.array(z.string()).default([]),
   controlledBy: z.array(z.string()).default([]),
   usedBy: z.array(z.string()).default([]),
   usedByTypes: z.record(z.string(), z.string()).optional(),
+  usedByTypeSource: z.record(z.string(), z.enum(["explicit", "guessed"])).optional(),
 });
 
-const branchSchema = z.object({
+const branchSchema = z.strictObject({
   fromTitle: z.string().describe("Vägval / or / decision title"),
   label: z.string().optional().describe("FLOW edge label, e.g. Ja / Nej"),
   toTitle: z.string(),
@@ -54,9 +59,13 @@ const branchSchema = z.object({
     z.enum(["businessObject", "activity", "or", "and", "process"]).optional(),
   ),
   objectType: z.string().optional(),
+  outputTitle: z.string().optional(),
+  secondaryOutputs: z.array(z.string()).optional(),
 });
 
-const proposalSchema = z.object({
+export const proposalSchema = z.strictObject({
+  proposalId: z.string().optional(),
+  secondaryOutputs: z.array(z.string()).optional(),
   modelType: z.string(),
   title: z.string(),
   processTitle: z.string().optional(),
@@ -76,24 +85,44 @@ const proposalSchema = z.object({
   methodologyNotes: z.array(z.string()).optional(),
   namingChecks: z
     .array(
-      z.object({
+      z.strictObject({
         title: z.string(),
         objectType: z.string(),
         pass: z.boolean(),
         hint: z.string().optional(),
+        rule: z.string().optional(),
       }),
     )
     .optional(),
   advisories: z
-    .array(z.object({ rule: z.string(), title: z.string(), severity: z.string(), hint: z.string() }))
+    .array(
+      z.strictObject({
+        rule: z.string(),
+        title: z.string(),
+        severity: z.string(),
+        hint: z.string(),
+      }),
+    )
     .optional()
-    .describe("Warnings to consider (e.g. detail-level), not errors to fix; they do not block apply"),
+    .describe(
+      "Warnings to consider (e.g. detail-level), not errors to fix; they do not block apply",
+    ),
   repairHints: z.array(z.string()).optional(),
   suggestedPrefixedText: z.string().optional(),
   nextSuggestedTools: z.array(z.string()).optional(),
 });
 
+/** Proposals this process has made, so that apply need not have them typed out again. */
+const MAX_KEPT_PROPOSALS = 20;
+
 export function registerProposeTools(server: McpServer, ctx: ToolContext): void {
+  const kept = new Map<string, ModelProposal>();
+  const keep = (proposal: ModelProposal) => {
+    const proposalId = randomUUID();
+    kept.set(proposalId, proposal);
+    if (kept.size > MAX_KEPT_PROPOSALS) kept.delete(kept.keys().next().value!);
+    return { proposalId, ...proposal };
+  };
   server.registerTool(
     "propose_model_from_text",
     {
@@ -111,7 +140,9 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       },
     },
     async ({ text, modelType, language }) =>
-      runTool(async () => proposeModelFromText(ctx.pack, text, modelType ?? "process", language)),
+      runTool(async () =>
+        keep(proposeModelFromText(ctx.pack, text, modelType ?? "process", language)),
+      ),
   );
 
   server.registerTool(
@@ -125,7 +156,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
         sourceUrl: z.string().optional(),
       },
     },
-    async (args) => runTool(async () => proposeModelFromDocument(ctx.pack, args)),
+    async (args) => runTool(async () => keep(proposeModelFromDocument(ctx.pack, args))),
   );
 
   server.registerTool(
@@ -172,15 +203,16 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
   );
 
   if (ctx.writer) {
-    server.registerTool(
+    strictTools(server).registerTool(
       "apply_model_proposal",
       {
         description:
-          "Apply proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. Pass proposal.reuseHints { title→symbolId } or chain[].symbolId from CATALOG to reuse handoff BOs (avoids ZZ_ orphans).",
+          "Apply a proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Pass proposalId from propose_model_from_text/document — do not type the proposal out again; to change it, propose again with corrected text. Send proposal only for one you built by hand. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. reuseHints { title→symbolId } reuses CATALOG symbols (avoids ZZ_ orphans).",
         inputSchema: {
           repositoryId,
           languageId,
-          proposal: proposalSchema,
+          proposalId: uuid.optional().describe("Id returned by propose_model_from_text/document"),
+          proposal: proposalSchema.optional().describe("Only when there is no proposalId"),
           reuseHints: z
             .record(z.string(), uuid)
             .optional()
@@ -193,16 +225,30 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       },
       async (args) =>
         runMutatingTool(ctx, args.repositoryId, () => {
+          if (Boolean(args.proposalId) === Boolean(args.proposal)) {
+            throw new Error(`${NOTHING_WRITTEN} Send either proposalId or proposal.`);
+          }
+          const source = args.proposalId
+            ? kept.get(args.proposalId)
+            : (args.proposal as ModelProposal);
+          if (!source) {
+            throw new Error(
+              `${NOTHING_WRITTEN} Unknown proposalId. Call propose_model_from_text again and use the new id.`,
+            );
+          }
           const proposal = normalizeProposal(
             {
-              ...(args.proposal as ModelProposal),
-              reuseHints: {
-                ...((args.proposal as ModelProposal).reuseHints ?? {}),
-                ...(args.reuseHints ?? {}),
-              },
+              ...source,
+              reuseHints: { ...(source.reuseHints ?? {}), ...(args.reuseHints ?? {}) },
             },
             ctx.pack,
           );
+          const unplaced = unplacedActivityDetails(proposal);
+          if (unplaced.length) {
+            throw new Error(
+              `${NOTHING_WRITTEN} activities names ${unplaced.map((t) => `"${t}"`).join(", ")}, which is no activity of the proposal, so its roles, systems and documents would be lost.`,
+            );
+          }
           return ctx.writer!.applyProposal({
             repositoryId: args.repositoryId,
             languageId: args.languageId,

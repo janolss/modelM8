@@ -1,16 +1,53 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
-import { runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
+import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { completeRepository } from "../domain/repository-setup.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
+import { strictTools } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
-export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
+/** Title given beside a full body: it fills the language the body does not name. */
+function withTitle(
+  body: Record<string, unknown>,
+  languageId: string,
+  title: string,
+): Record<string, unknown> {
+  const titles = (body.titles ?? {}) as Record<string, unknown>;
+  return { ...body, titles: { [languageId]: { title }, ...titles } };
+}
+
+/** link_document does one of three things; refuse a call part of which none of them would use. */
+function refuseIgnoredDocumentArguments(args: {
+  symbolId?: string;
+  documentIds?: string[];
+  documentRootKey?: string;
+  relativePath?: string;
+  createDocumentBody?: unknown;
+  updateDocumentId?: string;
+  updateDocumentBody?: unknown;
+}): void {
+  const refuse = (why: string) => {
+    throw new Error(`${NOTHING_WRITTEN} ${why}`);
+  };
+  const creates = Boolean(args.createDocumentBody || args.documentRootKey || args.relativePath);
+  const updates = Boolean(args.updateDocumentId || args.updateDocumentBody);
+  const attaches = Boolean(args.symbolId && args.documentIds?.length);
+  if (updates && !(args.updateDocumentId && args.updateDocumentBody))
+    refuse("updateDocumentId and updateDocumentBody go together.");
+  if (creates && updates) refuse("Create a document and update one in separate calls.");
+  if (args.documentIds?.length && !args.symbolId) refuse("documentIds needs symbolId.");
+  if (args.symbolId && !creates && !args.documentIds?.length)
+    refuse("symbolId needs documentIds, or a document to create.");
+  if (!creates && !updates && !attaches) refuse("There is nothing to create, update or link.");
+}
+
+export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
+  const server = strictTools(mcp);
   if (!ctx.writer) {
     return;
   }
@@ -267,6 +304,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               [args.languageId]: { title: args.title },
             },
           };
+        } else if (args.title && args.languageId) {
+          body = withTitle(body, args.languageId, args.title);
         }
         return ctx.documents.createDocumentType(args.repositoryId, body);
       }),
@@ -379,6 +418,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             },
           };
         }
+        if (args.body && args.title && args.languageId) {
+          body = withTitle(body, args.languageId, args.title);
+        }
         if (args.connectedTo?.length) {
           body.connectedTo = args.connectedTo.map((c) => ({
             type: c.type,
@@ -463,9 +505,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             repositoryId: args.repositoryId,
             modelId: args.modelId,
           },
-          body: args.body ?? {
+          body: {
             ...(args.message !== undefined ? { message: args.message } : {}),
             ...(args.workflowState !== undefined ? { workflowState: args.workflowState } : {}),
+            ...(args.body ?? {}),
           },
         }),
       ),
@@ -493,9 +536,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             repositoryId: args.repositoryId,
             modelId: args.modelId,
           },
-          body: args.body ?? {
+          body: {
             ...(args.message !== undefined ? { message: args.message } : {}),
             ...(args.workflowState !== undefined ? { workflowState: args.workflowState } : {}),
+            ...(args.body ?? {}),
           },
         }),
       ),
@@ -640,7 +684,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        performerSymbolId: uuid,
+        performerSymbolId: uuid
+          .optional()
+          .describe(
+            "Existing symbol. Omit and give performerTitle: the symbol is reused or created.",
+          ),
         languageId,
         performerTitle: z.string().optional(),
         edgeType: z.string().optional().describe("Defaults to raciresponsible"),
@@ -661,7 +709,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        usedBySymbolId: uuid,
+        usedBySymbolId: uuid
+          .optional()
+          .describe("Existing symbol. Omit and give usedByTitle: the symbol is reused or created."),
         languageId,
         usedByTitle: z.string().optional(),
         objectTypeHint: z
@@ -685,7 +735,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        controlsSymbolId: uuid,
+        controlsSymbolId: uuid
+          .optional()
+          .describe(
+            "Existing symbol. Omit and give controlsTitle: the symbol is reused or created.",
+          ),
         languageId,
         controlsTitle: z.string().optional(),
         edgeType: z.string().optional().describe("Defaults to controls"),
@@ -953,6 +1007,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     },
     async (args) =>
       runMutatingTool(ctx, args.repositoryId, async () => {
+        refuseIgnoredDocumentArguments(args);
         const results: Record<string, unknown> = {};
         let linked = false;
 
@@ -1026,6 +1081,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               "Existing MT document with the same absolute content URL was reused — no new UUID minted.";
           }
           const createdId = upsert.documentId;
+          if (!createdId && args.symbolId) {
+            throw new Error("The document got no id, so it was not linked to the symbol.");
+          }
           if (createdId && args.symbolId) {
             results.linked = await ctx.documents.linkDocumentsToSymbol({
               repositoryId: args.repositoryId,

@@ -36,19 +36,45 @@ export async function runImsDocumentSmoke(ctx: Context, args: Args) {
   }
 }
 
+function folderOf(file: string, relativePath: string): string | undefined {
+  const normal = file.replaceAll("\\", "/");
+  const tail = `/${relativePath.replaceAll("\\", "/")}`;
+  return normal.endsWith(tail) ? normal.slice(0, -tail.length) : undefined;
+}
+
+async function documentTypeTitles(ctx: Context, repositoryId: string) {
+  const page = await ctx.client.request<
+    { data?: Array<{ uuid?: string; name?: string }> } | Array<{ uuid?: string; name?: string }>
+  >({ path: "/api/v1/repositories/{repositoryId}/languages", pathParams: { repositoryId } });
+  const languages = Array.isArray(page) ? page : (page.data ?? []);
+  return Object.fromEntries(
+    languages.flatMap((language) =>
+      language.uuid
+        ? [
+            [
+              language.uuid,
+              {
+                title: language.name?.toLowerCase() === "svenska" ? "Dokument" : "Document",
+                translated: true,
+              },
+            ],
+          ]
+        : [],
+    ),
+  );
+}
+
 async function smoke(ctx: Context, args: Args, startWriting: () => void) {
   const { repositoryId, documentRootKey, relativePath, title } = args;
   const scope = ctx.writeScope.snapshot();
   if (!scope.locked || scope.repositoryId !== repositoryId)
     throw new Error("Target repository must be locked before document smoke");
   const { roots } = await ctx.documents.listRoots(repositoryId);
-  const root = roots.find((item) => item.key === documentRootKey);
-  if (!root?.value) throw new Error("The requested document root is unavailable");
-  const { documentTypes } = await ctx.documents.listTypes(repositoryId);
-  if (!documentTypes.some((type) => type.uuid))
-    throw new Error(
-      "No document type with an ID is available. Create one with create_document_type.",
-    );
+  const existingRoot = roots.find((item) => item.key === documentRootKey);
+  // Without the root, the selected file says where it is: its path minus relativePath.
+  const rootValue = existingRoot?.value ?? folderOf(args.expectedSourceFile, relativePath);
+  if (!rootValue) throw new Error("The requested document root is unavailable");
+  let { documentTypes } = await ctx.documents.listTypes(repositoryId);
   const languageIds = await ctx.documents.listLanguageIds(repositoryId);
   if (!languageIds.length) throw new Error("No repository language is available");
   const descriptions = await ctx.client.request<unknown>({
@@ -70,7 +96,7 @@ async function smoke(ctx: Context, args: Args, startWriting: () => void) {
     throw new Error(
       "No description type with an ID is available. Create one with create_description_type.",
     );
-  const absoluteUrl = joinRootValueAndRelativePath(root.value, relativePath);
+  const absoluteUrl = joinRootValueAndRelativePath(rootValue, relativePath);
   if (!absoluteUrl.startsWith("file:///"))
     throw new Error("Document smoke requires a local source file");
   const actualFile = await realpath(fileURLToPath(absoluteUrl));
@@ -88,9 +114,26 @@ async function smoke(ctx: Context, args: Args, startWriting: () => void) {
     return hash.digest("hex") === args.expectedSourceSha256;
   }
   if (!(await sourceMatches())) throw new Error("Document source has changed since import");
+  if (!existingRoot) {
+    startWriting();
+    await ctx.documents.createDocumentRoot(repositoryId, {
+      key: documentRootKey,
+      value: rootValue,
+      titles: Object.fromEntries(languageIds.map((id) => [id, { title: documentRootKey }])),
+    });
+  }
+  if (!documentTypes.some((type) => type.uuid)) {
+    startWriting();
+    await ctx.documents.createDocumentType(repositoryId, {
+      titles: await documentTypeTitles(ctx, repositoryId),
+    });
+    ({ documentTypes } = await ctx.documents.listTypes(repositoryId));
+    if (!documentTypes.some((type) => type.uuid))
+      throw new Error("The document type was not found after it was created");
+  }
   const titles = Object.fromEntries(languageIds.map((id) => [id, title]));
   const body = buildAbsoluteDocumentBody({
-    documentRootValue: root.value,
+    documentRootValue: rootValue,
     relativePath,
     title,
     languageId: languageIds[0],
