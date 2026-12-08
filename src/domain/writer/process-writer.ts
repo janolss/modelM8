@@ -3893,44 +3893,37 @@ export class ProcessWriter {
 
   async createRepository(args: {
     name: string;
-    languages?: Array<{ name: string; locale: string; default?: boolean }>;
+    languages: Array<{ name: string; locale: string; default?: boolean }>;
     template?: boolean;
     owner?: string;
     directory?: string;
     colorScheme?: string;
     body?: Record<string, unknown>;
   }) {
-    const languages = args.languages ?? [
-      {
-        name: "Svenska",
-        locale: "sv_SE",
-        default: true,
-      },
-    ];
+    // The first language is the default unless another says so.
+    const marked = args.languages.some((language) => language.default);
+    const languages = args.languages.map((language, index) =>
+      !marked && index === 0 ? { ...language, default: true } : language,
+    );
     const created = await this.client.request({
       method: "POST",
       path: "/api/v1/repositories",
       body: {
+        ...args.body,
         name: args.name,
         template: args.template ?? false,
         languages,
         ...(args.owner ? { owner: args.owner } : {}),
         ...(args.directory ? { directory: args.directory } : {}),
         ...(args.colorScheme ? { colorScheme: args.colorScheme } : {}),
-        ...args.body,
       },
     });
     return {
       data: created,
       methodologyNotes: [
-        "Repository created. List languages via list_languages before writing titles.",
+        "Repository created with its languages and the description type Beskrivning/Description.",
       ],
-      nextSuggestedTools: [
-        "list_languages",
-        "list_allowed_types",
-        "propose_model_from_text",
-        "apply_model_proposal",
-      ],
+      nextSuggestedTools: ["list_allowed_types", "propose_model_from_text", "apply_model_proposal"],
     };
   }
 

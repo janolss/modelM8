@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `run_ims_document_smoke` starts the error of a failed precondition with "Nothing was written to 2c8." and names the tool that creates a missing type.
+
+- `create_repository` requires `languages` and, in the same call, creates the description type Beskrivning/Description connected to every model and symbol type, then reads both back. The call fails if the repository is not complete.
+
 - New activities `overview` and `writeControl`: rules for process maps, and for the write scope and deleting, are marked with them so that a client can leave them out of work that does not need them. The instructions every client gets are unchanged.
 
 - `get_repository` is a basic `model` tool, and `ims-pilot` asks for the write lock only from clients that do not manage it.

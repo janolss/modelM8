@@ -71,6 +71,16 @@ const run = (ctx: unknown, args: Parameters<typeof runImsDocumentSmoke>[1]) =>
   runImsDocumentSmoke(ctx as Parameters<typeof runImsDocumentSmoke>[0], args);
 
 describe("IMS document smoke", () => {
+  it("says that nothing was written when a precondition fails", async () => {
+    const { ctx, writer, documents, args } = await fixture();
+    ctx.client.request = vi.fn().mockResolvedValue({ data: [] });
+    await expect(run(ctx, args)).rejects.toThrow(
+      /^Nothing was written to 2c8\. No description type .*create_description_type/,
+    );
+    expect(writer.createProcessModel).not.toHaveBeenCalled();
+    expect(documents.createOrReuseMtDocument).not.toHaveBeenCalled();
+  });
+
   it("checks reuse and every language and removes only its own fixture", async () => {
     const { ctx, writer, documents, quality, args } = await fixture();
     const result = await run(ctx, args);

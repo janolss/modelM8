@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
+import { completeRepository } from "../domain/repository-setup.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
@@ -60,7 +61,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     "create_repository",
     {
       description:
-        "Create a new 2c8 repository (POST /repositories). Use for sandboxes such as 'Utveckling MCP'. " +
+        "Create a new 2c8 repository with its languages and the description type Beskrivning/Description " +
+        "for every model and symbol, in one call. Use for sandboxes such as 'Utveckling MCP'. " +
         "When write scope is unlocked and auto-lock is enabled, locks mutating tools to the new repositoryId.",
       inputSchema: {
         name: z.string().min(1),
@@ -72,8 +74,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               default: z.boolean().optional(),
             }),
           )
-          .optional()
-          .describe("Defaults to Svenska sv_SE"),
+          .min(1)
+          .describe(
+            "Every language of the repository, e.g. Svenska sv_SE and English en_GB. The first is the default.",
+          ),
         template: z.boolean().optional(),
         owner: uuid.optional(),
         directory: uuid.optional(),
@@ -100,33 +104,43 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           body: args.body,
         });
         const createdId = extractCreatedRepositoryId(result.data);
+        if (!createdId) {
+          throw new Error(
+            `Repository "${args.name}" was created but its id could not be read, so it is not complete.`,
+          );
+        }
+        let setup: Awaited<ReturnType<typeof completeRepository>>;
+        try {
+          setup = await ctx.writeScope.whileCreating(createdId, () =>
+            completeRepository(ctx.client, createdId, args.languages),
+          );
+        } catch (error) {
+          throw new Error(
+            `Repository "${args.name}" (${createdId}) was created but is not complete: ` +
+              (error instanceof Error ? error.message : String(error)),
+          );
+        }
         let writeScope = ctx.writeScope.snapshot();
         const notes = [...(result.methodologyNotes ?? [])];
-        if (createdId) {
-          const locked = ctx.writeScope.tryAutoLockOnCreate({
-            repositoryId: createdId,
-            repositoryName: args.name,
-          });
-          writeScope = ctx.writeScope.snapshot();
-          if (locked) {
-            notes.push(
-              `Write scope auto-locked to ${createdId} (${args.name}). ` +
-                "Mutating tools reject other repositoryIds until unlock/restart.",
-            );
-          } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
-            notes.push(
-              `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
-                "Unlock before using the new repo for writes.",
-            );
-          }
-        } else {
+        const locked = ctx.writeScope.tryAutoLockOnCreate({
+          repositoryId: createdId,
+          repositoryName: args.name,
+        });
+        writeScope = ctx.writeScope.snapshot();
+        if (locked) {
           notes.push(
-            "Repository created but id could not be parsed for auto-lock. " +
-              "Call lock_write_repository with the new repositoryId before writes.",
+            `Write scope auto-locked to ${createdId} (${args.name}). ` +
+              "Mutating tools reject other repositoryIds until unlock/restart.",
+          );
+        } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
+          notes.push(
+            `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
+              "Unlock before using the new repo for writes.",
           );
         }
         return {
           ...result,
+          ...setup,
           writeScope,
           methodologyNotes: notes,
           nextSuggestedTools: ["get_write_scope", ...(result.nextSuggestedTools ?? [])],

@@ -10,19 +10,33 @@ type Context = Pick<ToolContext, "client" | "documents" | "quality" | "writeScop
   writer: NonNullable<ToolContext["writer"]>;
 };
 
+/** Starts the error of a call that failed before its first write, so a client need not reconcile. */
+export const NOTHING_WRITTEN = "Nothing was written to 2c8.";
+
+type Args = {
+  repositoryId: string;
+  documentRootKey: string;
+  relativePath: string;
+  title: string;
+  expectedSourceFile: string;
+  expectedSourceSha256: string;
+  probeId?: string;
+};
+
 /** A bounded temporary fixture. Existing or newly created source documents are never deleted. */
-export async function runImsDocumentSmoke(
-  ctx: Context,
-  args: {
-    repositoryId: string;
-    documentRootKey: string;
-    relativePath: string;
-    title: string;
-    expectedSourceFile: string;
-    expectedSourceSha256: string;
-    probeId?: string;
-  },
-) {
+export async function runImsDocumentSmoke(ctx: Context, args: Args) {
+  let writing = false;
+  try {
+    return await smoke(ctx, args, () => {
+      writing = true;
+    });
+  } catch (error) {
+    if (writing) throw error;
+    throw new Error(`${NOTHING_WRITTEN} ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function smoke(ctx: Context, args: Args, startWriting: () => void) {
   const { repositoryId, documentRootKey, relativePath, title } = args;
   const scope = ctx.writeScope.snapshot();
   if (!scope.locked || scope.repositoryId !== repositoryId)
@@ -32,7 +46,9 @@ export async function runImsDocumentSmoke(
   if (!root?.value) throw new Error("The requested document root is unavailable");
   const { documentTypes } = await ctx.documents.listTypes(repositoryId);
   if (!documentTypes.some((type) => type.uuid))
-    throw new Error("No document type with an ID is available");
+    throw new Error(
+      "No document type with an ID is available. Create one with create_document_type.",
+    );
   const languageIds = await ctx.documents.listLanguageIds(repositoryId);
   if (!languageIds.length) throw new Error("No repository language is available");
   const descriptions = await ctx.client.request<unknown>({
@@ -50,7 +66,10 @@ export async function runImsDocumentSmoke(
   const descriptionTypeIds = entries
     .map((item) => item?.uuid)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
-  if (!descriptionTypeIds.length) throw new Error("No description type with an ID is available");
+  if (!descriptionTypeIds.length)
+    throw new Error(
+      "No description type with an ID is available. Create one with create_description_type.",
+    );
   const absoluteUrl = joinRootValueAndRelativePath(root.value, relativePath);
   if (!absoluteUrl.startsWith("file:///"))
     throw new Error("Document smoke requires a local source file");
@@ -94,6 +113,7 @@ export async function runImsDocumentSmoke(
   const cleanupErrors: string[] = [];
   let modelAbsent = false;
   let symbolAbsent = false;
+  startWriting();
   try {
     const model = await ctx.writer.createProcessModel({
       repositoryId,
