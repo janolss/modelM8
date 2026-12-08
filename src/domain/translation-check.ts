@@ -143,15 +143,17 @@ export function translationFindings(check: TranslationCheck): ReviewFinding[] {
       },
     ];
   }
-  return check.untranslated.map((u) => ({
-    id: "untranslated-title",
-    severity: "warning",
-    category: "translation",
-    message:
-      u.reason === "missing"
-        ? `${u.kind} "${u.title}" has no title in ${u.language}.`
-        : `${u.kind} "${u.title}" is identical in ${u.language} and the default language.`,
-    suggestion: `update_titles (${u.kind}Id ${u.id}) with real text for each language; a proper name that is the same everywhere goes in unchangedTitles.`,
-    titles: [u.title],
-  }));
+  if (!check.untranslated.length) return [];
+  // One finding: the objects and their ids are listed once, in translations.untranslated.
+  return [
+    {
+      id: "untranslated-title",
+      severity: "warning",
+      category: "translation",
+      message: `${check.untranslated.length} title(s) are missing or identical to the default language; see translations.untranslated.`,
+      suggestion:
+        "update_titles (items) with the ids in translations.untranslated and real text for each language; a proper name that is the same everywhere goes in unchangedTitles.",
+      titles: [...new Set(check.untranslated.map((u) => u.title))],
+    },
+  ];
 }

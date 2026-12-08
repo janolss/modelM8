@@ -37,7 +37,10 @@ it("a title mirrored to the default language is untranslated", async () => {
     ["a", "sv", "same-as-default"],
     ["b", "en", "missing"],
   ]);
-  expect(translationFindings(check).length).toBe(2);
+  // One finding for all of them; the ids are in `untranslated`.
+  expect(translationFindings(check).map((f) => f.titles)).toEqual([
+    ["Planera revision", "Revisionsplan"],
+  ]);
 });
 
 it("declared proper names pass and are listed", async () => {
