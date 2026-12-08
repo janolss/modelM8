@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Method: how to model a result that the source says is recorded in minutes, a report or a record. `get_repository` is a basic `model` tool, and `ims-pilot` asks for the write lock only from clients that do not manage it.
+- `get_repository` is a basic `model` tool, and `ims-pilot` asks for the write lock only from clients that do not manage it.
 
 - Document tools are basic tools for `documents` work, so a client that loads tools by activity has them from the start. `source-fidelity` is listed for `design` only; modelling gets it inside `document-to-model`.
 

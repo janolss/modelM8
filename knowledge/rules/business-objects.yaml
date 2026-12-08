@@ -35,14 +35,6 @@ rules:
       Do not name a business object as a past-participle status of the previous
       activity (e.g. activity "Godkänna X" → BO "Godkänd X"). Name the value,
       artefact or capability the activity produces.
-  - id: bo-recorded-result
-    severity: info
-    description: >
-      When the source says a result is recorded (minutes, report, record), the business object is
-      what is recorded ('Beslut och åtgärder'), not the document and not 'Dokumenterade …'.
-      Recording or filing it belongs to the activity that produces the result, with the record as
-      a document there. It is an activity of its own only when the source describes further work
-      in it that creates something new. Propose early and let the checks judge the names.
   - id: bo-explains-purpose
     severity: info
     description: >
