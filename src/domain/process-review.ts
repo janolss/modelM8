@@ -386,7 +386,7 @@ export function reviewProcessCanvas(args: {
           category: "methodology",
           message: `Activity "${a.title ?? "?"}" has no RACI_RESPONSIBLE performer modelled.`,
           suggestion:
-            "Fine when the source (a document) does not say who performs the step: do not invent one. When the performer is known, place the role under the activity and link it with set_activity_performer (one placement per activity).",
+            "Fine when the source (a document), including its roles table, does not say who does this step's work: do not invent one. When the performer is known, place the role under the activity and link it with set_activity_performer (one placement per activity).",
           titles: [a.title ?? ""],
           vertexIds: a.vertexId ? [a.vertexId] : [],
         });

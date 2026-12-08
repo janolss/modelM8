@@ -36,11 +36,10 @@ steps:
     Take the activities from the source's own steps, in its order. There is no fixed number; a
     process can continue over parts of the source. Do not split a step or add unnamed steps.
   - >
-    A performer is not required. Write 'ansvarig: <role>' only when the source says who performs
-    the step, with the role names as written, one name per symbol; 'A / B' or 'A and B' is two
-    roles, so list both ('ansvarig: A, B'). A roles-and-responsibilities table that does not tie a
-    role to the step is not enough: leave 'ansvarig' out. Never infer a role and never write a
-    placeholder.
+    A performer is not required. Write 'ansvarig: <role>' when the step, or a role's listed
+    responsibility, names its work ('quotations' -> quotation step; 'oversight' names no step).
+    Only role names the sources use, as written: never make one up or rename it. One per
+    symbol: 'A / B' is two ('ansvarig: A, B'). No placeholders.
   - >
     After each activity write the business object it creates: the value or deliverable that
     carries the work on, never the activity as a participle and never 'Resultat av'.

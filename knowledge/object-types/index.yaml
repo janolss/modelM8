@@ -14,7 +14,8 @@ objectTypes:
     usage: >
       Planned event within a process. In reality every activity has a performer. When a model
       is made from a document, a performer is modelled only if the document describes it (role,
-      position or organisation, with RACI_RESPONSIBLE); if it does not, the performer is left
+      position or organisation, with RACI_RESPONSIBLE), in the step itself or in a roles table
+      whose listed responsibility names the step's work; if it does not, the performer is left
       out and never invented. When a person asks directly, the performer they name is modelled.
       Inherits input from its process and always creates a result.
     descriptionGuidance: >

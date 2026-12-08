@@ -81,7 +81,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-5",
     activities: ["design", "model"],
-    text: `5. Every activity has a performer in reality, and a performer is modelled when it is known: a role/position/organisation via RACI_RESPONSIBLE (raciresponsible); placement alone is not ownership. When making a model from a document, model a performer only if the document says who performs the step — leave it out otherwise, never infer one and never use a placeholder. When the user asks directly, do what they ask.
+    text: `5. Every activity has a performer in reality, and a performer is modelled when it is known: a role/position/organisation via RACI_RESPONSIBLE (raciresponsible); placement alone is not ownership. When making a model from a document, model a performer only if the document says who does the step's work (in the step, or in a roles table whose listed responsibility names it) — leave it out otherwise, never infer one and never use a placeholder. When the user asks directly, do what they ask.
 `,
   },
   {

@@ -16,7 +16,7 @@ summary: >
 guidance:
   - "(Document case only; a direct request from a person is its own source.) Model only what the source states. A step, performer, system, document or relation the source does not name is left out."
   - "Do not infer from what seems reasonable, from the type of business or from how similar models look. 'Probably', 'usually' and 'must be' are not sources."
-  - "A general section (a roles table, a policy list, a glossary) is not a statement about a particular step. It supports a link only where the source ties the two together."
+  - "A general section (a roles table, a policy list, a glossary) is not a statement about a particular step. It supports a link only where it ties the two together, as when a role's listed responsibility names the step's work."
   - "Never fill a gap with a placeholder ('Ej angiven', 'Not specified', 'TBD'). Leave the symbol or field out and report the gap."
   - "Translating or shortening a title is not inventing. Adding a step, a performer, a system or a relation is."
   - "When the source is unclear or contradicts itself, keep what is stated, leave the unclear part out, and report it."
@@ -26,7 +26,9 @@ examples:
   - source: "Säljaren registrerar förfrågan i CRM."
     model: "Aktivitet: Registrera förfrågan — ansvarig: Säljaren — används: CRM"
   - source: "Ta fram offert. (A roles table elsewhere says 'Account Manager: quotations'.)"
-    model: "Aktivitet: Ta fram offert  (no performer: the step does not name one)"
+    model: "Aktivitet: Ta fram offert — ansvarig: Account Manager"
+  - source: "Ta fram offert. (A roles table elsewhere says 'CSO: sales process oversight'.)"
+    model: "Aktivitet: Ta fram offert  (oversight names no step)"
   - source: "The practice mentions a quality policy in the introduction only."
     model: "No Styrdokument line on the activities; the policy can be linked on the process symbol."
 agentChecklist:

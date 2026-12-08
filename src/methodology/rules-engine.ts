@@ -422,7 +422,7 @@ export function methodologyNotesForObject(pack: MethodologyPack, objectType: str
   }
   if (def.id === "activity") {
     notes.push(
-      "Model a performer (role, position or organisation) when it is known. From a document: only if the document says who performs the step, never invented. When the user asks directly, do as they ask.",
+      "Model a performer (role, position or organisation) when it is known. From a document: only if the document says who does the step's work (in the step, or in a roles table whose listed responsibility names it), never invented. When the user asks directly, do as they ask.",
     );
   }
   return notes.filter(Boolean);
