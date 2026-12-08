@@ -26,6 +26,19 @@ describe("activity index", () => {
     }
   });
 
+  it("does not name a topic for an activity that another topic already carries it to", () => {
+    const pack = loadMethodologyPack();
+    for (const activity of Object.keys(ACTIVITIES)) {
+      const topics = ACTIVITY_METHODS.filter((m) => m.activities.includes(activity as never));
+      const carried = topics.flatMap((m) =>
+        ((getMethodologyTopic(pack, m.topic) as { parts?: Array<{ topic: string }> }).parts ?? [])
+          .map((part) => part.topic)
+          .filter((topic) => topic !== m.topic),
+      );
+      for (const { topic } of topics) expect(carried, activity).not.toContain(topic);
+    }
+  });
+
   it("marks basic tools by activity", () => {
     expect(baseFor("apply_model_proposal")).toEqual(["model"]);
     expect(baseFor("get_matrix")).toEqual([]);

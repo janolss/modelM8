@@ -46,9 +46,6 @@ const USAGE_SCAN_CONCURRENCY = 6;
 const HR_MODEL_QUERY_CONCURRENCY = 4;
 
 export class ProcessReader {
-  /** Per-instance request cache for symbol fetches within one reader usage. */
-  private readonly symbolCache = new Map<string, SymbolView>();
-
   constructor(private readonly client: TwoC8Client) {}
 
   /** Shared model+canvas fetch — avoids double GETs when overview and flow run together. */
@@ -1509,15 +1506,14 @@ export class ProcessReader {
     const missing: string[] = [];
     const symbols: Array<Record<string, unknown>> = [];
 
-    const toFetch = unique.filter((id) => {
-      const cacheKey = `${args.repositoryId}:${id}`;
-      return !this.symbolCache.has(cacheKey);
-    });
+    // Fetched for this call only: the reader lives as long as the server, and a symbol's
+    // titles and documents change between calls.
+    const fetched = new Map<string, SymbolView>();
 
     // Parallel fetch with modest concurrency
     const concurrency = 8;
-    for (let i = 0; i < toFetch.length; i += concurrency) {
-      const chunk = toFetch.slice(i, i + concurrency);
+    for (let i = 0; i < unique.length; i += concurrency) {
+      const chunk = unique.slice(i, i + concurrency);
       await Promise.all(
         chunk.map(async (symbolId) => {
           try {
@@ -1529,7 +1525,7 @@ export class ProcessReader {
               },
               query: { projection: "ALL" },
             });
-            this.symbolCache.set(`${args.repositoryId}:${symbolId}`, symbol);
+            fetched.set(symbolId, symbol);
           } catch {
             missing.push(symbolId);
           }
@@ -1538,7 +1534,7 @@ export class ProcessReader {
     }
 
     for (const id of unique) {
-      const cached = this.symbolCache.get(`${args.repositoryId}:${id}`);
+      const cached = fetched.get(id);
       if (!cached) {
         if (!missing.includes(id)) {
           missing.push(id);

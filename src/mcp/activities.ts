@@ -41,7 +41,18 @@ const BASE_TOOLS: Record<Activity, string[]> = {
     "update_titles",
     "set_step_io",
   ],
-  documents: ["run_ims_document_smoke", "link_documents_to_exclusive_model_symbol"],
+  documents: [
+    "run_ims_document_smoke",
+    "link_documents_to_exclusive_model_symbol",
+    "link_document",
+    "get_object_documents",
+    "verify_document_links",
+    "create_document_root",
+    "create_document_type",
+    "list_document_roots",
+    "list_document_types",
+    "list_description_types",
+  ],
   review: [
     "find_models",
     "describe_process",
@@ -55,7 +66,8 @@ const BASE_TOOLS: Record<Activity, string[]> = {
 
 /** Methodology topics a client should give the agent before doing an activity. */
 export const ACTIVITY_METHODS: Array<{ topic: string; activities: Activity[] }> = [
-  { topic: "source-fidelity", activities: ["design", "model"] },
+  // For modelling it is already a part of document-to-model; listed once, sent once.
+  { topic: "source-fidelity", activities: ["design"] },
   { topic: "document-to-model", activities: ["model"] },
   { topic: "ims-pilot", activities: ["scoped"] },
 ];

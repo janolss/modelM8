@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Document tools are basic tools for `documents` work, so a client that loads tools by activity has them from the start. `source-fidelity` is listed for `design` only; modelling gets it inside `document-to-model`.
+
 - `review_process_model` reports titles that are missing or identical across the repository languages (`translations`, and a warning per title). Real proper names are declared with `unchangedTitles`. `list_untranslated_symbols` is a basic review tool.
 
 - Activity marking for clients with little context: tools carry `_meta["modelm8/baseFor"]`, and `get_methodology` topic `activity-index` returns the server instructions in blocks marked by kind of 2c8 work, with the methodology topics and repository reads each kind needs. The server instructions themselves are unchanged.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A symbol read after a document link or a title change shows the new state; the reader no longer keeps symbols between calls.
 - Prefixed propose: `Output:` / `Business object:` flush in document order (no longer buffered past the next Activity — FIN/SAL mis-order)
 - Review: soften `flow-spine-zigzag` for stacked/side-branch BOs and vägval edges (intentional midY offset)
 - IMS plan §9.1: after 2× propose reject on the same model → one hand-JSON allowed; forbid area-wide propose bypass; real SV via `update_titles` (not `confirm_translations` alone)
