@@ -44,6 +44,7 @@ export const CORRECTIONS: Record<string, string[]> = {
   "non-orthogonal-flow": EDGES,
   "overview-scope-mismatch": [...REWIRE, ...REMOVE],
   "untranslated-title": ["update_titles"],
+  "title-verb-form": ["update_titles"],
   "translation-check-failed": [],
 };
 

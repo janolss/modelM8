@@ -1,0 +1,63 @@
+summary: >
+  A process or activity is named with an infinitive verb followed by a noun ('Hantera reklamation',
+  'Approve invoice'). The check only reports a title whose first word clearly is not a verb. A word
+  that cannot be judged is never reported. The rules are about word shape, not a list of verbs.
+languages:
+  sv:
+    # An infinitive ends in -a ('hantera', 'göra', 'ta'), except for this small closed group.
+    infinitiveEnding: a
+    shortInfinitives: [se, ge, bo, gå, stå, få, nå, bli, tro, sy, le, dö, ske]
+    # Endings that almost always make a noun. -ing covers -ning and -ering ('handläggning', 'hantering').
+    nounEndings: [ing, else, het, nad, ande, ion]
+  en:
+    # English has no infinitive ending and no verb list is kept. Only a first word that shows a
+    # noun ending is reported: 'Onboarding', 'Registration', 'Management'.
+    nounEndings: [ing, tion, sion, ment, ness, ity, ance, ence, ship]
+    # Words with a noun ending that are also verbs, so they start a correct title ('Document findings').
+    verbsWithNounEnding:
+      - bring
+      - sing
+      - ring
+      - string
+      - spring
+      - swing
+      - sting
+      - cling
+      - fling
+      - wring
+      - implement
+      - document
+      - comment
+      - supplement
+      - complement
+      - experiment
+      - segment
+      - augment
+      - increment
+      - mention
+      - question
+      - position
+      - sanction
+      - caution
+      - auction
+      - commission
+      - petition
+      - partition
+      - envision
+      - station
+      - condition
+      - provision
+      - function
+      - section
+      - advance
+      - enhance
+      - balance
+      - finance
+      - influence
+      - experience
+      - reference
+      - commence
+      - silence
+      - sentence
+      - fence
+      - dance

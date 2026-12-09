@@ -4,6 +4,7 @@ import {
   checkNaming,
   classifyUsedBy,
   methodologyNotesForObject,
+  titleFormChecks,
   titleLanguageChecks,
 } from "../methodology/rules-engine.js";
 
@@ -1537,6 +1538,7 @@ export function proposeModelFromText(
     ]),
   ];
   proposal.namingChecks.push(...titleLanguageChecks(pack, titles, language));
+  proposal.namingChecks.push(...titleFormChecks(pack, titles, language));
   return proposal;
 }
 
