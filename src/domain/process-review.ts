@@ -1125,6 +1125,9 @@ export function reviewProcessCanvas(args: {
 
   // --- Layout: satellite overlap (role + application same column under activity) ---
   if (!isMap) {
+    // A pair of satellites is one finding. It is reported under the activity whose column is
+    // nearest to the pair, not once under every activity that has a satellite band below it.
+    const satellitePairs = new Map<string, { distance: number; finding: ReviewFinding }>();
     for (const a of activities) {
       if (!a.vertexId) continue;
       const act = byId.get(a.vertexId);
@@ -1157,20 +1160,28 @@ export function reviewProcessCanvas(args: {
           if (boxesOverlap(boxA, boxB) || sameCol) {
             const ta = (sa.uuid ? stepById.get(sa.uuid) : undefined)?.title ?? vertexTitle(sa);
             const tb = (sb.uuid ? stepById.get(sb.uuid) : undefined)?.title ?? vertexTitle(sb);
-            findings.push({
-              id: "satellite-column-overlap",
-              severity: "warning",
-              category: "layout",
-              message: `Satellites "${ta}" and "${tb}" overlap or share a column under "${a.title ?? "?"}".`,
-              suggestion:
-                "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
-              titles: [a.title ?? "", ta, tb],
-              vertexIds: [a.vertexId, sa.uuid!, sb.uuid!],
-            });
+            const distance = Math.abs(midX(act) - (midX(sa) + midX(sb)) / 2);
+            const key = [sa.uuid!, sb.uuid!].toSorted().join("|");
+            if (distance < (satellitePairs.get(key)?.distance ?? Number.POSITIVE_INFINITY)) {
+              satellitePairs.set(key, {
+                distance,
+                finding: {
+                  id: "satellite-column-overlap",
+                  severity: "warning",
+                  category: "layout",
+                  message: `Satellites "${ta}" and "${tb}" overlap or share a column under "${a.title ?? "?"}".`,
+                  suggestion:
+                    "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
+                  titles: [a.title ?? "", ta, tb],
+                  vertexIds: [a.vertexId, sa.uuid!, sb.uuid!],
+                },
+              });
+            }
           }
         }
       }
     }
+    for (const { finding } of satellitePairs.values()) findings.push(finding);
 
     // Vägval Nej/side branch left of or while Ja continues right
     for (const d of steps) {
