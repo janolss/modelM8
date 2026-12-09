@@ -1086,6 +1086,7 @@ type TitleFormDef = {
   shortInfinitives?: string[];
   nounEndings?: string[];
   verbsWithNounEnding?: string[];
+  otherIsNotInfinitive?: boolean;
 };
 
 export type TitleForm = "noun" | "ok" | "unsure";
@@ -1113,7 +1114,7 @@ export function titleForm(pack: MethodologyPack, title: string, language: string
   }
   if (def.infinitiveEnding && first.length > 1 && first.endsWith(def.infinitiveEnding)) return "ok";
   if ((def.shortInfinitives ?? []).includes(first)) return "ok";
-  return "unsure";
+  return def.otherIsNotInfinitive ? "noun" : "unsure";
 }
 
 const FORM_TYPES = new Set(["process", "activity", "aktivitet", "processteg"]);

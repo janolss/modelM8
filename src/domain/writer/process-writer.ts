@@ -499,6 +499,33 @@ export class ProcessWriter {
    * Update model and/or symbol titles for one or more languages (PATCH titles map).
    * Prefer `items` to batch many symbols in one tool call.
    */
+  /**
+   * A title belongs to a symbol only when the caller knows the symbol's current title. A wrong
+   * id would otherwise put a title on another symbol without anyone noticing.
+   */
+  private async wrongSymbol(
+    repositoryId: string,
+    symbolId: string,
+    currentTitle: string | undefined,
+  ): Promise<string | undefined> {
+    const norm = (t: string | undefined) =>
+      (t ?? "").replace(/­/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (!norm(currentTitle)) {
+      return `currentTitle is required with symbolId: pass the symbol's current title (in any language) so a wrong id is caught. Nothing was written for symbol ${symbolId}.`;
+    }
+    const symbol = (await this.client.request({
+      path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+      pathParams: { repositoryId, symbolId },
+      query: { projection: "ALL" },
+    })) as { titles?: Record<string, { title?: string } | undefined> };
+    const actual = Object.values(symbol.titles ?? {})
+      .map((t) => norm(t?.title))
+      .filter(Boolean);
+    if (actual.includes(norm(currentTitle))) return undefined;
+    const shown = [...new Set(Object.values(symbol.titles ?? {}).map((t) => t?.title).filter(Boolean))];
+    return `Symbol ${symbolId} is titled ${shown.map((t) => `"${t}"`).join(" / ") || "(untitled)"}, not "${currentTitle}". Wrong id? Nothing was written for it.`;
+  }
+
   async updateTitles(args: {
     repositoryId: string;
     languageId?: string;
@@ -507,6 +534,8 @@ export class ProcessWriter {
     symbolId?: string;
     /** Canvas edge UUID — requires modelId; updates FLOW label text + translated:true. */
     edgeId?: string;
+    /** The symbol's current title in any language; required with symbolId (guards against a wrong id). */
+    currentTitle?: string;
     /** Optional extra language slots in the same call. */
     titles?: Record<string, string>;
     /**
@@ -518,6 +547,7 @@ export class ProcessWriter {
       symbolId?: string;
       edgeId?: string;
       title: string;
+      currentTitle?: string;
       languageId?: string;
       titles?: Record<string, string>;
     }>;
@@ -536,6 +566,7 @@ export class ProcessWriter {
               symbolId: args.symbolId,
               edgeId: args.edgeId,
               title: args.title ?? "",
+              currentTitle: args.currentTitle,
               languageId: args.languageId,
               titles: args.titles,
             },
@@ -576,6 +607,18 @@ export class ProcessWriter {
         };
       }
       try {
+        if (item.symbolId && !item.edgeId) {
+          const wrong = await this.wrongSymbol(args.repositoryId, item.symbolId, item.currentTitle);
+          if (wrong) {
+            return {
+              modelId: item.modelId,
+              symbolId: item.symbolId,
+              edgeId: item.edgeId,
+              ok: false as const,
+              error: wrong,
+            };
+          }
+        }
         if (item.edgeId && item.modelId) {
           await this.patchCanvasEdgeLabel({
             repositoryId: args.repositoryId,

@@ -1191,6 +1191,10 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
           .optional()
           .describe("Default language for single or items without per-item languageId"),
         title: z.string().min(1).optional().describe("Title for single-target update"),
+        currentTitle: z
+          .string()
+          .optional()
+          .describe("With symbolId: the symbol's current title in any language (guards a wrong id)"),
         modelId: uuid.optional(),
         symbolId: uuid.optional(),
         edgeId: uuid.optional().describe("Canvas edge UUID; requires modelId"),
@@ -1205,6 +1209,10 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
               symbolId: uuid.optional(),
               edgeId: uuid.optional().describe("Canvas edge; requires modelId"),
               title: z.string().min(1),
+              currentTitle: z
+                .string()
+                .optional()
+                .describe("Required with symbolId: the symbol's current title in any language"),
               languageId: languageId.optional(),
               titles: z.record(z.string(), z.string()).optional(),
             }),
@@ -1212,7 +1220,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
           .max(100)
           .optional()
           .describe(
-            "Batch: [{ symbolId, title }] | [{ modelId, title }] | [{ modelId, edgeId, title }] — max 100 items",
+            "Batch: [{ symbolId, currentTitle, title }] | [{ modelId, title }] | [{ modelId, edgeId, title }] — max 100 items",
           ),
       },
     },

@@ -6,7 +6,9 @@ languages:
   sv:
     # An infinitive ends in -a ('hantera', 'göra', 'ta'), except for this small closed group.
     infinitiveEnding: a
-    shortInfinitives: [se, ge, bo, gå, stå, få, nå, bli, tro, sy, le, dö, ske]
+    shortInfinitives: [se, ge, bo, gå, stå, slå, få, nå, bli, tro, sy, le, dö, ske, be, må]
+    # Any other first word that does not end in -a is an imperative ('Följ upp', 'Godkänn') or a noun.
+    otherIsNotInfinitive: true
     # Endings that almost always make a noun. -ing covers -ning and -ering ('handläggning', 'hantering').
     nounEndings: [ing, else, het, nad, ande, ion]
   en:

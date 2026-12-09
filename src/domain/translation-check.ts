@@ -22,6 +22,8 @@ export interface TranslationCheck {
   untranslated: UntranslatedTitle[];
   /** Identical titles the caller declared as proper names. */
   unchangedProperNames: string[];
+  /** Every title of the model and its symbols per language, with the object type. */
+  forms: Array<{ language: string; title: string; objectType: string }>;
   error?: string;
 }
 
@@ -52,6 +54,7 @@ export async function checkTranslations(
     symbolIds,
     untranslated: [],
     unchangedProperNames: [],
+    forms: [],
   };
   try {
     // Every language, not only the first page.
@@ -99,6 +102,15 @@ export async function checkTranslations(
           : [],
       ),
     ];
+
+    for (const language of result.languages) {
+      const model = plain(args.model.titles, language.id);
+      if (model) result.forms.push({ language: language.name, title: model, objectType: "process" });
+      symbols.forEach((s) => {
+        const title = plain(s.titles as Titles, language.id);
+        if (title) result.forms.push({ language: language.name, title, objectType: s.objectType ?? "" });
+      });
+    }
 
     const declared = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
     const unchanged = new Set<string>();

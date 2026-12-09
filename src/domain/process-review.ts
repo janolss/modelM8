@@ -582,7 +582,7 @@ export function reviewProcessCanvas(args: {
     if (!RESPONSIBILITY_TYPES.has(ot)) continue;
     const title = (v.uuid ? stepById.get(v.uuid) : undefined)?.title ?? vertexTitle(v);
 
-    if (isCompoundPerformerTitle(title)) {
+    if (isCompoundPerformerTitle(title) && !findings.some((f) => f.id === "compound-performer-title" && f.titles?.includes(title))) {
       findings.push({
         id: "compound-performer-title",
         severity: "warning",
