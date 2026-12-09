@@ -99,7 +99,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-5d",
     activities: ["overview"],
-    text: `5d. Peer overviews without a shared handoff BO: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand; review with layoutMode "threeBand".
+    text: `5d. Peer overviews without a shared handoff BO: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand (bands: get_methodology main-process-map); review with layoutMode "threeBand".
 `,
   },
   {
@@ -157,7 +157,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
     - A process on the overview MUST have the same input(s) and output(s) as its breakdown detail model (same symbol UUIDs).
     - Workflow: get_detail_process_scope for each detail → create_process_map({ detailModelIds: [...] }) so the server derives the BO chain. Never invent overview-only business objects.
     - Handoff BO between A and B = A's detail OUTPUT ∩ B's detail INPUT. If they do not share a BO, fix the details first — do not paper over on the map. Peers without shared BO → **peerRows** (not parallelTracks/linear).
-    - L0 threeBand: coreDetailModelIds = only details that share handoffs; **coreProcessIds** = peer L1/areas as core-band chevrons without FLOW (prefer over putting kärna in support); managementProcessIds/supportProcessIds = ledning/stöd without FLOW (append with modelId + band ids, omit chain). L1 peerRows without L0-upward is an approved exception when documented in STATE.
+    - L0 threeBand: which band a process belongs in → get_methodology main-process-map (kärna = leads to the customer, ledning = governs and follows up, stöd = internal receiver). coreDetailModelIds = only details that share handoffs; **coreProcessIds** = peer L1/areas in the core band without FLOW; managementProcessIds/supportProcessIds without FLOW (append with modelId + band ids, omit chain). L1 peerRows without L0-upward is an approved exception when documented in STATE.
     - Verify with describe_process_map(detailModelIds) / validate_process_map_bridges; fix any scopeViolations.
 `,
   },
@@ -306,7 +306,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-top-map",
     activities: ["overview"],
-    text: `- L0: create_process_map({ layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds } }) — coreDetail = linear shared-BO spine; coreProcessIds = peer L1 on core band without FLOW; ledning/stöd = band ids without FLOW. Peers without shared BO → coreProcessIds (L0) or peerRows L1. Append bands: create_process_map({ modelId: L0, layout: { mode: "threeBand", coreProcessIds / supportProcessIds } }) without chain. → get_navigation_tree → review
+    text: `- L0 (which band: get_methodology main-process-map): create_process_map({ layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds } }) — coreDetail = linear shared-BO spine; coreProcessIds = peer L1 on core band without FLOW; ledning/stöd = band ids without FLOW. Peers without shared BO → coreProcessIds (L0) or peerRows L1. Append bands: create_process_map({ modelId: L0, layout: { mode: "threeBand", coreProcessIds / supportProcessIds } }) without chain. → get_navigation_tree → review
 `,
   },
   {

@@ -1560,7 +1560,7 @@ export class ProcessWriter {
             built.uncertainLinks.join("\n") +
             `\nIf peers have distinct inputs (no shared BO), use layout: { mode: "peerRows" } with the same detailModelIds.` +
             (layoutMode === "threeBand"
-              ? `\nL0 tip: put only a linear core on coreDetailModelIds (shared BO handoffs); place peer L1/areas on layout.coreProcessIds (core-band chevrons without FLOW); ledning/stöd via managementProcessIds/supportProcessIds.`
+              ? `\nL0 tip: put only a linear core on coreDetailModelIds (shared BO handoffs); place peer L1/areas on layout.coreProcessIds (core-band chevrons without FLOW); ledning/stöd via managementProcessIds/supportProcessIds (which band: get_methodology main-process-map).`
               : ""),
         );
       }

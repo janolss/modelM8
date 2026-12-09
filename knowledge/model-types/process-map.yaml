@@ -13,7 +13,7 @@ summary: >
   A process map (overview) is a PROCESS_MODEL whose FLOW spine uses process
   chevrons and business objects — not activities. Each process symbol is
   typically broken down to a detail model with activities. Distinct from a
-  huvudprocesskarta (top-level lednings/kärn/stöd layout).
+  huvudprocesskarta (top-level lednings/kärn/stöd layout; see topic main-process-map).
 principles:
   - Overview = process objects + value business objects on FLOW
   - Detail = activities with performers inside breakdown models
@@ -43,7 +43,7 @@ modelingGuidance:
     (body symbol = processSymbolUuid)
   - Supporting processes under employment (e.g. leave) use a side loop from/to a state BO
   - Align symbols on one baseline; space with repository quickdraw distance; never overlap
-  - Huvudprocesskarta (lednings/kärn/stöd bands, PDCA) is a separate top-level pattern — not this linear map
+  - Huvudprocesskarta (lednings/kärn/stöd bands, PDCA) is a separate top-level pattern — not this linear map (get_methodology main-process-map)
 phase1: true
 sources:
   - https://support.2c8.com/hc/sv/articles/7185436499741-Processmodell
