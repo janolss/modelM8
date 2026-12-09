@@ -137,6 +137,7 @@ describe("method checks work in English and read knowledge/", () => {
       "compound-performer",
       "placeholder-performer",
       "title-language",
+      "title-verb-form",
       "process-wide-document-fan-out",
       "document-on-flow",
     ]) {
@@ -242,7 +243,7 @@ describe("source fidelity", () => {
 
 describe("compact document-to-model bundle", () => {
   const pack = loadMethodologyPack();
-  it("fits in about 10 000 characters over parts of at most 5 700, and keeps the rules that matter", () => {
+  it("fits in about 10 100 characters over parts of at most 5 700, and keeps the rules that matter", () => {
     const b = getMethodologyTopic(pack, "document-to-model", { compact: true }) as {
       compact: boolean;
       parts: Array<{ topic: string; text: string }>;
@@ -250,7 +251,7 @@ describe("compact document-to-model bundle", () => {
     expect(b.compact).toBe(true);
     const total = b.parts.reduce((n, p) => n + p.text.length, 0);
     for (const p of b.parts) expect(p.text.length, p.topic).toBeLessThanOrEqual(5700);
-    expect(total).toBeLessThanOrEqual(10000);
+    expect(total).toBeLessThanOrEqual(10100);
     const all = b.parts.map((p) => p.text).join("\n");
     for (const needle of [
       "Source fidelity comes first",

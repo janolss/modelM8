@@ -107,6 +107,14 @@ rules:
     hint: >
       This title looks like another language than the model's. Translate it, unless it is a proper
       name (product, system, company, standard), which keeps the form the source gives it.
+  - id: title-verb-form
+    severity: warning
+    description: >
+      A process or activity title starts with an infinitive verb ('Hantera reklamation', 'Approve
+      invoice'). A first word that is clearly a noun ('Kontohantering', 'Onboarding') is reported. A
+      word that cannot be judged is not reported. Rules for word shape are in title-form.yaml.
+    hint: >
+      Start with the infinitive verb: 'Hantera konto', not 'Kontohantering'.
   - id: process-wide-document-fan-out
     severity: warning
     description: >

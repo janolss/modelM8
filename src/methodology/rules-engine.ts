@@ -19,6 +19,7 @@ export type NamingRule =
   | "placeholder-performer"
   | "process-wide-document-fan-out"
   | "title-language"
+  | "title-verb-form"
   | "document-on-flow"
   | "detail-level";
 
@@ -1060,6 +1061,65 @@ export function titleLanguageChecks(
         hint: `Looks ${other}, the model is ${primary}. ${hint}`,
         rule: "title-language",
       });
+    }
+  }
+  return out;
+}
+
+
+type TitleFormDef = {
+  infinitiveEnding?: string;
+  shortInfinitives?: string[];
+  nounEndings?: string[];
+  verbsWithNounEnding?: string[];
+};
+
+export type TitleForm = "noun" | "ok" | "unsure";
+
+/**
+ * Is the first word of a process or activity title a verb? 'noun' only when its shape says so
+ * (Swedish -ning, -else, -het, -nad, -ande, -ion; English -ing, -tion, -ment and the like);
+ * 'ok' when it has the Swedish infinitive shape; everything else is 'unsure' and not reported.
+ */
+export function titleForm(pack: MethodologyPack, title: string, language: string): TitleForm {
+  const key = resolveTitleLanguage(pack, language);
+  const defs = (pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined)
+    ?.languages;
+  const def = key ? defs?.[key] : undefined;
+  if (!def) return "unsure";
+  const first = plainTitle(title)
+    .replace(/^[\d.\s)\-–]+/u, "")
+    .split(/[^\p{L}]+/u)
+    .find(Boolean)
+    ?.toLowerCase();
+  if (!first) return "unsure";
+  if ((def.verbsWithNounEnding ?? []).includes(first)) return "unsure";
+  if ((def.nounEndings ?? []).some((e) => first.length > e.length + 1 && first.endsWith(e))) {
+    return "noun";
+  }
+  if (def.infinitiveEnding && first.length > 1 && first.endsWith(def.infinitiveEnding)) return "ok";
+  if ((def.shortInfinitives ?? []).includes(first)) return "ok";
+  return "unsure";
+}
+
+const FORM_TYPES = new Set(["process", "activity", "aktivitet", "processteg"]);
+
+/** `title-verb-form` checks for process and activity titles; other object types are skipped. */
+export function titleFormChecks(
+  pack: MethodologyPack,
+  titles: Array<{ title: string; objectType: string }>,
+  language: string,
+): LanguageCheck[] {
+  const hint = ruleHint(pack, "title-verb-form", "");
+  const seen = new Set<string>();
+  const out: LanguageCheck[] = [];
+  for (const t of titles) {
+    if (!FORM_TYPES.has(t.objectType.toLowerCase())) continue;
+    const key = `${t.objectType}|${t.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (titleForm(pack, t.title, language) === "noun") {
+      out.push({ title: t.title, objectType: t.objectType, pass: false, hint, rule: "title-verb-form" });
     }
   }
   return out;

@@ -8,7 +8,12 @@ import type {
   Page,
   SymbolView,
 } from "../api/types.js";
-import { extractQuickdrawDistance, loadRepoConfiguration } from "../methodology/rules-engine.js";
+import { loadMethodologyPack } from "../methodology/loader.js";
+import {
+  extractQuickdrawDistance,
+  loadRepoConfiguration,
+  titleFormChecks,
+} from "../methodology/rules-engine.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import {
   ACTIVITY_TYPES,
@@ -47,6 +52,8 @@ const USAGE_SCAN_CONCURRENCY = 6;
 const HR_MODEL_QUERY_CONCURRENCY = 4;
 
 export class ProcessReader {
+  private methodologyPack?: ReturnType<typeof loadMethodologyPack>;
+
   constructor(private readonly client: TwoC8Client) {}
 
   /** Shared model+canvas fetch — avoids double GETs when overview and flow run together. */
@@ -491,6 +498,7 @@ export class ProcessReader {
       ...base.findings.map((f) => ({ ...f })),
       ...scopeFindings,
       ...translationFindings(translations).map((f) => ({ ...f })),
+      ...this.titleFormFindings(flow, translations),
     ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
@@ -526,6 +534,39 @@ export class ProcessReader {
         ? correctionTools
         : ["describe_process", "describe_process_map"],
     };
+  }
+
+  /** Process and activity titles, in the default language, whose first word is clearly a noun. */
+  private titleFormFindings(
+    flow: { modelTitle?: string; steps: FlowStep[] },
+    translations: { languages: Array<{ name: string; default: boolean }> },
+  ): Array<Record<string, unknown>> {
+    const language = (translations.languages.find((l) => l.default) ?? translations.languages[0])
+      ?.name;
+    if (!language) return [];
+    const titles = flow.steps
+      .filter((s) => {
+        const t = normType(s.objectType);
+        return ACTIVITY_TYPES.has(t) || PROCESS_OBJECT_TYPES.has(t);
+      })
+      .map((s) => ({ title: s.title ?? "", objectType: normType(s.objectType) }));
+    if (flow.modelTitle) titles.push({ title: flow.modelTitle, objectType: "process" });
+    const checks = titleFormChecks(this.pack(), titles, language);
+    if (!checks.length) return [];
+    return [
+      {
+        id: "title-verb-form",
+        severity: "warning",
+        category: "naming",
+        message: `${checks.length} process or activity title(s) start with a noun, not an infinitive verb: ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
+        suggestion: checks[0]!.hint.replace(/\s+/g, " "),
+        titles: checks.map((c) => c.title),
+      },
+    ];
+  }
+
+  private pack() {
+    return (this.methodologyPack ??= loadMethodologyPack());
   }
 
   /**
