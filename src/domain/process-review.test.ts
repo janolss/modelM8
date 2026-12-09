@@ -570,4 +570,27 @@ describe("reviewProcessCanvas", () => {
     expect(review(170)).toContain("label-overlap");
     expect(review(230)).not.toContain("label-overlap");
   });
+
+  it("reports a pair of overlapping satellites once, under the activity nearest to it", () => {
+    const canvas: CanvasDto = {
+      vertices: [
+        vertex("a1", "activity", 100, 100, "Första"),
+        vertex("a2", "activity", 300, 100, "Andra"),
+        vertex("a3", "activity", 500, 100, "Tredje"),
+        vertex("a4", "activity", 700, 100, "Fjärde"),
+        vertex("role", "role", 500, 180, "Handläggare"),
+        vertex("app", "application", 505, 185, "System"),
+      ],
+      edges: [],
+    };
+    const result = reviewProcessCanvas({
+      steps: buildFlowFromCanvas({ model: null, canvas }).steps,
+      canvas,
+      modelKind: "process",
+    });
+    const overlaps = result.findings.filter((f) => f.id === "satellite-column-overlap");
+    expect(overlaps).toHaveLength(1);
+    expect(overlaps[0]?.titles?.[0]).toBe("Tredje");
+    expect(overlaps[0]?.vertexIds).toEqual(["a3", "role", "app"]);
+  });
 });
