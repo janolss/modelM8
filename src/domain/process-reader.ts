@@ -498,7 +498,7 @@ export class ProcessReader {
       ...base.findings.map((f) => ({ ...f })),
       ...scopeFindings,
       ...translationFindings(translations).map((f) => ({ ...f })),
-      ...this.titleFormFindings(flow, translations),
+      ...this.titleFormFindings(translations),
     ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
@@ -536,33 +536,34 @@ export class ProcessReader {
     };
   }
 
-  /** Process and activity titles, in the default language, whose first word is clearly a noun. */
+  /** Process and activity titles, in every repository language, that do not start with an infinitive verb. */
   private titleFormFindings(
-    flow: { modelTitle?: string; steps: FlowStep[] },
-    translations: { languages: Array<{ name: string; default: boolean }> },
+    translations: {
+      languages: Array<{ name: string; default: boolean }>;
+      forms?: Array<{ language: string; title: string; objectType: string }>;
+    },
   ): Array<Record<string, unknown>> {
-    const language = (translations.languages.find((l) => l.default) ?? translations.languages[0])
-      ?.name;
-    if (!language) return [];
-    const titles = flow.steps
-      .filter((s) => {
-        const t = normType(s.objectType);
-        return ACTIVITY_TYPES.has(t) || PROCESS_OBJECT_TYPES.has(t);
-      })
-      .map((s) => ({ title: s.title ?? "", objectType: normType(s.objectType) }));
-    if (flow.modelTitle) titles.push({ title: flow.modelTitle, objectType: "process" });
-    const checks = titleFormChecks(this.pack(), titles, language);
-    if (!checks.length) return [];
-    return [
-      {
+    const out: Array<Record<string, unknown>> = [];
+    const forms = translations.forms ?? [];
+    const languages = translations.languages.length
+      ? translations.languages.map((l) => l.name)
+      : [];
+    for (const language of languages) {
+      const titles = forms
+        .filter((f) => f.language === language)
+        .map((f) => ({ title: f.title, objectType: normType(f.objectType) }));
+      const checks = titleFormChecks(this.pack(), titles, language);
+      if (!checks.length) continue;
+      out.push({
         id: "title-verb-form",
         severity: "warning",
         category: "naming",
-        message: `${checks.length} process or activity title(s) start with a noun, not an infinitive verb: ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
+        message: `${checks.length} process or activity title(s) in ${language} do not start with an infinitive verb (noun or imperative): ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
         suggestion: checks[0]!.hint.replace(/\s+/g, " "),
         titles: checks.map((c) => c.title),
-      },
-    ];
+      });
+    }
+    return out;
   }
 
   private pack() {
