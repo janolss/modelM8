@@ -763,6 +763,20 @@ export function getMethodologyTopic(
     return documentToModelBundle(pack, options.compact === true);
   }
 
+  // Main process map: management, core and support bands (L0 threeBand)
+  const mainMapAliases = new Set([
+    "main-process-map",
+    "huvudprocesskarta",
+    "threeband",
+    "three-band",
+    "l0",
+    "ledning-karna-stod",
+  ]);
+  if (mainMapAliases.has(t) || mainMapAliases.has(tFold)) {
+    const rule = pack.rules["main-process-map"];
+    if (rule) return { kind: "rule", ...(rule as object) };
+  }
+
   // Process-wide vs step-specific document placement
   const docOnProcessAliases = new Set([
     "documents-on-process",

@@ -281,3 +281,22 @@ describe("scoped IMS pilot methodology", () => {
     expect(topic.steps?.join(" ")).toContain("link_documents_to_exclusive_model_symbol");
   });
 });
+
+describe("main process map topic", () => {
+  const pack = loadMethodologyPack();
+  it("is found under huvudprocesskarta, threeBand and L0 and defines the three bands", () => {
+    for (const name of ["main-process-map", "huvudprocesskarta", "threeBand", "L0"]) {
+      const topic = getMethodologyTopic(pack, name) as {
+        kind: string;
+        bands: Record<string, { definition: string; createWith: string }>;
+      };
+      expect(topic.kind, name).toBe("rule");
+      expect(Object.keys(topic.bands), name).toEqual(["core", "management", "support"]);
+    }
+  });
+  it("cites only the 2c8 article and no standard", () => {
+    const text = JSON.stringify(getMethodologyTopic(pack, "main-process-map"));
+    expect(text).toMatch(/support\.2c8\.com/);
+    expect(text).not.toMatch(/ISO/);
+  });
+});

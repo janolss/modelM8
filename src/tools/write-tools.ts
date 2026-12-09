@@ -832,7 +832,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "create_process_map",
     {
       description:
-        "Create a process map / overview. PREFERRED: detailModelIds (or layout.coreDetailModelIds for threeBand) — server derives BO↔process chain from detail scopes. Peers without shared BO → layout.mode=peerRows (not parallelTracks/linear). threeBand L0: coreDetailModelIds = linear shared-BO spine; coreProcessIds = peer L1/areas as core-band chevrons without FLOW (no shared BO); managementProcessIds/supportProcessIds = ledning/stöd bands without FLOW. Append bands: modelId + support/management/coreProcessIds, omit detailModelIds/chain. Do NOT invent overview BOs.",
+        "Create a process map / overview. PREFERRED: detailModelIds (or layout.coreDetailModelIds for threeBand) — server derives BO↔process chain from detail scopes. Peers without shared BO → layout.mode=peerRows (not parallelTracks/linear). threeBand L0 (placing a process in ledning, kärna or stöd: get_methodology main-process-map): coreDetailModelIds = linear shared-BO spine; coreProcessIds = peer L1/areas as core-band chevrons without FLOW (no shared BO); managementProcessIds/supportProcessIds = ledning/stöd bands without FLOW. Append bands: modelId + support/management/coreProcessIds, omit detailModelIds/chain. Do NOT invent overview BOs.",
       inputSchema: {
         repositoryId,
         languageId,

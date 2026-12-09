@@ -1,0 +1,60 @@
+id: main-process-map
+title:
+  sv: Huvudprocesskarta (L0, threeBand)
+  en: Main process map (L0, threeBand)
+summary: >
+  The main process map is the top level: management, core and support processes and how they
+  relate, readable by the whole organisation. Each process is broken down to a lower level.
+  It has no activities. Build it with create_process_map layout.mode "threeBand" after the
+  detail models exist.
+source: >
+  2c8 Help center, "Huvudprocesskarta" (https://support.2c8.com/hc/sv/articles/20825108975773-Huvudprocesskarta).
+  The definitions and the examples come from the article. The placement rule and the core chain
+  below are working rules for placing a process, not text from the article.
+bands:
+  core:
+    sv: Kärnprocesser (huvudprocesser)
+    definition: >
+      Directly connected to the main receiver, the customer: the processes the whole business rests
+      on and that serve the customer's need. The customer needs no further specification than
+      being the customer.
+    examples: marknadsföra, sälja, leverera, vårda kund
+    createWith: coreDetailModelIds (a linear chain with shared handoff BOs) or coreProcessIds (peers without a shared BO)
+  management:
+    sv: Ledningsprocesser
+    definition: >
+      Govern how the core processes are run: target group, what is done for it, quality,
+      resources and cost. Plans, goals, budget, guidelines and strategies are made here. They are
+      planning or following up.
+    examples: >
+      Planning: budgetering, verksamhetsplan, verksamhetsmål, strategi. Following up: uppföljning
+      och korrigering av utfall, ledningens genomgång, internrevision.
+    createWith: managementProcessIds (no FLOW)
+  support:
+    sv: Stödprocesser
+    definition: >
+      Indirectly connected to the customer, usually with an internal receiver. They help the
+      core processes work well and efficiently.
+    examples: HR, arbetsmiljö, IT, ekonomi
+    createWith: supportProcessIds (no FLOW)
+pdca: >
+  Management plans, checks and acts (Plan, Check, Act). Core and support processes do (Do).
+coreChain: >
+  A core chain looks the same in every business: catch the customer, identify the customer's
+  need, then meet it and deliver. Only the words differ (producera, utveckla, vårda). Take the
+  words from the sources; do not ask which kind of business it is.
+placement:
+  - >
+    Does the process lead to something the customer receives, or is it a step in catch the
+    customer, identify the need, meet it and deliver? Then it is core.
+  - Does it govern how the business is run, or follow up the result? Then it is management.
+  - Otherwise, with an internal receiver, it is support.
+  - When the sources do not settle it, say so and ask; do not guess.
+notes:
+  - >
+    The article divides management into planning and following up. threeBand has one management
+    band; name which kind a process is in its description.
+  - >
+    Level: the main process map is the top level (L0). Mapping the article's "top level" to L0
+    and the sub-process level to L1 is a working assumption.
+  - Peer processes without a shared handoff BO go in coreProcessIds, not on a FLOW chain.
