@@ -32,4 +32,4 @@
 ### For modelM8 developers
 
 - [dev/API-GAP-ANALYSIS.md](dev/API-GAP-ANALYSIS.md)  
-- [dev/mcp-errors.md](dev/mcp-errors.md)
+- [dev/API-ALIGNMENT-PLAN.md](dev/API-ALIGNMENT-PLAN.md)

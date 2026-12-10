@@ -25,9 +25,12 @@ Edit `.env` — at minimum:
 ```env
 TWO_C8_BASE_URL=https://your-server.example/mt-backend
 TWO_C8_API_KEY=...
-TWO_C8_ALLOW_WRITES=true
-TWO_C8_WRITE_MODE=direct
 ```
+
+For model creation or editing, set `TWO_C8_ALLOW_WRITES=true` and lock the confirmed
+target with `lock_write_repository` before writing. New installations do not need
+`TWO_C8_WRITE_MODE`: writes are direct. An old `direct` value is accepted for compatibility,
+but `draft` or another value prevents startup.
 
 | Variable | Meaning |
 |---|---|
@@ -40,6 +43,7 @@ TWO_C8_WRITE_MODE=direct
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
 | `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
+| `MODELM8_DEBUG_LOG` | Optional. File for 2c8 request/response debug logs. It can contain sensitive URLs and repository data; see [Security](../SECURITY.md#deployment-notes). |
 
 Without `KNOWLEDGE_DIR`, modelM8 loads the `knowledge` directory bundled with the application,
 not a `knowledge` directory in the current working directory. Set `KNOWLEDGE_DIR` explicitly
@@ -64,9 +68,14 @@ npm run build
 # HTTP (recommended for most MCP clients)
 npm run start:http
 
-# or stdio (the client starts the process)
-npm start
+# or stdio (the client starts the process; override .env.example's http setting)
+MCP_TRANSPORT=stdio npm start
 ```
+
+For an MCP client launching the standalone server, set `MCP_TRANSPORT=stdio` in the
+client's environment. Explicit environment variables take precedence over `.env`;
+`--http` always selects HTTP. On PowerShell use `$env:MCP_TRANSPORT = 'stdio'` before
+`npm start`.
 
 Health check: `GET http://127.0.0.1:3000/health` → `{ "ok": true }` (no write-scope or policy fields).
 
@@ -151,9 +160,9 @@ missing, malformed, unknown or mismatched declarations. This resource does not e
 JAIne's blocked 2c8 doctor check. HTTP access follows the existing MCP authorization
 configuration; an unprotected endpoint exposes this information to its callers.
 
-## Local macOS ARM64 and Linux x86_64 packages
+## Local macOS ARM64, Linux x86_64 and Windows x64 packages
 
-For development, a local package can be built on macOS ARM64 or Linux x86_64 using the exact native Node.js
+For development, a local package can be built on macOS ARM64, Linux x86_64 or Windows x64 using the exact native Node.js
 version in `.nvmrc`, npm, and the project's installed development dependencies:
 
 ```bash
@@ -170,13 +179,21 @@ MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-linux-x64.tar.gz \
   npm test -- src/package.test.ts
 ```
 
-On Windows x64 (PowerShell or Git Bash; the CI job targets `windows-2025`), use:
+On Windows x64 (Git Bash; the CI job targets `windows-2025`), use:
 
 ```bash
 node scripts/package-windows-x64.mjs /absolute/path/modelm8-runtime-windows-x64.zip
 MODELM8_PACKAGE_ARCHIVE=/absolute/path/modelm8-runtime-windows-x64.zip \
   npm test -- src/package.test.ts
 ```
+
+  In PowerShell, set the environment variable separately:
+
+  ```powershell
+  node scripts/package-windows-x64.mjs C:\path\modelm8-runtime-windows-x64.zip
+  $env:MODELM8_PACKAGE_ARCHIVE = 'C:\path\modelm8-runtime-windows-x64.zip'
+  npm test -- src/package.test.ts
+  ```
 
 The Windows package is a deterministic `.zip` with the official Node.js `node.exe` (its Authenticode
 signature is checked against the OpenJS Foundation while packaging), `bin\modelm8.cmd`, and a `launch`
@@ -216,11 +233,10 @@ unique. The primary entry remains available for older agents.
 `scripts/jaine-compatibility.json` lists the declared versions and their revisions; the
 declaration does not establish compatibility with other revisions carrying the same development
 version or with other JAIne versions.
-CI checks each pinned public JAIne commit against each platform package using its packaged
-modelM8 STDIO integration test with a synthetic backend. It also tests the built agent beside
-the package, only on macOS ARM64: the JAIne 0.3.0 and 0.3.1 revisions explicitly
-reject Linux bundles. Passing the Linux STDIO test does not mean those JAIne revisions can run
-modelM8 as a bundled distribution on Linux; a Linux JAIne bundle has not yet been released.
+CI checks every pinned public JAIne commit against the macOS and Linux packages using its packaged
+modelM8 STDIO integration test with a synthetic backend. On Windows it tests only the last
+declared revision. It also tests the built agent beside the package, only on macOS ARM64:
+passing a Linux or Windows STDIO test does not establish bundled-distribution compatibility.
 Each commit must be
 reachable from a public branch or tag. To update the declaration, change
 `scripts/jaine-compatibility.json` and verify each corresponding JAIne
@@ -244,9 +260,9 @@ node scripts/test-jaine-compatibility.mjs /absolute/path/modelm8-runtime-macos-a
   /absolute/path/to/jaine
 ```
 
-Pushing a version tag matching the package version (for example, `v1.6.0`) starts the release
-workflow. It builds and tests both macOS ARM64 and Linux x86_64 packages on their native runners,
-including the JAIne checks above, before attaching both archives and their checksums to a GitHub
+Pushing a version tag matching the package version (for example, `v3.0.0`) starts the release
+workflow. It builds and tests macOS ARM64, Linux x86_64 and Windows x64 packages on their native runners,
+including the JAIne checks above, before attaching the three archives and their checksums to a GitHub
 Release. Existing releases are not retroactively updated. If the release already exists, its notes
 are preserved and only missing assets are uploaded. Existing assets must be fully uploaded and
 match the locally verified SHA-256 digests; duplicate or mismatched assets stop publication
@@ -255,7 +271,7 @@ identifier. Release archives are not cryptographically signed; verify their publ
 checksum before use.
 
 After extraction, set `TWO_C8_BASE_URL` and `TWO_C8_API_KEY` in the environment and run
-`modelm8/bin/modelm8` for STDIO, or pass `--http` for HTTP. The package does not require a
+`modelm8/bin/modelm8` (Windows: `modelm8\bin\modelm8.cmd`) for STDIO, or pass `--http` for HTTP. Ensure `MCP_TRANSPORT` is unset or `stdio` for STDIO. The package does not require a
 separately installed Node.js runtime. Locally built archives are not signed or published. Production
 releases still require tested platform compatibility and the release process described in the
 distribution plan.
@@ -278,6 +294,5 @@ docker run --rm -p 3000:3000 \
   -e TWO_C8_BASE_URL=https://host/mt-backend \
   -e TWO_C8_API_KEY=... \
   -e TWO_C8_ALLOW_WRITES=true \
-  -e TWO_C8_WRITE_MODE=direct \
   modelm8
 ```

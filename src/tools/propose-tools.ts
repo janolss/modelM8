@@ -172,6 +172,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
   );
 
   if (ctx.writer) {
+    const writer = ctx.writer;
     server.registerTool(
       "apply_model_proposal",
       {
@@ -203,7 +204,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
             },
             ctx.pack,
           );
-          return ctx.writer!.applyProposal({
+          return writer.applyProposal({
             repositoryId: args.repositoryId,
             languageId: args.languageId,
             proposal,
