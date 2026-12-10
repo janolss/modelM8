@@ -49,6 +49,7 @@ import {
   Y_BO,
   Y_GATEWAY,
 } from "./constants.js";
+import { coreBandStartX } from "./band-layout.js";
 import { alternativeSymbolFor, toApiModelType, toApiObjectType } from "./object-type-map.js";
 
 export class ProcessWriter {
@@ -2806,12 +2807,8 @@ export class ProcessWriter {
       );
       // Core-band peers: start to the right of existing reserved content when appending to a FLOW spine
       let x = SPINE_START_X;
-      if (band === "core" && args.reserved.length) {
-        let maxRight = SPINE_START_X;
-        for (const r of args.reserved) {
-          maxRight = Math.max(maxRight, r.x + r.width);
-        }
-        x = Math.round(maxRight + args.gapX);
+      if (band === "core") {
+        x = coreBandStartX(args.reserved, y, procSize.height, args.gapX);
       }
       const bandScopes = await mapWithConcurrency(
         modelIds,
