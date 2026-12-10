@@ -23,12 +23,14 @@ bands:
   management:
     sv: Ledningsprocesser
     definition: >
-      Govern how the core processes are run: target group, what is done for it, quality,
-      resources and cost. Plans, goals, budget, guidelines and strategies are made here. They are
-      planning or following up.
+      Plan the business and follow up the plans: budget, strategies and business plans are made
+      here, and the follow-up of them and of the inputs they need. They are planning or following
+      up. Keep this band narrow: administration of the management system itself (documents,
+      incidents, risks, improvement, environment) is support, not management, unless the source
+      places it here.
     examples: >
-      Planning: budgetering, verksamhetsplan, verksamhetsmål, strategi. Following up: uppföljning
-      och korrigering av utfall, ledningens genomgång, internrevision.
+      Planning: budgetering, strategi, verksamhetsplan, verksamhetsmål. Following up:
+      uppföljning av dessa och av underlagen till dem, ledningens genomgång.
     createWith: managementProcessIds (no FLOW)
   support:
     sv: Stödprocesser
@@ -45,15 +47,20 @@ coreChain: >
   words from the sources; do not ask which kind of business it is.
 placement:
   - >
+    The method decides the band, not the source. A band the source gives is an input; when it
+    differs from the definitions here, place the process by the definitions and name the
+    difference in the register summary.
+  - >
     Does the process lead to something the customer receives, or is it a step in catch the
     customer, identify the need, meet it and deliver? Then it is core.
-  - Does it govern how the business is run, or follow up the result? Then it is management.
+  - Does it plan the business or follow up those plans and their inputs? Then it is management.
   - Otherwise, with an internal receiver, it is support.
   - When the sources do not settle it, say so and ask; do not guess.
 notes:
   - >
-    The article divides management into planning and following up. threeBand has one management
-    band; name which kind a process is in its description.
+    The article divides management into planning and following up. Both may be placed in the
+    management band when the source supports the division; threeBand has one management band, so
+    name which kind a process is in its description.
   - >
     Level: the main process map is the top level (L0). Mapping the article's "top level" to L0
     and the sub-process level to L1 is a working assumption.
