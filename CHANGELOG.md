@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `update_titles` takes `titles` keyed by language UUID only (not a locale code such as `en_US`, which 2c8 answered with a bare 400).
+
 ### Added
 
 - `review_process_model` reports untranslated titles as one finding; the objects and their ids are listed once, in `translations.untranslated`.
