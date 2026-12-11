@@ -522,7 +522,10 @@ export class ProcessReader {
       summary: { errorCount, warningCount, infoCount, ok },
       findings,
       correctionTools,
-      translations,
+      // Every title of the model per language (`forms`) is read here for the title-form findings
+      // and is not repeated in the answer: it is as long as the model and says nothing the
+      // findings do not.
+      translations: { ...translations, forms: undefined },
       summaryText: summaryLines.join("\n"),
       methodologyNotes: [
         "translations covers the model title, the symbols on the canvas and edge labels in every repository language. Linked documents are not included.",
