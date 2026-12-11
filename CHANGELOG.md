@@ -7,11 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- `propose_model_from_text` and `propose_model_from_document` list only the failing `namingChecks` and give `namingChecksPassed`; the kept proposal still holds every check. `review_process_model` no longer repeats every title of the model per language (`translations.forms`); the findings carry what matters from it. Both made the answers, which a client reads again on every later request, much longer than they needed to be.
-- `update_titles` takes `titles` keyed by language UUID only (not a locale code such as `en_US`, which 2c8 answered with a bare 400).
-
 ### Added
 
 - `review_process_model` reports untranslated titles as one finding; the objects and their ids are listed once, in `translations.untranslated`.
