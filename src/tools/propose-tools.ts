@@ -83,6 +83,10 @@ export const proposalSchema = z.strictObject({
       "title → symbolId from CATALOG / search_symbols — apply reuses these before create (avoids ZZ_ orphans)",
     ),
   methodologyNotes: z.array(z.string()).optional(),
+  namingChecksPassed: z
+    .number()
+    .optional()
+    .describe("How many naming checks passed; only the failing ones are listed in namingChecks"),
   namingChecks: z
     .array(
       z.strictObject({
@@ -112,6 +116,22 @@ export const proposalSchema = z.strictObject({
   nextSuggestedTools: z.array(z.string()).optional(),
 });
 
+/**
+ * What a caller is shown of the naming checks: the failing ones in full, and how many passed.
+ * A passing check only repeats the rule's hint for every object, which a client then reads
+ * on every later request. The kept proposal itself keeps them all.
+ */
+export function briefNamingChecks(checks: ModelProposal["namingChecks"] | undefined): {
+  namingChecks: ModelProposal["namingChecks"];
+  namingChecksPassed: number;
+} {
+  const all = checks ?? [];
+  return {
+    namingChecks: all.filter((check) => !check.pass),
+    namingChecksPassed: all.filter((check) => check.pass).length,
+  };
+}
+
 /** Proposals this process has made, so that apply need not have them typed out again. */
 const MAX_KEPT_PROPOSALS = 20;
 
@@ -121,7 +141,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
     const proposalId = randomUUID();
     kept.set(proposalId, proposal);
     if (kept.size > MAX_KEPT_PROPOSALS) kept.delete(kept.keys().next().value!);
-    return { proposalId, ...proposal };
+    return { proposalId, ...proposal, ...briefNamingChecks(proposal.namingChecks) };
   };
   server.registerTool(
     "propose_model_from_text",

@@ -1199,9 +1199,11 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
         symbolId: uuid.optional(),
         edgeId: uuid.optional().describe("Canvas edge UUID; requires modelId"),
         titles: z
-          .record(z.string(), z.string())
+          .record(uuid, z.string())
           .optional()
-          .describe("Optional extra languageId → title entries in the same call"),
+          .describe(
+            "Optional extra entries in the same call, keyed by language UUID (from list_languages), never by a locale code such as en_US",
+          ),
         items: z
           .array(
             z.object({
@@ -1214,7 +1216,12 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
                 .optional()
                 .describe("Required with symbolId: the symbol's current title in any language"),
               languageId: languageId.optional(),
-              titles: z.record(z.string(), z.string()).optional(),
+              titles: z
+                .record(uuid, z.string())
+                .optional()
+                .describe(
+                  "Extra entries keyed by language UUID (list_languages), not locale codes",
+                ),
             }),
           )
           .max(100)
