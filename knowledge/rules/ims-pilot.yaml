@@ -8,6 +8,8 @@ summary: >
   documents-on-process, reuse-first and language rules as appropriate.
 steps:
   - >
+    Every activity has a result (business object). Steps without one are routine steps: raise the level and model less detailed. Never present a pilot with review errors or only activities.
+  - >
     Skip this step when your client has already done the setup and given you the pilot model ID.
     Otherwise confirm the repository and its languages. Check and set the write lock only if your
     client does not do it. Before creating the pilot, run run_ims_document_smoke with a readable sourceId and its exact

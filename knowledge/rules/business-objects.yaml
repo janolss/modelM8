@@ -5,6 +5,10 @@ summary: >
   not a status label that merely restates the preceding activity.
 guidance:
   - >
+    Mandatory: every activity has an output business object, or nobody would notice it was done.
+    Activities with no result are steps of a routine or instruction: raise the level, group them
+    into one activity with a result, and model less detailed. Never accept activities only.
+  - >
     Think value-stream: what artefact, capability or business state of value
     exists after the activity that did not exist before?
   - >

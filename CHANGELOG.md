@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The method says outright that a process model always has business objects between its activities (`process`, `business-objects`, `ims-pilot`): activity-only chains are never valid, missing objects are not an accepted finding, and a process with none in its source is not a pilot candidate.
+
 - Requests to 2c8 leave out `fields`, `sortBy` and `projection` values that the endpoint does not accept (for example `symbolType` on a vertex or `id` on a repository), which 2c8 answers with 400 and the agent can only report as a status. A result that is an object says what was left out (`ignoredQueryParameters`, `note`). The accepted names come from the OpenAPI spec (`scripts/openapi-query-limits.mjs` writes `src/api/query-limits.generated.ts`); `list_canvas_vertices` lists them in its description.
 
 - POST, PUT and PATCH bodies are checked against the OpenAPI spec before the call: a top-level field that the endpoint does not accept (for example `locale` on a language) stops the request with `Invalid request body for <method> <path>: unknown field(s) …. Allowed top-level fields: …. Nothing was sent to 2c8.` instead of an opaque 400. Only top-level names are checked.
