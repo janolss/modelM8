@@ -43,6 +43,8 @@ export const CORRECTIONS: Record<string, string[]> = {
   "flow-edge-crossings": EDGES,
   "non-orthogonal-flow": EDGES,
   "overview-scope-mismatch": [...REWIRE, ...REMOVE],
+  "grouping-has-flow": REMOVE,
+  "overview-kind-not-an-overview": [],
   "untranslated-title": ["update_titles"],
   "title-verb-form": ["update_titles"],
   "translation-check-failed": [],

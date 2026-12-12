@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `get_methodology overview-kinds`: three kinds of model (flow map, grouped overview, detail flow). The level is only depth; the kind says what the model answers and how it is built and reviewed.
+- `review_process_model` takes `overviewKind` (`flow` or `grouping`). A grouped overview gets no scope check against detail models and fails with `grouping-has-flow` when it holds business objects or FLOW.
+
 ### Changed
 
 - The method says outright that a process model always has business objects between its activities (`process`, `business-objects`, `ims-pilot`): activity-only chains are never valid, missing objects are not an accepted finding, and a process with none in its source is not a pilot candidate.

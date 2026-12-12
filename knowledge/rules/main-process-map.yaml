@@ -58,6 +58,10 @@ placement:
   - When the sources do not settle it, say so and ask; do not guess.
 notes:
   - >
+    The main process map is a flow map when its core processes hand over business objects, and
+    a grouped overview when they do not. Decide which (get_methodology overview-kinds) before
+    building it and review it with overviewKind.
+  - >
     The article divides management into planning and following up. Both may be placed in the
     management band when the source supports the division; threeBand has one management band, so
     name which kind a process is in its description.

@@ -444,6 +444,8 @@ export class ProcessReader {
     modelId: string;
     detailModelIds?: string[];
     layoutMode?: "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
+    /** What the overview is (get_methodology overview-kinds): a flow map or a grouped overview. */
+    overviewKind?: "flow" | "grouping";
     unchangedTitles?: string[];
   }): Promise<Record<string, unknown>> {
     const loaded = await this.loadModelAndCanvas(args);
@@ -463,7 +465,8 @@ export class ProcessReader {
           ? "process"
           : "unknown";
 
-    const layoutMode = args.layoutMode ?? "auto";
+    const grouping = args.overviewKind === "grouping" && modelKind === "process-map";
+    const layoutMode = grouping ? "threeBand" : (args.layoutMode ?? "auto");
     const base = reviewProcessCanvas({
       steps: flow.steps,
       canvas,
@@ -473,7 +476,40 @@ export class ProcessReader {
     });
 
     let scopeFindings: Array<Record<string, unknown>> = [];
-    if (args.detailModelIds?.length && modelKind === "process-map") {
+    if (args.overviewKind && modelKind !== "process-map") {
+      scopeFindings.push({
+        id: "overview-kind-not-an-overview",
+        severity: "error",
+        category: "methodology",
+        message: `The model was reviewed as a ${args.overviewKind === "flow" ? "flow map" : "grouped overview"}, but it holds activities or no processes: it is a detail flow or still empty.`,
+        suggestion:
+          "A flow map and a grouped overview hold processes and no activities. Review a detail flow without overviewKind.",
+      });
+    }
+    if (grouping) {
+      const withBo = flow.steps.filter(
+        (s) =>
+          isFlowBusinessObject(s) ||
+          processes.some(
+            (p) =>
+              p.vertexId === s.vertexId &&
+              ((p.inputs ?? []).length > 0 || (p.outputs ?? []).length > 0),
+          ),
+      );
+      const titles = [
+        ...new Set(flow.steps.filter((s) => isFlowBusinessObject(s)).map((s) => s.title ?? "?")),
+      ];
+      if (withBo.length > 0) {
+        scopeFindings.push({
+          id: "grouping-has-flow",
+          severity: "error",
+          category: "methodology",
+          message: `A grouped overview has no business objects and no FLOW, but this model has ${titles.length > 0 ? `business objects (${titles.slice(0, 8).join(", ")})` : "FLOW on its processes"}.`,
+          suggestion:
+            "Remove the business objects and FLOW: the processes are grouped, not handed over to each other. If they do hand over a business object, it is a flow map: review with overviewKind flow.",
+        });
+      }
+    } else if (args.detailModelIds?.length && modelKind === "process-map") {
       const map = await this.describeProcessMap({
         repositoryId: args.repositoryId,
         modelId: args.modelId,
@@ -537,12 +573,10 @@ export class ProcessReader {
   }
 
   /** Process and activity titles, in every repository language, that do not start with an infinitive verb. */
-  private titleFormFindings(
-    translations: {
-      languages: Array<{ name: string; default: boolean }>;
-      forms?: Array<{ language: string; title: string; objectType: string }>;
-    },
-  ): Array<Record<string, unknown>> {
+  private titleFormFindings(translations: {
+    languages: Array<{ name: string; default: boolean }>;
+    forms?: Array<{ language: string; title: string; objectType: string }>;
+  }): Array<Record<string, unknown>> {
     const out: Array<Record<string, unknown>> = [];
     const forms = translations.forms ?? [];
     const languages = translations.languages.length

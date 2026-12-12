@@ -777,6 +777,21 @@ export function getMethodologyTopic(
     if (rule) return { kind: "rule", ...(rule as object) };
   }
 
+  // The three kinds of model: flow map, grouped overview, detail flow
+  const overviewKindAliases = new Set([
+    "overview-kinds",
+    "overviews",
+    "overview",
+    "oversikter",
+    "grupperad-oversikt",
+    "flodeskarta",
+    "grouping",
+  ]);
+  if (overviewKindAliases.has(t) || overviewKindAliases.has(tFold)) {
+    const rule = pack.rules["overview-kinds"];
+    if (rule) return { kind: "rule", ...(rule as object) };
+  }
+
   // Process-wide vs step-specific document placement
   const docOnProcessAliases = new Set([
     "documents-on-process",

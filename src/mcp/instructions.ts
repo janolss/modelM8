@@ -97,6 +97,12 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
 `,
   },
   {
+    id: "policy-5e",
+    activities: ["overview"],
+    text: `5e. Overviews come in two kinds (get_methodology overview-kinds): a flow map (processes handed over through business objects, create_process_map with detailModelIds, review_process_model overviewKind "flow") and a grouped overview (processes grouped without business objects or FLOW, create_process_map threeBand with coreProcessIds/managementProcessIds/supportProcessIds, review_process_model overviewKind "grouping"). Decide the kind before building and review against it. Never invent business objects to make a grouping a flow.
+`,
+  },
+  {
     id: "policy-5d",
     activities: ["overview"],
     text: `5d. Peer overviews without a shared handoff BO: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand (bands: get_methodology main-process-map); review with layoutMode "threeBand".
