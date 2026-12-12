@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `list_canvas_vertices` and `get_canvas_vertex` leave out `fields` names that a vertex does not have (for example `symbolType` or `label`), which 2c8 answers with 400, and say in the result which were left out. The descriptions list the valid names.
+- Requests to 2c8 leave out `fields`, `sortBy` and `projection` values that the endpoint does not accept (for example `symbolType` on a vertex or `id` on a repository), which 2c8 answers with 400 and the agent can only report as a status. A result that is an object says what was left out (`ignoredQueryParameters`, `note`). The accepted names come from the OpenAPI spec (`scripts/openapi-query-limits.mjs` writes `src/api/query-limits.generated.ts`); `list_canvas_vertices` lists them in its description.
+
+- POST, PUT and PATCH bodies are checked against the OpenAPI spec before the call: a top-level field that the endpoint does not accept (for example `locale` on a language) stops the request with `Invalid request body for <method> <path>: unknown field(s) …. Allowed top-level fields: …. Nothing was sent to 2c8.` instead of an opaque 400. Only top-level names are checked.
 
 - `update_titles` takes `titles` keyed by language UUID only (not a locale code such as `en_US`, which 2c8 answered with a bare 400).
 

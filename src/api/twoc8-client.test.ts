@@ -259,7 +259,7 @@ describe("TwoC8Client errors", () => {
     const client = new TwoC8Client("https://example.invalid", secret);
     const guard = vi.fn();
     client.setBeforeMutatingRequest(guard);
-    const mutation = { ...options, method: "PATCH" as const, body: { value: "test" } };
+    const mutation = { ...options, method: "PATCH" as const, body: { vertices: [] } };
     const error = await client.request(mutation).catch((err: unknown) => err);
     expect(guard).toHaveBeenCalledWith(mutation);
     expect((error as Error).message).toBe(
