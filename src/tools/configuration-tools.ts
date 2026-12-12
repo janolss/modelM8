@@ -1,3 +1,4 @@
+import { VERTEX_FIELD_HINT, cleanVertexFields, withIgnoredFields } from "../domain/vertex-fields.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { runTool } from "../util/tool-result.js";
@@ -50,7 +51,7 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
     "list_canvas_vertices",
     {
       description:
-        "List the vertices on a model canvas (paged). Use fields (e.g. uuid,x,y,symbol) to keep the answer small. For flow, I/O and RACI prefer get_process_flow.",
+        `List the vertices on a model canvas (paged). Use fields (e.g. uuid,x,y,symbol) to keep the answer small; only these exist: ${VERTEX_FIELD_HINT}. A symbol's type is not a vertex field. For flow, I/O and RACI prefer get_process_flow.`,
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -58,21 +59,26 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
         ...page,
       },
     },
-    async ({ repositoryId: id, modelId, fields, startAt, maxResults }) =>
-      runTool(() =>
-        svc.listCanvasVertices({
-          repositoryId: id,
-          modelId,
-          fields,
-          page: { startAt, maxResults },
-        }),
-      ),
+    async ({ repositoryId: id, modelId, fields, startAt, maxResults }) => {
+      const cleaned = cleanVertexFields(fields);
+      return runTool(async () =>
+        withIgnoredFields(
+          await svc.listCanvasVertices({
+            repositoryId: id,
+            modelId,
+            fields: cleaned.fields,
+            page: { startAt, maxResults },
+          }),
+          cleaned.ignored,
+        ),
+      );
+    },
   );
 
   server.registerTool(
     "get_canvas_vertex",
     {
-      description: "Get one canvas vertex (position, size, symbol, label settings, layer).",
+      description: `Get one canvas vertex (position, size, symbol, label settings, layer). Fields that exist: ${VERTEX_FIELD_HINT}.`,
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -80,8 +86,15 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
         fields: z.string().optional().describe("Comma-separated vertex fields"),
       },
     },
-    async ({ repositoryId: id, ...args }) =>
-      runTool(() => svc.getCanvasVertex({ repositoryId: id, ...args })),
+    async ({ repositoryId: id, fields, ...args }) => {
+      const cleaned = cleanVertexFields(fields);
+      return runTool(async () =>
+        withIgnoredFields(
+          await svc.getCanvasVertex({ repositoryId: id, ...args, fields: cleaned.fields }),
+          cleaned.ignored,
+        ),
+      );
+    },
   );
 
   server.registerTool(

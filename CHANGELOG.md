@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `list_canvas_vertices` and `get_canvas_vertex` leave out `fields` names that a vertex does not have (for example `symbolType` or `label`), which 2c8 answers with 400, and say in the result which were left out. The descriptions list the valid names.
+
 - `update_titles` takes `titles` keyed by language UUID only (not a locale code such as `en_US`, which 2c8 answered with a bare 400).
 
 ### Added
