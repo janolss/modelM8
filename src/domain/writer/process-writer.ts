@@ -19,7 +19,7 @@ import { pickTitle } from "../../util/titles.js";
 import { ProcessReader } from "../process-reader.js";
 import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { layoutBottomSatellites } from "../satellite-layout.js";
-
+import { coreBandStartX } from "./band-layout.js";
 import {
   findFreePlacement,
   findFreePlacementOnSpine,
@@ -49,7 +49,6 @@ import {
   Y_BO,
   Y_GATEWAY,
 } from "./constants.js";
-import { coreBandStartX } from "./band-layout.js";
 import { alternativeSymbolFor, toApiModelType, toApiObjectType } from "./object-type-map.js";
 
 export class ProcessWriter {
@@ -523,7 +522,13 @@ export class ProcessWriter {
       .map((t) => norm(t?.title))
       .filter(Boolean);
     if (actual.includes(norm(currentTitle))) return undefined;
-    const shown = [...new Set(Object.values(symbol.titles ?? {}).map((t) => t?.title).filter(Boolean))];
+    const shown = [
+      ...new Set(
+        Object.values(symbol.titles ?? {})
+          .map((t) => t?.title)
+          .filter(Boolean),
+      ),
+    ];
     return `Symbol ${symbolId} is titled ${shown.map((t) => `"${t}"`).join(" / ") || "(untitled)"}, not "${currentTitle}". Wrong id? Nothing was written for it.`;
   }
 
@@ -3944,6 +3949,7 @@ export class ProcessWriter {
     name: string;
     languages: Array<{ name: string; locale: string; default?: boolean }>;
     template?: boolean;
+    configuration?: string;
     owner?: string;
     directory?: string;
     colorScheme?: string;
@@ -3962,6 +3968,7 @@ export class ProcessWriter {
         name: args.name,
         template: args.template ?? false,
         languages,
+        ...(args.configuration ? { configuration: args.configuration } : {}),
         ...(args.owner ? { owner: args.owner } : {}),
         ...(args.directory ? { directory: args.directory } : {}),
         ...(args.colorScheme ? { colorScheme: args.colorScheme } : {}),
