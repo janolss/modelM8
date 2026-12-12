@@ -26,6 +26,7 @@
 
 - [Quality gates](quality-gates.md)  
 - [Troubleshooting](troubleshooting.md)  
+- [Known issues with the 2c8 API](known-issues-2c8-api.md)  
 - Copy-paste prompts: [examples/prompts/](../examples/prompts/)  
 - IMS plan template: [templates/Create-2c8-IMS-Plan-Template.md](../templates/Create-2c8-IMS-Plan-Template.md)
 

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_repository` takes `configuration` (UUID or template title) and `defaultContent` (default true). It adds description types, document types, layer types and queries with titles for the repository's languages, taken from the configuration's export data or the bundled standard-4.5 pack. Matrices and publish profiles are skipped.
+
 - `review_process_model` reports untranslated titles as one finding; the objects and their ids are listed once, in `translations.untranslated`.
 - `propose_model_from_text` and `propose_model_from_document` return a `proposalId`; `apply_model_proposal` takes it, so a proposal need not be typed out again.
 - Write tools refuse arguments they do not know instead of dropping them. `apply_model_proposal` keeps `secondaryOutputs` and `activities` sent without a `chain`, refuses details for an activity the proposal does not have, and reports what it linked.

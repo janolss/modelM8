@@ -124,6 +124,7 @@ npm run ci              # typecheck + lint + test (same as PR CI)
 ```
 
 API coverage: [docs/dev/API-GAP-ANALYSIS.md](docs/dev/API-GAP-ANALYSIS.md)  
+Known issues with the 2c8 API: [docs/known-issues-2c8-api.md](docs/known-issues-2c8-api.md)  
 MCP error notes: [docs/dev/mcp-errors.md](docs/dev/mcp-errors.md)  
 Changelog: [CHANGELOG.md](CHANGELOG.md)
 

@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { addDefaultContent } from "../domain/default-content.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { completeRepository } from "../domain/repository-setup.js";
@@ -44,6 +45,33 @@ function refuseIgnoredDocumentArguments(args: {
   if (args.symbolId && !creates && !args.documentIds?.length)
     refuse("symbolId needs documentIds, or a document to create.");
   if (!creates && !updates && !attaches) refuse("There is nothing to create, update or link.");
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A configuration template given as a UUID or a title, found before anything is created. */
+async function resolveConfigurationTemplate(ctx: ToolContext, given: string): Promise<string> {
+  const wanted = given.trim();
+  if (UUID_PATTERN.test(wanted)) return wanted.toLowerCase();
+  const page = await ctx.configuration.listConfigurationTemplates({
+    page: { startAt: 0, maxResults: 200 },
+  });
+  const templates = (
+    Array.isArray(page) ? page : ((page as { data?: unknown[] }).data ?? [])
+  ) as Array<{
+    uuid?: string;
+    title?: string;
+  }>;
+  const found = templates.filter(
+    (template) => template.title?.trim().toLowerCase() === wanted.toLowerCase() && template.uuid,
+  );
+  if (found.length === 1) return found[0]?.uuid as string;
+  const titles = templates.map((template) => template.title).filter(Boolean);
+  throw new Error(
+    found.length > 1
+      ? `Several configuration templates are titled "${wanted}"; give the UUID.`
+      : `No configuration template is titled "${wanted}". Templates: ${titles.join(", ") || "none"}.`,
+  );
 }
 
 export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
@@ -116,6 +144,18 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             "Every language of the repository, e.g. Svenska sv_SE and English en_GB. The first is the default.",
           ),
         template: z.boolean().optional(),
+        configuration: z
+          .string()
+          .optional()
+          .describe(
+            "Configuration template for the repository: its UUID or its title (list_configuration_templates). Without it the server's default configuration is used.",
+          ),
+        defaultContent: z
+          .boolean()
+          .optional()
+          .describe(
+            "Default true: add the default content that the 2c8 UI adds to a new repository (description types, document types, layer types, saved queries), titled in the repository's languages. False leaves the repository without it.",
+          ),
         owner: uuid.optional(),
         directory: uuid.optional(),
         colorScheme: uuid.optional(),
@@ -131,10 +171,14 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             `Cannot create repository with denied name "${args.name}".`,
           );
         }
+        const configurationId = args.configuration
+          ? await resolveConfigurationTemplate(ctx, args.configuration)
+          : undefined;
         const result = await writer.createRepository({
           name: args.name,
           languages: args.languages,
           template: args.template,
+          configuration: configurationId,
           owner: args.owner,
           directory: args.directory,
           colorScheme: args.colorScheme,
@@ -146,11 +190,37 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             `Repository "${args.name}" was created but its id could not be read, so it is not complete.`,
           );
         }
-        let setup: Awaited<ReturnType<typeof completeRepository>>;
+        let setup: Awaited<ReturnType<typeof completeRepository>> & {
+          defaultContent?: Awaited<ReturnType<typeof addDefaultContent>>;
+        };
         try {
-          setup = await ctx.writeScope.whileCreating(createdId, () =>
-            completeRepository(ctx.client, createdId, args.languages),
-          );
+          setup = await ctx.writeScope.whileCreating(createdId, async () => {
+            const done = await completeRepository(ctx.client, createdId, args.languages);
+            if (args.defaultContent === false) return done;
+            const languages = done.languages.flatMap((language) =>
+              language.uuid && language.name
+                ? [
+                    {
+                      uuid: language.uuid,
+                      name: language.name,
+                      locale: args.languages.find(
+                        (asked) =>
+                          asked.name.trim().toLowerCase() === language.name?.trim().toLowerCase(),
+                      )?.locale,
+                    },
+                  ]
+                : [],
+            );
+            return {
+              ...done,
+              defaultContent: await addDefaultContent(
+                ctx.client,
+                createdId,
+                languages,
+                ctx.config.knowledgeDir,
+              ),
+            };
+          });
         } catch (error) {
           throw new Error(
             `Repository "${args.name}" (${createdId}) was created but is not complete: ` +
@@ -1194,7 +1264,9 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
         currentTitle: z
           .string()
           .optional()
-          .describe("With symbolId: the symbol's current title in any language (guards a wrong id)"),
+          .describe(
+            "With symbolId: the symbol's current title in any language (guards a wrong id)",
+          ),
         modelId: uuid.optional(),
         symbolId: uuid.optional(),
         edgeId: uuid.optional().describe("Canvas edge UUID; requires modelId"),
