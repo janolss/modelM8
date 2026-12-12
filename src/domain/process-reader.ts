@@ -554,6 +554,7 @@ export class ProcessReader {
       modelId: args.modelId,
       modelTitle: flow.modelTitle,
       modelKind,
+      overviewKind: args.overviewKind ?? null,
       ok,
       summary: { errorCount, warningCount, infoCount, ok },
       findings,
