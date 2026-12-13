@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `list_document_types` returns every type, not only the first ten.
+- `find_symbol_usage` no longer reports a truncated scan just because the repository holds other kinds of model, which also made linking documents to a model's symbol refuse in such repositories. Process models after the first page of models are now found, and `describe_role` says when the search was incomplete.
+- `find_models` without a query reads past the first page and counts only the models it lists.
 
 ## [4.0.0] - 2026-12-13
 

@@ -95,8 +95,9 @@ export class ProcessReader {
     const collected: ModelView[] = [];
     let apiTotal: number | undefined;
     let cursor = startAt;
+    let exhausted = false;
 
-    // Prefer server-side filter so matches outside the first page are found
+    // Read on until enough models of the wanted kind are found: they may come after other kinds.
     while (collected.length < pageSize) {
       const page = await this.client.request<Page<ModelView>>({
         path: "/api/v1/repositories/{repositoryId}/models",
@@ -111,6 +112,7 @@ export class ProcessReader {
       apiTotal = page.total;
       const batch = page.data ?? [];
       if (batch.length === 0) {
+        exhausted = true;
         break;
       }
 
@@ -128,11 +130,10 @@ export class ProcessReader {
 
       collected.push(...filtered);
       cursor += batch.length;
-      if (cursor >= (page.total ?? cursor) || batch.length === 0) {
-        break;
-      }
-      // Without query, one page is enough for process-like browse
-      if (!args.query) {
+      const lastPage =
+        page.total === undefined ? batch.length < Math.min(100, pageSize) : cursor >= page.total;
+      if (lastPage) {
+        exhausted = true;
         break;
       }
     }
@@ -146,7 +147,9 @@ export class ProcessReader {
     }));
 
     return {
-      total: args.query ? models.length : (apiTotal ?? models.length),
+      // The server counts models of every kind; report that only when the matches were not counted.
+      total:
+        args.query || (exhausted && startAt === 0) ? collected.length : (apiTotal ?? models.length),
       totalKnown: apiTotal !== undefined,
       models,
     };
@@ -1815,14 +1818,15 @@ export class ProcessReader {
       symbolMeta = resolved.symbols[0];
     }
 
+    // Every process model is listed, so that the budget can be compared with how many there are.
     const models = await this.findModels({
       repositoryId: args.repositoryId,
-      maxResults: String(maxModels),
+      maxResults: String(Number.MAX_SAFE_INTEGER),
     });
 
     const usages: Array<Record<string, unknown>> = [];
     const modelList = models.models.slice(0, maxModels);
-    const truncated = modelList.length < (models.total ?? modelList.length);
+    const overBudget = modelList.length < models.models.length;
     let stoppedEarly = false;
 
     for (let i = 0; i < modelList.length; i += USAGE_SCAN_CONCURRENCY) {
@@ -1833,7 +1837,10 @@ export class ProcessReader {
       const chunk = modelList.slice(i, i + USAGE_SCAN_CONCURRENCY);
       await Promise.all(
         chunk.map(async (model) => {
-          if (maxUsages !== undefined && usages.length >= maxUsages) return;
+          if (maxUsages !== undefined && usages.length >= maxUsages) {
+            stoppedEarly = true;
+            return;
+          }
           const canvas = await this.client.request<CanvasDto>({
             path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
             pathParams: {
@@ -1886,7 +1893,10 @@ export class ProcessReader {
               return base;
             });
 
-          if (maxUsages !== undefined && usages.length >= maxUsages) return;
+          if (maxUsages !== undefined && usages.length >= maxUsages) {
+            stoppedEarly = true;
+            return;
+          }
           usages.push({
             modelId: model.uuid,
             modelTitle: model.title,
@@ -1906,14 +1916,18 @@ export class ProcessReader {
       stoppedEarly = true;
     }
 
+    const truncated = overBudget || stoppedEarly;
+
     return {
       symbol: symbolMeta,
       usageCount: usages.length,
       enrich,
       scannedModels: modelList.length,
-      maxModels,
-      truncated: truncated || stoppedEarly,
-      modelScanComplete: models.totalKnown && !truncated && !stoppedEarly,
+      processModels: models.models.length,
+      // Only when it mattered: beside a smaller count it reads as models that were left out.
+      ...(truncated ? { maxModels } : {}),
+      truncated,
+      modelScanComplete: models.totalKnown && !truncated,
       usages,
       methodologyNotes: [
         "Usages are process/swimlane models where the symbol is placed on the canvas.",
@@ -1921,12 +1935,9 @@ export class ProcessReader {
         enrich === "full"
           ? "enrich=full adds inputs/outputs/controlledBy refs from the same model only (no cross-model chain inference)."
           : "Pass enrich=full for per-activity inputs/outputs in the same model.",
-        `Scan budget: maxModels=${maxModels}${maxUsages !== undefined ? `, maxUsages=${maxUsages}` : ""}.`,
-        ...(truncated || stoppedEarly
-          ? [
-              "Scan truncated — raise maxModels/maxUsages if you need a fuller catalogue (hard maxModels=200).",
-            ]
-          : []),
+        truncated
+          ? `Scan truncated: ${stoppedEarly ? `stopped at maxUsages=${maxUsages}` : `${modelList.length} of ${models.models.length} process models were scanned (maxModels=${maxModels}, hard max 200)`}.`
+          : `All ${modelList.length} process models were scanned.`,
       ],
       nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
     };
@@ -1984,12 +1995,16 @@ export class ProcessReader {
     }
 
     const roleTitle = String(symbol.title ?? args.titleQuery ?? "Roll");
+    const incomplete = usage.truncated === true;
     const summaryText = [
       `${roleTitle} (${symbol.objectType ?? "ROLE"}):`,
       usages.length
         ? `Förekommer i ${usages.length} processmodell(er).`
         : "Förekommer inte på någon processmodell-canvas.",
       ...processLines.map((l) => `- ${l}`),
+      incomplete
+        ? "Alla processmodeller har inte genomsökts; listan kan vara ofullständig."
+        : undefined,
       applications.size ? `IT-stöd: ${[...applications].join(", ")}.` : undefined,
       controllingDocs.size
         ? `Styrdokument kopplade till aktiviteter: ${[...controllingDocs].join(", ")}.`
@@ -2009,6 +2024,7 @@ export class ProcessReader {
       applications: [...applications],
       controllingDocuments: [...controllingDocs],
       summaryText,
+      ...(incomplete ? { truncated: true } : {}),
       methodologyNotes: [
         "Role ownership is based on RACI_RESPONSIBLE links, not just canvas placement.",
         "For onboarding: combine describe_role with get_controlling_documents on HR activities like 'Genomföra introduktion'.",
