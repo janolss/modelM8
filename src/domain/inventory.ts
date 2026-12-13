@@ -283,6 +283,8 @@ export class InventoryService {
     languageId?: string;
     connections?: boolean;
   }): Promise<InventoryResult> {
+    // A model may send an empty text for "no type".
+    args = { ...args, documentType: args.documentType?.trim() || undefined };
     const pathParams = { repositoryId: args.repositoryId };
     const languageId =
       args.languageId ?? (await this.documents.defaultLanguageId(args.repositoryId));

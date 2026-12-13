@@ -167,6 +167,12 @@ describe("a list is complete or it fails", () => {
     });
   });
 
+  it("takes a blank document type as none", async () => {
+    const all = await service().list({ repositoryId: REPO, kind: "dokument", documentType: " " });
+    expect(all.total).toBe(3);
+    expect(all).not.toHaveProperty("documentType");
+  });
+
   it("finds a document by any of its types, also when the type is the kind asked for", async () => {
     const result = await service().list({ repositoryId: REPO, kind: "mallar" });
     expect(result).toMatchObject({ kind: "documents", total: 1 });
