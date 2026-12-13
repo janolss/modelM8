@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-14
+
 ### Added
 
 - `describe_model`: reads a model of any type: its symbols with type, surrounding box, layer and documents, and the connections between them. `describe_process` left an application or organisation model without a summary and repeated its content several times.
@@ -297,7 +299,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/janolss/modelM8/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/janolss/modelM8/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0
 [1.3.1]: https://github.com/janolss/modelM8/compare/v1.3.0...v1.3.1
