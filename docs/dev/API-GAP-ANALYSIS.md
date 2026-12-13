@@ -4,7 +4,7 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Updated: tool inventory includes unreleased changes after modelM8 **v3.0.0**. The OpenAPI comparison and knowledge inventory were recorded on **2026-12-03** against 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
+Updated: **2026-12-13**: tool and knowledge inventory of modelM8 **4.0.0** plus the unreleased changes. The OpenAPI comparison was recorded on **2026-12-03** against modelM8 v3.0.0 and 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
 
 3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 
@@ -14,10 +14,10 @@ Updated: tool inventory includes unreleased changes after modelM8 **v3.0.0**. Th
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
 | OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **131** (75 always on, 3 scope, 43 write, 9 delete, plus `delete_repository` behind its own opt-in) |
+| MCP tools registered in code | **133** (75 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
-| MCP resources | **22** (21 `methodology://…` + `modelm8://diagnostics/capabilities`) |
-| Knowledge object types / model types / rule files | **19** / **14** / **7** |
+| MCP resources | **29** (28 `methodology://…` + `modelm8://diagnostics/capabilities`) |
+| Knowledge object types / model types / rule files | **19** / **14** / **14** |
 | MCP calls with no OpenAPI counterpart | **1**: `DELETE …/mt-documents/{documentId}` (see below) |
 
 The server is **methodology-driven**: domain tools for process consumption and
@@ -30,7 +30,7 @@ Tool registration gates (`src/tools/index.ts`):
 |------|--------|
 | Always on | methodology, consume, analysis, quality, propose, configuration read (75) |
 | `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
-| `TWO_C8_ALLOW_WRITES=true` | write tools (34) + `apply_model_proposal` (1) + configuration write (8) |
+| `TWO_C8_ALLOW_WRITES=true` | write tools (36) + `apply_model_proposal` (1) + configuration write (8) |
 | `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
 | `TWO_C8_ALLOW_DELETES=true` **and** `TWO_C8_ALLOW_REPOSITORY_DELETE=true` | `delete_repository` |
 
@@ -83,17 +83,18 @@ Tool registration gates (`src/tools/index.ts`):
 
 These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`). `get_write_scope` also reports the loaded write configuration (`config.writeMode`, always `direct`, plus the write/delete/lock settings) and the process identity (`instance.instanceId`, `startedAt`, `modelm8Version`).
 
-### Write — when `ALLOW_WRITES` (34)
+### Write — when `ALLOW_WRITES` (36)
 
 | Group | Tools |
 |-------|--------|
 | Repo / model shell | `create_repository`, `create_process_model`, `create_process_map` |
 | Canvas / steps | `add_process_step`, `create_symbol`, `reuse_symbol`, `create_canvas_edge`, `update_canvas_edges`, `delete_canvas_edge`, `delete_canvas_vertex`, `move_canvas_vertices`, `retarget_vertex_symbol`, `place_in_swimlane` |
 | Activity satellites | `set_activity_performer`, `set_activity_used_by`, `set_activity_controls`, `set_step_io` |
-| Documents / types | `link_document`, `unlink_document`, `create_document_root`, `create_document_type`, `create_description_type` |
+| Documents / types | `link_document`, `link_documents_to_exclusive_model_symbol`, `unlink_document`, `create_document_root`, `create_document_type`, `create_description_type` |
 | Breakdowns | `create_breakdown`, `link_breakdown`, `delete_breakdown` |
 | Versions / layers | `create_model_version`, `update_model_version`, `create_layer`, `delete_layer`, `update_swimlane_settings` |
 | Titles / descriptions | `update_titles`, `confirm_translations`, `update_model_description`, `update_symbol_description` |
+| IMS | `run_ims_document_smoke` |
 
 Writes go directly to the target repository, with a lock required by default. If `TWO_C8_WRITE_REQUIRE_LOCK=false`, unlocked mutations are permitted; an active lock still restricts the target. The write scope refuses every mutating call to the 2c8 Lite draft repository.
 
@@ -179,8 +180,8 @@ None. The areas listed here before 3.0.0 (model contexts, timestamps, configurat
 |------|-------|
 | Object types | 19 (`process`, `activity`, `businessObject`, `role`, `or`/`vägval`, `and`, …) |
 | Model types | 14 (`process`, `process-map`, `swimlane`, + stubs) |
-| Rule files | 7 (`knowledge/rules/*.yaml`) |
-| MCP resources | 21 (`methodology://…` over yaml/json under `knowledge/`) |
+| Rule files | 14 (`knowledge/rules/*.yaml`) |
+| MCP resources | 29 (28 `methodology://…` over files under `knowledge/`, plus `modelm8://diagnostics/capabilities`) |
 
 ## Verification notes
 
@@ -188,7 +189,7 @@ None. The areas listed here before 3.0.0 (model contexts, timestamps, configurat
 |-------|--------|
 | Tool inventory | `registerTool` names in `src/tools/*-tools.ts`, including `scope-tools.ts` and `configuration-tools.ts` |
 | Operations used | Every `path:` literal in non-test `src/**/*.ts` matched by method and path against the spec; 101 match, 1 has no spec counterpart. `src/openapi-coverage.test.ts` repeats the check in CI |
-| Knowledge counts | `loadMethodologyPack()` on 2026-12-03 |
+| Knowledge counts | Files under `knowledge/` and the built server's resource list on 2026-12-13 |
 | OpenAPI | `GET …/api/v1/openapi.json` on 2026-12-03 → `info.version` 1.0.0, 214 ops / 128 paths |
 | Live E2E | Historical OK on sandbox repo `Utveckling MCP` (text→process with FLOW/RACI/CONTROLS/IS_USED_BY) |
 

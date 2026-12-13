@@ -15,6 +15,8 @@ principles:
   - Shared communication base across the organisation
   - Ownership: who is responsible for governing the process
 modelingGuidance:
+  - >
+    Always business objects on FLOW: BO → activity → BO. Every activity has a result, or no one would notice it was done. A step with none is a step in a routine or instruction: raise the level and model less detailed. Activity → activity only is never valid, and "the source names none" is no excuse.
   - Always include one or more inputs and the expected process result
   - Output of one activity is typically input to the next
   - Name FLOW business objects as value created (artefact / capability / refined need), not as "activity was done" status tags

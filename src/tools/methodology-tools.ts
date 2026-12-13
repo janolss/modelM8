@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
+import { activityIndex } from "../mcp/activity-index.js";
 import {
   extractAllowedTypes,
   getMethodologyTopic,
@@ -64,9 +65,20 @@ export function registerMethodologyTools(server: McpServer, ctx: ToolContext): v
           .describe(
             "e.g. vägval, or, and, process, process-map, activity, naming, raci, role, business-objects, reuse-first",
           ),
+        compact: z
+          .boolean()
+          .optional()
+          .describe(
+            "Only for document-to-model: a short bundle (about 10 000 characters, 3 parts) with the working method, text format and one line per rule, for agents with little context.",
+          ),
       },
     },
-    async ({ topic }) => runTool(async () => getMethodologyTopic(ctx.pack, topic)),
+    async ({ topic, compact }) =>
+      runTool(async () =>
+        topic === "activity-index"
+          ? activityIndex()
+          : getMethodologyTopic(ctx.pack, topic, { compact }),
+      ),
   );
 
   server.registerTool(

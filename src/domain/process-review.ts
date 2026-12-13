@@ -9,6 +9,7 @@ import {
   isControlsEdgeType,
   isDecisionType,
   isDocLinkEdgeType,
+  isFlowBusinessObject,
   isFlowEdgeType,
   isRaciEdgeType,
   isValueBusinessObject,
@@ -20,7 +21,7 @@ import {
 import { isForbiddenJoinType } from "../util/object-types.js";
 
 export type ReviewSeverity = "error" | "warning" | "info";
-export type ReviewCategory = "methodology" | "layout";
+export type ReviewCategory = "methodology" | "layout" | "translation";
 
 export interface ReviewFinding {
   id: string;
@@ -192,6 +193,51 @@ function clusterByYBand<T extends { y?: number; height?: number }>(
   return bands;
 }
 
+/** True when the segment passes through the inside of the box (touching the border is fine). */
+function segmentCrossesBox(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: { x: number; y: number; width: number; height: number },
+  inset = 3,
+): boolean {
+  const left = box.x + inset;
+  const right = box.x + box.width - inset;
+  const top = box.y + inset;
+  const bottom = box.y + box.height - inset;
+  if (right <= left || bottom <= top) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [
+    [-dx, a.x - left],
+    [dx, right - a.x],
+    [-dy, a.y - top],
+    [dy, bottom - a.y],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 < t1;
+}
+
+function firstTitle(v: VertexView | undefined): string {
+  const labels = (v as { labels?: Record<string, { title?: string }> } | undefined)?.labels;
+  return Object.values(labels ?? {}).find((l) => l?.title)?.title ?? "?";
+}
+
+const CONTAINER_VERTEX = /swimlane|lane|frame|group|pool/i;
+
 function attachSide(
   box: { x?: number; y?: number; width?: number; height?: number },
   pt: { x: number; y: number },
@@ -251,7 +297,7 @@ export function reviewProcessCanvas(args: {
 
   const activities = steps.filter((s) => ACTIVITY_TYPES.has(normType(s.objectType)));
   const processes = steps.filter((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)));
-  const bos = steps.filter((s) => BUSINESS_OBJECT_TYPES.has(normType(s.objectType)));
+  const bos = steps.filter((s) => isFlowBusinessObject(s));
   const activityPerformers = new Set<string>();
   const roleToActivities = new Map<string, Map<string, string>>();
   const recordAssignment = (performer: VertexView, activity: VertexView) => {
@@ -340,11 +386,11 @@ export function reviewProcessCanvas(args: {
       if (!a.vertexId || !activityPerformers.has(a.vertexId)) {
         findings.push({
           id: "activity-missing-performer",
-          severity: "warning",
+          severity: "info",
           category: "methodology",
-          message: `Activity "${a.title ?? "?"}" has no RACI_RESPONSIBLE performer.`,
+          message: `Activity "${a.title ?? "?"}" has no RACI_RESPONSIBLE performer modelled.`,
           suggestion:
-            "Place a role under the activity and link with set_activity_performer (one placement per activity).",
+            "Fine when the source (a document), including its roles table, does not say who does this step's work: do not invent one. When the performer is known, place the role under the activity and link it with set_activity_performer (one placement per activity).",
           titles: [a.title ?? ""],
           vertexIds: a.vertexId ? [a.vertexId] : [],
         });
@@ -540,14 +586,17 @@ export function reviewProcessCanvas(args: {
     if (!RESPONSIBILITY_TYPES.has(ot)) continue;
     const title = (v.uuid ? stepById.get(v.uuid) : undefined)?.title ?? vertexTitle(v);
 
-    if (isCompoundPerformerTitle(title)) {
+    if (
+      isCompoundPerformerTitle(title) &&
+      !findings.some((f) => f.id === "compound-performer-title" && f.titles?.includes(title))
+    ) {
       findings.push({
         id: "compound-performer-title",
         severity: "warning",
         category: "methodology",
-        message: `Performer "${title}" joins two actors with "och" in one title.`,
+        message: `Performer "${title}" joins two actors in one title.`,
         suggestion:
-          "Prefer two symbols + two RACI_RESPONSIBLE edges (search_symbols per part). Keep one combined title only for an intentional joint function; coordinated 'X- och Y…' compounds are fine.",
+          "Delete this performer's edges and vertex, then set_activity_performer once per name on each activity, each name as the source writes it. Keep one title only when the source says it is one position.",
         titles: [title],
         vertexIds: [v.uuid],
       });
@@ -593,6 +642,24 @@ export function reviewProcessCanvas(args: {
       titles: [performerTitle, otherTitle],
       vertexIds: compactIds(performer.uuid, other.uuid),
     });
+  }
+
+  // A document symbol on the FLOW spine: legal, but flow objects are business objects in practice.
+  if (!isMap) {
+    for (const st of steps) {
+      if (!DOCUMENT_OBJECT_TYPES.has(normType(st.objectType))) continue;
+      if (!(st.inputs?.length || st.outputs?.length)) continue;
+      findings.push({
+        id: "document-on-flow",
+        severity: "warning",
+        category: "methodology",
+        message: `Document "${st.title ?? "?"}" sits on the FLOW spine.`,
+        suggestion:
+          "Flow objects are business objects. Move the document above (CONTROLS) or below (IS_USED_BY) the activity, and name the value that carries the work on as the business object — see get_methodology(documents-on-process).",
+        titles: compactIds(st.title),
+        vertexIds: compactIds(st.vertexId ?? (st as { uuid?: string }).uuid),
+      });
+    }
   }
 
   // Process-wide document fan-out: same CORE_DOCUMENT CONTROLS/IS_USED_BY on most activities
@@ -700,6 +767,63 @@ export function reviewProcessCanvas(args: {
     }
   }
 
+  // --- Layout: labels of business objects sit under the symbol and must stay readable ---
+  {
+    const LABEL_WIDTH = 90;
+    const CHARS_PER_LINE = 14;
+    const LINE_HEIGHT = 12;
+    const labelBoxes = vertices
+      .filter((v) => v.uuid && BUSINESS_OBJECT_TYPES.has(normType(v.objectType)))
+      .map((v) => {
+        const title = (v.uuid ? stepById.get(v.uuid)?.title : undefined) ?? firstTitle(v);
+        const width = v.width ?? 18;
+        const height = v.height ?? 18;
+        const lines = Math.max(1, Math.ceil(title.length / CHARS_PER_LINE));
+        return {
+          uuid: v.uuid as string,
+          title,
+          box: {
+            x: (v.x ?? 0) + width / 2 - LABEL_WIDTH / 2,
+            y: (v.y ?? 0) + height + 2,
+            width: LABEL_WIDTH,
+            height: lines * LINE_HEIGHT,
+          },
+        };
+      });
+    const reported = new Set<string>();
+    for (const label of labelBoxes) {
+      for (const other of vertices) {
+        if (!other.uuid || other.uuid === label.uuid) continue;
+        const otherLabel = labelBoxes.find((l) => l.uuid === other.uuid);
+        const against = [
+          {
+            x: other.x ?? 0,
+            y: other.y ?? 0,
+            width: other.width ?? 75,
+            height: other.height ?? 50,
+          },
+          ...(otherLabel ? [otherLabel.box] : []),
+        ];
+        if (!against.some((box) => boxesOverlap(label.box, box, 0))) continue;
+        const key = [label.uuid, other.uuid].sort().join("|");
+        if (reported.has(key)) continue;
+        reported.add(key);
+        const otherTitle =
+          (other.uuid ? stepById.get(other.uuid)?.title : undefined) ?? firstTitle(other);
+        findings.push({
+          id: "label-overlap",
+          severity: "warning",
+          category: "layout",
+          message: `The label of "${label.title}" overlaps "${otherTitle}".`,
+          suggestion:
+            "Leave room for the label under a business object (about 12px per line): stack extra BOs further down or shorten the title.",
+          titles: [label.title, otherTitle],
+          vertexIds: compactIds(label.uuid, other.uuid),
+        });
+      }
+    }
+  }
+
   // --- Layout: spine alignment ---
   // Single-spine: median of activity/process midY. Multi-row peers: per Y-band.
   // Gold layout: activity y=119 h=50 and BO y=135 h=18 share midY≈144.
@@ -754,7 +878,17 @@ export function reviewProcessCanvas(args: {
       if (dy > 55) continue;
       onSpine.push(s);
       if (BUSINESS_OBJECT_TYPES.has(ot)) {
-        if (dy > 8) {
+        // A second or third BO in or out of the same step is stacked straight below the primary
+        // one (same X), so it is off the midline on purpose.
+        const stackedBelowPrimary = spineCandidates.some(
+          (p) =>
+            p !== s &&
+            BUSINESS_OBJECT_TYPES.has(normType(p.objectType)) &&
+            Math.abs(midY(p) - band.mid) <= 8 &&
+            Math.abs((p.x ?? 0) - (s.x ?? 0)) <= 20 &&
+            (p.y ?? 0) < (s.y ?? 0),
+        );
+        if (dy > 8 && !stackedBelowPrimary) {
           findings.push({
             id: "bo-off-spine-midline",
             severity: "error",
@@ -930,6 +1064,40 @@ export function reviewProcessCanvas(args: {
       }
     }
 
+    // A FLOW line never runs through another symbol.
+    if (pts.length >= 2) {
+      const through = new Set<string>();
+      for (const other of vertices) {
+        if (!other.uuid || other.uuid === e.fromVertex || other.uuid === e.toVertex) continue;
+        if (CONTAINER_VERTEX.test(String(other.objectType ?? ""))) continue;
+        const box = {
+          x: other.x ?? 0,
+          y: other.y ?? 0,
+          width: other.width ?? 75,
+          height: other.height ?? 50,
+        };
+        for (let k = 0; k < pts.length - 1; k++) {
+          if (segmentCrossesBox(pts[k]!, pts[k + 1]!, box)) {
+            through.add(other.uuid);
+            break;
+          }
+        }
+      }
+      if (through.size > 0) {
+        const names = [...through].map((id) => stepById.get(id)?.title ?? firstTitle(byId.get(id)));
+        findings.push({
+          id: "flow-through-symbol",
+          severity: "error",
+          category: "layout",
+          message: `FLOW from "${fromStep?.title ?? firstTitle(from)}" to "${toStep?.title ?? firstTitle(to)}" runs through ${names.map((n) => `"${n}"`).join(", ")}.`,
+          suggestion:
+            "Route the line out of the right edge and then up/down on free space, then into the left edge of the target; never through a symbol (update_canvas_edges / move_canvas_vertices).",
+          titles: names,
+          vertexIds: compactIds(from?.uuid, to?.uuid, ...through),
+        });
+      }
+    }
+
     for (let j = i + 1; j < flowEdges.length; j++) {
       const e2 = flowEdges[j];
       // Skip edges that share a vertex (common at joins of paths)
@@ -970,6 +1138,9 @@ export function reviewProcessCanvas(args: {
 
   // --- Layout: satellite overlap (role + application same column under activity) ---
   if (!isMap) {
+    // A pair of satellites is one finding. It is reported under the activity whose column is
+    // nearest to the pair, not once under every activity that has a satellite band below it.
+    const satellitePairs = new Map<string, { distance: number; finding: ReviewFinding }>();
     for (const a of activities) {
       if (!a.vertexId) continue;
       const act = byId.get(a.vertexId);
@@ -1002,20 +1173,28 @@ export function reviewProcessCanvas(args: {
           if (boxesOverlap(boxA, boxB) || sameCol) {
             const ta = (sa.uuid ? stepById.get(sa.uuid) : undefined)?.title ?? vertexTitle(sa);
             const tb = (sb.uuid ? stepById.get(sb.uuid) : undefined)?.title ?? vertexTitle(sb);
-            findings.push({
-              id: "satellite-column-overlap",
-              severity: "warning",
-              category: "layout",
-              message: `Satellites "${ta}" and "${tb}" overlap or share a column under "${a.title ?? "?"}".`,
-              suggestion:
-                "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
-              titles: [a.title ?? "", ta, tb],
-              vertexIds: [a.vertexId, sa.uuid, sb.uuid],
-            });
+            const distance = Math.abs(midX(act) - (midX(sa) + midX(sb)) / 2);
+            const key = [sa.uuid!, sb.uuid!].toSorted().join("|");
+            if (distance < (satellitePairs.get(key)?.distance ?? Number.POSITIVE_INFINITY)) {
+              satellitePairs.set(key, {
+                distance,
+                finding: {
+                  id: "satellite-column-overlap",
+                  severity: "warning",
+                  category: "layout",
+                  message: `Satellites "${ta}" and "${tb}" overlap or share a column under "${a.title ?? "?"}".`,
+                  suggestion:
+                    "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
+                  titles: [a.title ?? "", ta, tb],
+                  vertexIds: [a.vertexId, sa.uuid!, sb.uuid!],
+                },
+              });
+            }
           }
         }
       }
     }
+    for (const { finding } of satellitePairs.values()) findings.push(finding);
 
     // Vägval Nej/side branch left of or while Ja continues right
     for (const d of steps) {

@@ -1,0 +1,19 @@
+id: title-language
+summary: >
+  Titles of processes, activities, business objects, roles, systems and documents are written in
+  the primary language of the model. Proper names (products, systems, companies, standards) keep
+  the form the source gives them.
+guidance:
+  - "Translate the source's terms into the primary language; do not mix languages in one model."
+  - "A proper name stays as written, also when it contains words of another language."
+  - "The check only reports a title when it carries clear markers of another language and none of the primary one; a name without function words is never reported."
+# Function words and letters that mark a language. Only words that do not exist in the other language.
+languages:
+  sv:
+    names: [sv, swe, svenska, swedish, sv-se]
+    functionWords: [och, att, för, med, av, till, på, som, ett, den, det, inte, vid, från, om, eller, samt, enligt]
+    letters: "åäö"
+  en:
+    names: [en, eng, engelska, english, en-gb, en-us]
+    functionWords: [and, the, of, for, with, to, from, in, on, by, or, an, per, via, as, at]
+    letters: ""

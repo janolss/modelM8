@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { acceptedNames } from "../api/query-limits.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { MAX_PAGINATION_RESULTS, repositoryId, uuid } from "./schemas.js";
@@ -42,6 +43,13 @@ const actionObject = z
     "Object kind the relation starts from, e.g. ROLE, INDIVIDUAL, PROCESS (as in get_relation)",
   );
 
+const VERTEX_FIELD_HINT = acceptedNames(
+  "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas/vertices",
+  "fields",
+)
+  .filter((name) => !name.includes("."))
+  .join(", ");
+
 /** Always on: reading configuration, analysis definitions and single vertices. */
 export function registerConfigurationReadTools(server: McpServer, ctx: ToolContext): void {
   const svc = ctx.configuration;
@@ -49,8 +57,7 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
   server.registerTool(
     "list_canvas_vertices",
     {
-      description:
-        "List the vertices on a model canvas (paged). Use fields (e.g. uuid,x,y,symbol) to keep the answer small. For flow, I/O and RACI prefer get_process_flow.",
+      description: `List the vertices on a model canvas (paged). Use fields (e.g. uuid,x,y,symbol) to keep the answer small; only these exist: ${VERTEX_FIELD_HINT}. A symbol's type is not a vertex field. For flow, I/O and RACI prefer get_process_flow.`,
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -72,7 +79,7 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
   server.registerTool(
     "get_canvas_vertex",
     {
-      description: "Get one canvas vertex (position, size, symbol, label settings, layer).",
+      description: `Get one canvas vertex (position, size, symbol, label settings, layer). Fields that exist: ${VERTEX_FIELD_HINT}.`,
       inputSchema: {
         repositoryId,
         modelId: uuid,

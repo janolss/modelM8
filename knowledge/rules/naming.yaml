@@ -29,8 +29,9 @@ patterns:
     hint: >
       One role name per symbol. If source writes "A och B" for two distinct
       actors (e.g. Projektägare och Projektkontoret), create/reuse two
-      symbols and two RACI edges — do not keep the dual title. One combined
-      title only for an intentional joint function. "X- och Y…" (hyphen
+      symbols and two RACI edges — do not keep the dual title. "A / B" is
+      likewise two, each named as the source writes it, unless the source says
+      it is one position. "X- och Y…" (hyphen
       before och) is one coordinated compound, not two performers.
   position:
     hint: >
@@ -41,6 +42,123 @@ patterns:
       Official unit name. Prefer separate organisation symbols when source
       clearly names two units joined only by "och"; keep coordinated
       compounds (hyphen before och) as one title.
+titleForm:
+  # Words per title. A title is a short name, never a sentence from the source: detail goes in the description.
+  process: { target: "2-4", max: 5 }
+  activity: { target: "3-4", max: 5 }
+  businessObject: { target: "1-3", max: 5 }
+rules:
+  - id: title-length
+    severity: warning
+    description: >
+      A process, activity or business-object title is a short name (see titleForm), without
+      parentheses, lists or clauses. Move the detail to the description.
+    hint: >
+      A title is a short name, not a sentence from the source. Drop lists, clauses and parentheses;
+      move the detail to the description.
+  - id: joint-name
+    severity: warning
+    description: >
+      One symbol, one name. 'A och B', 'A and B', 'A / B' or 'A, B' in one title makes two symbols in
+      one. This applies to roles, positions, organisations, applications and documents alike. A
+      coordinated compound is one name ('Hälso- och sjukvårdschef', 'Health and Safety Manager').
+      'A / B' in a source is two actors, each named as the source writes it (splitting is not
+      renaming); one title only when the source says it is one position. Never drop the performer.
+    hint: >
+      One symbol, one name: 'A och B', 'A and B' or 'A / B' in one title is two symbols. Create one
+      symbol each and list them separately (the performer and 'used by' lists take several). Do not
+      drop the name.
+  - id: compound-performer
+    severity: warning
+    description: >
+      'A / B' becomes two performer symbols and two RACI edges, each named as the source writes
+      it, unless the source says it is one position. 'A och B' / 'A and B' is judged: two actors
+      become two symbols; one coordinated name ('Health and Safety Manager') stays one.
+  - id: placeholder-performer
+    severity: warning
+    description: >
+      A performer is named only when the source names one. A placeholder such as 'inte angiven',
+      'Ej angiven', 'okänd', 'not specified' or 'TBD' is not a role: leave the performer out.
+    hint: >
+      This is a placeholder, not a role. A performer is not required: leave it out when the source
+      does not name one.
+  - id: status-echo
+    severity: warning
+    description: >
+      A business object is not a status restating the activity (see business-objects.yaml): not the
+      activity's verb as a participle ('Bedömd förfrågan' after 'Bedöma förfrågan', 'Assessed
+      request' after 'Assess request') and not 'Resultat av …' / 'Result of …'.
+  - id: document-as-object
+    severity: warning
+    description: >
+      In practice the input and output of a process or activity is a business object. A document
+      symbol (mall, policy, checklista) is a satellite above or below the activity, not a flow
+      object; it can technically sit on the flow, but that is not best practice.
+    hint: >
+      In practice flow objects are business objects (values that carry the work on). Put the
+      template or form below the activity (is used by) and a policy or guideline above it
+      (controls).
+  - id: title-language
+    severity: warning
+    description: >
+      Titles are written in the primary language of the model (the language the proposal is made
+      for). A title with clear markers of another language and none of the primary one is reported.
+      Proper names keep the source's form. Markers are listed in title-language.yaml.
+    hint: >
+      This title looks like another language than the model's. Translate it, unless it is a proper
+      name (product, system, company, standard), which keeps the form the source gives it.
+  - id: title-verb-form
+    severity: warning
+    description: >
+      A process or activity title starts with an infinitive verb ('Hantera reklamation', 'Approve
+      invoice'). A first word that is clearly a noun ('Kontohantering', 'Onboarding') is reported. A
+      word that cannot be judged is not reported. Rules for word shape are in title-form.yaml.
+    hint: >
+      Start with the infinitive verb: 'Hantera konto', not 'Kontohantering'.
+  - id: process-wide-document-fan-out
+    severity: warning
+    description: >
+      The same document on half of the activities (at least three) or more is process-wide. Attach
+      it once to the process symbol as a document link (see documents-on-process.yaml); draw only
+      step-specific documents as satellites.
+    hint: >
+      A document that applies to most steps belongs on the process: link it once on the process
+      symbol, and keep it off the activity lines. Draw only what is specific to the step.
+  - id: document-on-flow
+    severity: warning
+    description: >
+      A document symbol (core_document or document) with a FLOW edge. It can technically sit on the
+      flow, but in practice the input and output of a process or activity is a business object;
+      documents are satellites above (controls) or below (is used by).
+    hint: >
+      Flow objects are business objects. Move the document above (controls) or below (is used by)
+      the activity, and name the value that moves the work on as the business object.
+  - id: document-as-application
+    severity: warning
+    description: >
+      A template, form, checklist, policy or guideline is a document symbol, never an application.
+      Applications are IT systems.
+    hint: >
+      This is a document, not a system. A template, form or checklist is a document symbol below
+      the activity (is used by); a policy, guideline or procedure is a document symbol above it
+      (controls).
+  - id: detail-level
+    severity: warning
+    limits:
+      activitiesToReview: 10
+      activitiesFew: 3
+      sameRoleShare: 0.8
+      sameRoleMinActivities: 5
+    description: >
+      The number of activities is not a rule: a process can be short or long. Many activities is a
+      warning to consider whether the level has become too detailed. Signs: no business object is
+      created as a deliverable between the steps; one role performs almost every activity, so there
+      are no handovers between roles; activity names at work-step level, as in an instruction. Then
+      raise the level of the activities, or split the flow into subprocesses. The reverse also
+      applies: a process with only two or three activities may be cut too small, or be part of a
+      longer process in the source; consider merging it with the neighbouring one. Not an error.
+    hint: >
+      Check the level (a warning): too detailed, raise it or split; too few, merge with the neighbour.
 swedishInfinitiveExamples:
   - Hantera
   - Registrera

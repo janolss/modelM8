@@ -2,7 +2,10 @@ import type { MethodologyPack } from "../methodology/loader.js";
 import {
   checkBusinessObjectValue,
   checkNaming,
+  classifyUsedBy,
   methodologyNotesForObject,
+  titleFormChecks,
+  titleLanguageChecks,
 } from "../methodology/rules-engine.js";
 
 /** Node on the main FLOW spine (business object, activity, or rule/gateway). */
@@ -25,6 +28,11 @@ export interface ProposedActivityDetail {
   usedBy: string[];
   /** Object type hint per usedBy title (default application vs core_document). */
   usedByTypes?: Record<string, string>;
+  /**
+   * Where each usedBy type came from: "explicit" (Mall:, a "— mall:" key, "System:") or "guessed"
+   * (a plain "används:" item typed by its words). Say the type in the text to remove a guess.
+   */
+  usedByTypeSource?: Record<string, "explicit" | "guessed">;
 }
 
 /**
@@ -82,11 +90,18 @@ export interface ModelProposal {
    */
   reuseHints?: Record<string, string>;
   methodologyNotes: string[];
+  /**
+   * Warnings to consider, not errors to fix (for example detail-level). Shown as they are; they do
+   * not block apply_model_proposal and are not part of namingChecks.
+   */
+  advisories?: Array<{ rule: string; title: string; severity: string; hint: string }>;
   namingChecks: Array<{
     title: string;
     objectType: string;
     pass: boolean;
     hint?: string;
+    /** Stable id of the failed rule (status-echo, document-as-object, joint-name, title-length, …). */
+    rule?: string;
   }>;
   /** When alternation fails: short repair tips for the agent. */
   repairHints?: string[];
@@ -176,6 +191,7 @@ function parseInlineActivityAnnotations(line: string): {
   performers: string[];
   usedBy: string[];
   controlledBy: string[];
+  usedByTypes: Record<string, string>;
 } {
   const normalized = line
     .replace(/\s+[—–]\s+/g, " — ")
@@ -186,10 +202,11 @@ function parseInlineActivityAnnotations(line: string): {
   const performers: string[] = [];
   const usedBy: string[] = [];
   const controlledBy: string[] = [];
+  const usedByTypes: Record<string, string> = {};
 
   for (const part of parts.slice(1)) {
     const m = part.match(
-      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument)\s*:\s*(.+)$/i,
+      /^(performer|performers|ansvarig|role|roles|used by|används(?:\s+av)?|controlled by|controls?|styrdokument|mall(?:ar)?|blankett(?:er)?|checklist(?:a|or)?|templates?)\s*:\s*(.+)$/i,
     );
     if (!m) continue;
     const key = m[1].toLowerCase();
@@ -199,13 +216,19 @@ function parseInlineActivityAnnotations(line: string): {
       .filter(Boolean);
     if (/performer|ansvarig|^role/.test(key)) {
       for (const v of values) performers.push(normalizeRole(v));
+    } else if (/^(mall|blankett|checklist|template)/.test(key)) {
+      // Explicit: a template, form or checklist is a document symbol below the activity.
+      for (const v of values) {
+        usedBy.push(v);
+        usedByTypes[v] = "core_document";
+      }
     } else if (/used|används/.test(key)) {
       usedBy.push(...values);
     } else if (/control|styr/.test(key)) {
       controlledBy.push(...values);
     }
   }
-  return { title, performers, usedBy, controlledBy };
+  return { title, performers, usedBy, controlledBy, usedByTypes };
 }
 
 function guessObjectType(line: string): string {
@@ -282,6 +305,101 @@ function stepsFromChain(
   });
 }
 
+/**
+ * Documents (controlledBy, or a mall on the used-by list) repeated on half of the activities are
+ * process-wide: they belong on the process symbol, not as a satellite under every step. The same
+ * rule review_process_model applies after the build, caught here before anything is built.
+ */
+export function processWideDocumentChecks(
+  pack: MethodologyPack | undefined,
+  activities: ProposedActivityDetail[],
+): ModelProposal["namingChecks"] {
+  if (activities.length < 3) return [];
+  const count = new Map<string, { title: string; n: number }>();
+  const bump = (title: string) => {
+    const key = title.trim().toLowerCase();
+    const cur = count.get(key) ?? { title: title.trim(), n: 0 };
+    cur.n++;
+    count.set(key, cur);
+  };
+  for (const a of activities) {
+    for (const d of new Set((a.controlledBy ?? []).map((x) => x.trim()))) bump(d);
+    for (const u of new Set((a.usedBy ?? []).map((x) => x.trim()))) {
+      if (a.usedByTypes?.[u] === "core_document") bump(u);
+    }
+  }
+  const half = Math.max(3, Math.ceil(activities.length / 2));
+  const hint =
+    pack?.naming?.rules?.find((r) => r.id === "process-wide-document-fan-out")?.hint?.trim() ??
+    "A document that applies to most steps belongs on the process, not under every activity.";
+  return [...count.values()]
+    .filter((d) => d.n >= half)
+    .map((d) => ({
+      title: d.title,
+      objectType: "core_document",
+      pass: false,
+      hint: `"${d.title}" is on ${d.n} of ${activities.length} activities. ${hint}`,
+      rule: "process-wide-document-fan-out",
+    }));
+}
+
+/**
+ * detail-level: many activities is a warning to consider whether the level is too detailed, never a
+ * rule. Signals: the activity count, one role on almost every activity (no handovers), and business
+ * objects that are status echoes rather than deliverables. Limits and hint come from naming.yaml.
+ */
+export function detailLevelAdvice(
+  pack: MethodologyPack | undefined,
+  processTitle: string,
+  activities: ProposedActivityDetail[],
+  namingChecks: ModelProposal["namingChecks"],
+  boCount: number,
+): NonNullable<ModelProposal["advisories"]> {
+  const rule = pack?.naming?.rules?.find((r) => r.id === "detail-level");
+  const lim = rule?.limits ?? {};
+  const toReview = lim.activitiesToReview ?? 10;
+  const share = lim.sameRoleShare ?? 0.8;
+  const roleMin = lim.sameRoleMinActivities ?? 5;
+  const n = activities.length;
+  const signals: string[] = [];
+  const few = lim.activitiesFew ?? 3;
+  if (n >= toReview) signals.push(`${n} activities`);
+  else if (n > 0 && n <= few)
+    signals.push(
+      `only ${n} activities: the process may be cut too small or continue in the next part of the source`,
+    );
+  const withRole = activities.filter((a) => (a.performers ?? []).length > 0);
+  if (withRole.length >= roleMin) {
+    const count = new Map<string, number>();
+    for (const a of withRole)
+      for (const p of new Set(a.performers)) count.set(p, (count.get(p) ?? 0) + 1);
+    const [role, k] = [...count.entries()].sort((x, y) => y[1] - x[1])[0] ?? ["", 0];
+    if (role && k / withRole.length >= share) {
+      signals.push(
+        `"${role}" performs ${k} of ${withRole.length} activities with a role, so few handovers between roles`,
+      );
+    }
+  }
+  const echoes = namingChecks.filter((c) => c.pass === false && c.rule === "status-echo").length;
+  if (boCount >= 3 && echoes >= Math.ceil(boCount / 2)) {
+    signals.push(
+      `${echoes} of ${boCount} business objects echo the activity instead of naming a deliverable`,
+    );
+  }
+  if (!signals.length) return [];
+  const hint =
+    rule?.hint?.replace(/\s+/g, " ").trim() ??
+    "Consider whether the level is too detailed (a warning, not an error). Raise the level or split into subprocesses.";
+  return [
+    {
+      rule: "detail-level",
+      title: processTitle,
+      severity: rule?.severity ?? "warning",
+      hint: `${signals.join("; ")}. ${hint}`,
+    },
+  ];
+}
+
 function buildNamingChecks(
   pack: MethodologyPack,
   chain: ProposedChainNode[],
@@ -298,6 +416,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     } else if (node.kind === "or" || node.kind === "and") {
       const c = checkNaming(pack, node.objectType, node.title);
@@ -306,6 +425,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     } else {
       const c = checkNaming(pack, node.objectType, node.title);
@@ -314,6 +434,7 @@ function buildNamingChecks(
         objectType: node.objectType,
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
       previousActivityTitle = node.title;
     }
@@ -327,6 +448,7 @@ function buildNamingChecks(
         objectType: "or",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
   }
@@ -338,6 +460,7 @@ function buildNamingChecks(
         objectType: "role",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
     for (const d of act.controlledBy) {
@@ -347,12 +470,13 @@ function buildNamingChecks(
         objectType: "core_document",
         pass: c.pass,
         hint: c.hint,
+        rule: c.rule,
       });
     }
     for (const u of act.usedBy) {
       const ot = act.usedByTypes?.[u] ?? "application";
       const c = checkNaming(pack, ot, u);
-      checks.push({ title: u, objectType: ot, pass: c.pass, hint: c.hint });
+      checks.push({ title: u, objectType: ot, pass: c.pass, hint: c.hint, rule: c.rule });
     }
   }
   return checks;
@@ -440,6 +564,15 @@ function finalizeProposal(
       hint: msg,
     });
   }
+  // The same document on half of the activities (or more) belongs on the process, not on each step.
+  namingChecks.push(...processWideDocumentChecks(pack, activities));
+  const advisories = detailLevelAdvice(
+    pack,
+    title,
+    activities,
+    namingChecks,
+    chain.filter((n) => n.kind === "businessObject").length,
+  );
   // Vägval branches must target activities (not BO / "Output: …")
   for (const b of branches) {
     if (b.toKind === "businessObject" || /^(output|input)\s*[:\-–]/i.test(b.toTitle.trim())) {
@@ -516,6 +649,7 @@ function finalizeProposal(
       ...extraNotes,
     ],
     namingChecks,
+    ...(advisories.length ? { advisories } : {}),
     nextSuggestedTools: [
       "resolve_branching_object_type",
       "validate_against_methodology",
@@ -908,6 +1042,11 @@ function proposeFromPrefixedLines(
   const docs: string[] = [];
   const usedBy: string[] = [];
   const usedByTypes: Record<string, string> = {};
+  const guessedTypes = new Set<string>();
+  const typeSources = (items: string[]) =>
+    Object.fromEntries(
+      items.map((u) => [u, guessedTypes.has(u) ? "guessed" : "explicit"]),
+    ) as Record<string, "explicit" | "guessed">;
   /** Inputs buffer until the next activity (then flush before it). */
   const inputs: string[] = [];
   const skippedProse: string[] = [];
@@ -957,10 +1096,12 @@ function proposeFromPrefixedLines(
       controlledBy: [...docs],
       usedBy: [...usedBy],
       usedByTypes: { ...usedByTypes },
+      usedByTypeSource: typeSources(usedBy),
     });
     pendingPerformers = [];
     docs.length = 0;
     usedBy.length = 0;
+    guessedTypes.clear();
     for (const k of Object.keys(usedByTypes)) delete usedByTypes[k];
   };
 
@@ -994,6 +1135,7 @@ function proposeFromPrefixedLines(
     extra?: {
       performers?: string[];
       usedBy?: string[];
+      usedByTypes?: Record<string, string>;
       controlledBy?: string[];
     },
   ) => {
@@ -1007,9 +1149,9 @@ function proposeFromPrefixedLines(
       if (u && !usedBy.includes(u)) {
         usedBy.push(u);
         if (!usedByTypes[u]) {
-          usedByTypes[u] = /mall|checklista|dokument|policy|act|directive/i.test(u)
-            ? "core_document"
-            : "application";
+          const explicit = extra?.usedByTypes?.[u];
+          usedByTypes[u] = explicit ?? classifyUsedBy(u);
+          if (!explicit) guessedTypes.add(u);
         }
       }
     }
@@ -1074,7 +1216,13 @@ function proposeFromPrefixedLines(
     if (APP_HINTS.test(line) || USED_BY_HINTS.test(line)) {
       const t = cleanTitle(line);
       usedBy.push(t);
-      usedByTypes[t] = APP_HINTS.test(line) ? "application" : "core_document";
+      // 'Mall:' is explicit; a bare 'Används:' / 'Verktyg:' line is a system unless it names a document.
+      usedByTypes[t] = APP_HINTS.test(line)
+        ? "application"
+        : /^mall\s*[:\-–]/i.test(line)
+          ? "core_document"
+          : classifyUsedBy(t);
+      if (!APP_HINTS.test(line) && !/^mall\s*[:\-–]/i.test(line)) guessedTypes.add(t);
       continue;
     }
     // Explicit "Business object:" → spine BO immediately (document order)
@@ -1373,6 +1521,31 @@ export function proposeModelFromText(
   pack: MethodologyPack,
   text: string,
   modelType = "process",
+  language?: string,
+): ModelProposal {
+  const proposal = proposeModelFromTextCore(pack, text, modelType);
+  if (!language) return proposal;
+  const titles = [
+    { title: proposal.title, objectType: "process" },
+    ...(proposal.chain ?? []).map((n) => ({ title: n.title, objectType: n.kind })),
+    ...(proposal.activities ?? []).flatMap((a) => [
+      ...a.performers.map((title) => ({ title, objectType: "role" })),
+      ...(a.controlledBy ?? []).map((title) => ({ title, objectType: "core_document" })),
+      ...(a.usedBy ?? []).map((title) => ({
+        title,
+        objectType: a.usedByTypes?.[title] ?? "application",
+      })),
+    ]),
+  ];
+  proposal.namingChecks.push(...titleLanguageChecks(pack, titles, language));
+  proposal.namingChecks.push(...titleFormChecks(pack, titles, language));
+  return proposal;
+}
+
+function proposeModelFromTextCore(
+  pack: MethodologyPack,
+  text: string,
+  modelType = "process",
 ): ModelProposal {
   const lines = text
     .split(/\r?\n/)
@@ -1479,6 +1652,43 @@ function applyReuseHints(chain: ProposedChainNode[], reuseHints?: Record<string,
   }
 }
 
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const union = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])];
+
+/** What `activities` says is added to the activities rebuilt from `steps`; nothing is dropped. */
+function withDetails(
+  fromSteps: ProposedActivityDetail[],
+  sent: ProposedActivityDetail[],
+): ProposedActivityDetail[] {
+  const merged = fromSteps.map((activity) => {
+    const detail = sent.find((d) => sameTitle(d.title, activity.title));
+    if (!detail) return activity;
+    return {
+      ...detail,
+      title: activity.title,
+      performers: union(activity.performers, detail.performers),
+      controlledBy: union(activity.controlledBy, detail.controlledBy),
+      usedBy: union(activity.usedBy, detail.usedBy),
+    };
+  });
+  // Kept even without a step, so that apply can refuse them by name.
+  return [...merged, ...sent.filter((d) => !fromSteps.some((a) => sameTitle(a.title, d.title)))];
+}
+
+/** Activity details that no activity of the proposal would receive. */
+export function unplacedActivityDetails(proposal: ModelProposal): string[] {
+  const placed = [
+    ...(proposal.chain ?? []).filter((n) => n.kind === "activity").map((n) => n.title),
+    ...(proposal.branches ?? [])
+      .filter((b) => (b.toKind ?? "activity") === "activity")
+      .map((b) => b.toTitle),
+  ];
+  return (proposal.activities ?? [])
+    .filter((a) => a.performers?.length || a.controlledBy?.length || a.usedBy?.length)
+    .filter((a) => !placed.some((title) => sameTitle(title, a.title)))
+    .map((a) => a.title);
+}
+
 /**
  * Normalize legacy/hand-built proposals, then run the same finalize checks as text-to-model
  * (alternation, namingChecks, repairHints) when a methodology pack is provided.
@@ -1534,6 +1744,7 @@ export function normalizeProposal(proposal: ModelProposal, pack?: MethodologyPac
       }
     }
     applyReuseHints(chain, proposal.reuseHints);
+    activities = withDetails(activities, proposal.activities ?? []);
   }
 
   if (pack) {

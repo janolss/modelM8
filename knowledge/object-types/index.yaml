@@ -12,8 +12,12 @@ objectTypes:
     title: { sv: Aktivitet, en: Activity }
     naming: "Infinitive verb + noun, e.g. 'Registrera order', 'Upprätta ansökan'"
     usage: >
-      Planned event within a process. Always has a performer. Inherits input from
-      its process and always creates a result.
+      Planned event within a process. In reality every activity has a performer. When a model
+      is made from a document, a performer is modelled only if the document describes it (role,
+      position or organisation, with RACI_RESPONSIBLE), in the step itself or in a roles table
+      whose listed responsibility names the step's work; if it does not, the performer is left
+      out and never invented. When a person asks directly, the performer they name is modelled.
+      Inherits input from its process and always creates a result.
     descriptionGuidance: >
       The activity description complements what the user already sees on the
       canvas — it must not repeat that context. Roles show who is responsible;
@@ -25,7 +29,6 @@ objectTypes:
       materials. If that information is not in the sources, leave the description
       empty — do not invent or guess. Traceability to sources matters more than
       filling every field. Use update_symbol_description when writing.
-    requiresPerformer: true
     phase1: true
 
   - id: project

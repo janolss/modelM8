@@ -376,3 +376,161 @@ Output: Beslut
     expect(altFails).toEqual([]);
   });
 });
+
+describe("process-wide documents are caught before the build", () => {
+  const pack = loadMethodologyPack();
+
+  it("flags the same styrdokument on most activities, not step-specific ones", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Styrdokument: Leveransrutin",
+      "Aktivitet: Registrera order — ansvarig: Säljare",
+      "Output: Orderunderlag",
+      "Styrdokument: Leveransrutin",
+      "Aktivitet: Granska order — ansvarig: Säljchef",
+      "Output: Granskad leveransplan",
+      "Styrdokument: Leveransrutin",
+      "Styrdokument: Kreditpolicy",
+      "Aktivitet: Bekräfta order — ansvarig: Säljare",
+      "Output: Orderbekräftelse",
+    ].join("\n");
+    const p = proposeModelFromText(pack, text, "process");
+    const fan = p.namingChecks.filter((c) => c.rule === "process-wide-document-fan-out");
+    expect(fan.map((c) => c.title)).toEqual(["Leveransrutin"]);
+    expect(fan[0]?.pass).toBe(false);
+  });
+});
+
+describe("standalone used-by lines", () => {
+  const pack = loadMethodologyPack();
+  it("'Mall:' is a document symbol; a bare 'Används:' is a system unless it names a document", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Mall: Orderblankett",
+      "Används: Ordersystem",
+      "Aktivitet: Registrera order — ansvarig: Säljare",
+      "Output: Orderunderlag",
+    ].join("\n");
+    const p = proposeModelFromText(pack, text, "process");
+    const a = p.activities[0]!;
+    expect(a.usedByTypes?.Orderblankett).toBe("core_document");
+    expect(a.usedByTypes?.Ordersystem).toBe("application");
+  });
+});
+
+describe("title language", () => {
+  const pack = loadMethodologyPack();
+  const text = [
+    "Process: Handle sales",
+    "Input: Client request",
+    "Styrdokument: TechSeed Attesträtt",
+    "Aktivitet: Skapa offert och avtal — ansvarig: Account manager — används: Cinode CRM",
+    "Output: Offer",
+  ].join("\n");
+
+  it("reports titles that clearly belong to another language than the model's", () => {
+    const p = proposeModelFromText(pack, text, "process", "en");
+    const hits = p.namingChecks.filter((c) => c.rule === "title-language").map((c) => c.title);
+    expect(hits).toEqual(expect.arrayContaining(["Skapa offert och avtal", "TechSeed Attesträtt"]));
+    expect(hits).not.toContain("Cinode CRM");
+    expect(hits).not.toContain("Account manager");
+  });
+
+  it("does nothing without a language, and accepts names like 'Svenska'", () => {
+    expect(
+      proposeModelFromText(pack, text, "process").namingChecks.some(
+        (c) => c.rule === "title-language",
+      ),
+    ).toBe(false);
+    const sv = proposeModelFromText(pack, text, "process", "Svenska");
+    const hits = sv.namingChecks.filter((c) => c.rule === "title-language").map((c) => c.title);
+    expect(hits).not.toContain("Skapa offert och avtal");
+  });
+});
+
+describe("usedByTypeSource", () => {
+  const pack = loadMethodologyPack();
+  it("tells which used-by types were stated and which were guessed from words", () => {
+    const text = [
+      "Process: Hantera order",
+      "Input: Orderförfrågan",
+      "Mall: Orderblankett",
+      "Aktivitet: Registrera order — ansvarig: Säljare — används: Ordersystem",
+      "Output: Orderunderlag",
+      "Aktivitet: Granska order — ansvarig: Säljchef — mall: Granskningsmall",
+      "Output: Granskad plan",
+    ].join("\n");
+    const [a, b] = proposeModelFromText(pack, text, "process").activities;
+    expect(a?.usedByTypeSource).toEqual({ Orderblankett: "explicit", Ordersystem: "guessed" });
+    expect(b?.usedByTypeSource).toEqual({ Granskningsmall: "explicit" });
+  });
+});
+
+describe("inline document keys", () => {
+  const pack = loadMethodologyPack();
+  it("'— mall:', '— blankett:' and '— checklista:' make document symbols below the activity", () => {
+    for (const key of ["mall", "mallar", "blankett", "checklista", "template"]) {
+      const text = [
+        "Process: P",
+        "Input: In",
+        `Aktivitet: Granska order — ansvarig: Säljchef — ${key}: Granskningsunderlag`,
+        "Output: Ut",
+      ].join("\n");
+      const a = proposeModelFromText(pack, text, "process").activities[0]!;
+      expect(a.usedByTypes?.Granskningsunderlag, key).toBe("core_document");
+    }
+  });
+});
+
+describe("detail-level advisory", () => {
+  const pack = loadMethodologyPack();
+  const proc = (n: number, role: (i: number) => string) =>
+    ["Process: Hantera ärenden", "Input: Nytt ärende"]
+      .concat(
+        Array.from({ length: n }, (_, i) => [
+          `Aktivitet: Granska underlag ${i + 1}${role(i) ? ` — ansvarig: ${role(i)}` : ""}`,
+          `Output: Granskningsunderlag ${i + 1}`,
+        ]).flat(),
+      )
+      .join("\n");
+
+  it("warns about a process with only two or three activities", () => {
+    const p = proposeModelFromText(
+      pack,
+      proc(2, () => ""),
+      "process",
+    );
+    expect(p.advisories?.[0]?.hint).toMatch(/only 2 activities/);
+  });
+
+  it("is silent for a short process with handovers", () => {
+    const p = proposeModelFromText(
+      pack,
+      proc(4, (i) => (i % 2 ? "Säljare" : "Konsult")),
+      "process",
+    );
+    expect(p.advisories ?? []).toEqual([]);
+  });
+
+  it("warns, without failing a naming check, when many activities", () => {
+    const p = proposeModelFromText(
+      pack,
+      proc(11, () => ""),
+      "process",
+    );
+    expect(p.advisories?.[0]?.rule).toBe("detail-level");
+    expect(p.advisories?.[0]?.hint).toMatch(/11 activities/);
+    expect(p.namingChecks.some((c) => c.rule === "detail-level")).toBe(false);
+  });
+
+  it("warns when one role performs almost every activity", () => {
+    const p = proposeModelFromText(
+      pack,
+      proc(6, () => "Säljare"),
+      "process",
+    );
+    expect(p.advisories?.[0]?.hint).toMatch(/"Säljare" performs 6 of 6/);
+  });
+});

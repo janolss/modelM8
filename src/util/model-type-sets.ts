@@ -63,6 +63,23 @@ export const BUSINESS_OBJECT_TYPES = new Set([
   ...DOCUMENT_OBJECT_TYPES,
 ]);
 
+/**
+ * A step counts as a business object on the FLOW spine when it is a value object, or a document
+ * symbol that actually has a FLOW edge. A document attached only by CONTROLS / IS_USED_BY (a
+ * styrdokument above or a mall below an activity) is a satellite: it has no FLOW edge and must
+ * never be read as a process input or output.
+ */
+export function isFlowBusinessObject(step: {
+  objectType?: string;
+  inputs?: readonly unknown[];
+  outputs?: readonly unknown[];
+}): boolean {
+  const t = lightNormType(step.objectType);
+  if (!BUSINESS_OBJECT_TYPES.has(t)) return false;
+  if (!DOCUMENT_OBJECT_TYPES.has(t)) return true;
+  return (step.inputs?.length ?? 0) > 0 || (step.outputs?.length ?? 0) > 0;
+}
+
 export const RESPONSIBILITY_TYPES = new Set([
   "role",
   "position",

@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
 
 /**
@@ -71,6 +72,10 @@ export class TwoC8Client {
   async request<T = unknown>(options: RequestOptions): Promise<T> {
     const method = options.method ?? "GET";
     this.beforeMutatingRequest?.(options);
+    checkBody(method, options.path, options.body);
+    // Names that the endpoint does not accept are left out; 2c8 would answer 400.
+    const limited = limitQuery(method, options.path, options.query);
+    options = { ...options, query: limited.query };
     let path = options.path;
     for (const [key, value] of Object.entries(options.pathParams ?? {})) {
       path = path.replace(`{${key}}`, encodeURIComponent(value));
@@ -173,7 +178,7 @@ export class TwoC8Client {
     }
 
     try {
-      return JSON.parse(text) as T;
+      return withIgnoredQuery(JSON.parse(text) as T, limited.ignored, options.path);
     } catch {
       return text as T;
     }

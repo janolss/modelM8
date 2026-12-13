@@ -1,23 +1,133 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { addDefaultContent } from "../domain/default-content.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
+import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
+import { completeRepository } from "../domain/repository-setup.js";
+import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
+import { strictTools } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
-export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
+/** Title given beside a full body: it fills the language the body does not name. */
+function withTitle(
+  body: Record<string, unknown>,
+  languageId: string,
+  title: string,
+): Record<string, unknown> {
+  const titles = (body.titles ?? {}) as Record<string, unknown>;
+  return { ...body, titles: { [languageId]: { title }, ...titles } };
+}
+
+/** link_document does one of three things; refuse a call part of which none of them would use. */
+function refuseIgnoredDocumentArguments(args: {
+  symbolId?: string;
+  documentIds?: string[];
+  documentRootKey?: string;
+  relativePath?: string;
+  createDocumentBody?: unknown;
+  updateDocumentId?: string;
+  updateDocumentBody?: unknown;
+}): void {
+  const refuse = (why: string) => {
+    throw new Error(`${NOTHING_WRITTEN} ${why}`);
+  };
+  const creates = Boolean(args.createDocumentBody || args.documentRootKey || args.relativePath);
+  const updates = Boolean(args.updateDocumentId || args.updateDocumentBody);
+  const attaches = Boolean(args.symbolId && args.documentIds?.length);
+  if (updates && !(args.updateDocumentId && args.updateDocumentBody))
+    refuse("updateDocumentId and updateDocumentBody go together.");
+  if (creates && updates) refuse("Create a document and update one in separate calls.");
+  if (args.documentIds?.length && !args.symbolId) refuse("documentIds needs symbolId.");
+  if (args.symbolId && !creates && !args.documentIds?.length)
+    refuse("symbolId needs documentIds, or a document to create.");
+  if (!creates && !updates && !attaches) refuse("There is nothing to create, update or link.");
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A configuration template given as a UUID or a title, found before anything is created. */
+async function resolveConfigurationTemplate(ctx: ToolContext, given: string): Promise<string> {
+  const wanted = given.trim();
+  if (UUID_PATTERN.test(wanted)) return wanted.toLowerCase();
+  const page = await ctx.configuration.listConfigurationTemplates({
+    page: { startAt: 0, maxResults: 200 },
+  });
+  const templates = (
+    Array.isArray(page) ? page : ((page as { data?: unknown[] }).data ?? [])
+  ) as Array<{
+    uuid?: string;
+    title?: string;
+  }>;
+  const found = templates.filter(
+    (template) => template.title?.trim().toLowerCase() === wanted.toLowerCase() && template.uuid,
+  );
+  if (found.length === 1) return found[0]?.uuid as string;
+  const titles = templates.map((template) => template.title).filter(Boolean);
+  throw new Error(
+    found.length > 1
+      ? `Several configuration templates are titled "${wanted}"; give the UUID.`
+      : `No configuration template is titled "${wanted}". Templates: ${titles.join(", ") || "none"}.`,
+  );
+}
+
+export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
+  const server = strictTools(mcp);
   if (!ctx.writer) {
     return;
   }
   const writer = ctx.writer;
 
   server.registerTool(
+    "run_ims_document_smoke",
+    {
+      description:
+        "Verify a real local source, document reuse and all repository languages using a temporary model and force-created symbol. The tool removes only its own temporary model and symbol and retains the source document. A failed or interrupted result requires inspection before any retry.",
+      inputSchema: {
+        repositoryId,
+        documentRootKey: z.string().min(1),
+        relativePath: z.string().min(1),
+        sourceId: z.string().uuid(),
+        probeId: z
+          .string()
+          .uuid()
+          .optional()
+          .describe("Unique fixture ID supplied by JAIne for recovery."),
+        expectedSourceSha256: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional()
+          .describe("Injected by JAIne from the source snapshot."),
+        expectedSourceFile: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Injected by JAIne from the selected source manifest; do not guess this path."),
+        title: z.string().min(1),
+      },
+    },
+    async (args) =>
+      runMutatingTool(ctx, args.repositoryId, () =>
+        runImsDocumentSmoke(
+          { ...ctx, writer },
+          {
+            ...args,
+            expectedSourceFile: args.expectedSourceFile ?? "",
+            expectedSourceSha256: args.expectedSourceSha256 ?? "",
+          },
+        ),
+      ),
+  );
+
+  server.registerTool(
     "create_repository",
     {
       description:
-        "Create a new 2c8 repository (POST /repositories). Use for sandboxes such as 'Utveckling MCP'. " +
+        "Create a new 2c8 repository with its languages and the description type Beskrivning/Description " +
+        "for every model and symbol, in one call. Use for sandboxes such as 'Utveckling MCP'. " +
         "When write scope is unlocked and auto-lock is enabled, locks mutating tools to the new repositoryId.",
       inputSchema: {
         name: z.string().min(1),
@@ -29,9 +139,23 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               default: z.boolean().optional(),
             }),
           )
-          .optional()
-          .describe("Defaults to Svenska sv_SE"),
+          .min(1)
+          .describe(
+            "Every language of the repository, e.g. Svenska sv_SE and English en_GB. The first is the default.",
+          ),
         template: z.boolean().optional(),
+        configuration: z
+          .string()
+          .optional()
+          .describe(
+            "Configuration template for the repository: its UUID or its title (list_configuration_templates). Without it the server's default configuration is used.",
+          ),
+        defaultContent: z
+          .boolean()
+          .optional()
+          .describe(
+            "Default true: add the default content that the 2c8 UI adds to a new repository (description types, document types, layer types, saved queries), titled in the repository's languages. False leaves the repository without it.",
+          ),
         owner: uuid.optional(),
         directory: uuid.optional(),
         colorScheme: uuid.optional(),
@@ -47,43 +171,83 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             `Cannot create repository with denied name "${args.name}".`,
           );
         }
+        const configurationId = args.configuration
+          ? await resolveConfigurationTemplate(ctx, args.configuration)
+          : undefined;
         const result = await writer.createRepository({
           name: args.name,
           languages: args.languages,
           template: args.template,
+          configuration: configurationId,
           owner: args.owner,
           directory: args.directory,
           colorScheme: args.colorScheme,
           body: args.body,
         });
         const createdId = extractCreatedRepositoryId(result.data);
+        if (!createdId) {
+          throw new Error(
+            `Repository "${args.name}" was created but its id could not be read, so it is not complete.`,
+          );
+        }
+        let setup: Awaited<ReturnType<typeof completeRepository>> & {
+          defaultContent?: Awaited<ReturnType<typeof addDefaultContent>>;
+        };
+        try {
+          setup = await ctx.writeScope.whileCreating(createdId, async () => {
+            const done = await completeRepository(ctx.client, createdId, args.languages);
+            if (args.defaultContent === false) return done;
+            const languages = done.languages.flatMap((language) =>
+              language.uuid && language.name
+                ? [
+                    {
+                      uuid: language.uuid,
+                      name: language.name,
+                      locale: args.languages.find(
+                        (asked) =>
+                          asked.name.trim().toLowerCase() === language.name?.trim().toLowerCase(),
+                      )?.locale,
+                    },
+                  ]
+                : [],
+            );
+            return {
+              ...done,
+              defaultContent: await addDefaultContent(
+                ctx.client,
+                createdId,
+                languages,
+                ctx.config.knowledgeDir,
+              ),
+            };
+          });
+        } catch (error) {
+          throw new Error(
+            `Repository "${args.name}" (${createdId}) was created but is not complete: ` +
+              (error instanceof Error ? error.message : String(error)),
+          );
+        }
         let writeScope = ctx.writeScope.snapshot();
         const notes = [...(result.methodologyNotes ?? [])];
-        if (createdId) {
-          const locked = ctx.writeScope.tryAutoLockOnCreate({
-            repositoryId: createdId,
-            repositoryName: args.name,
-          });
-          writeScope = ctx.writeScope.snapshot();
-          if (locked) {
-            notes.push(
-              `Write scope auto-locked to ${createdId} (${args.name}). ` +
-                "Mutating tools reject other repositoryIds until unlock/restart.",
-            );
-          } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
-            notes.push(
-              `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
-                "Unlock before using the new repo for writes.",
-            );
-          }
-        } else {
+        const locked = ctx.writeScope.tryAutoLockOnCreate({
+          repositoryId: createdId,
+          repositoryName: args.name,
+        });
+        writeScope = ctx.writeScope.snapshot();
+        if (locked) {
           notes.push(
-            "Repository created but id could not be parsed for auto-lock. " +
-              "Call lock_write_repository with the new repositoryId before writes.",
+            `Write scope auto-locked to ${createdId} (${args.name}). ` +
+              "Mutating tools reject other repositoryIds until unlock/restart.",
+          );
+        } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
+          notes.push(
+            `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
+              "Unlock before using the new repo for writes.",
           );
         }
         return {
           ...result,
+          ...setup,
           writeScope,
           methodologyNotes: notes,
           nextSuggestedTools: ["get_write_scope", ...(result.nextSuggestedTools ?? [])],
@@ -210,6 +374,8 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               [args.languageId]: { title: args.title },
             },
           };
+        } else if (args.title && args.languageId) {
+          body = withTitle(body, args.languageId, args.title);
         }
         return ctx.documents.createDocumentType(args.repositoryId, body);
       }),
@@ -322,6 +488,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             },
           };
         }
+        if (args.body && args.title && args.languageId) {
+          body = withTitle(body, args.languageId, args.title);
+        }
         if (args.connectedTo?.length) {
           body.connectedTo = args.connectedTo.map((c) => ({
             type: c.type,
@@ -406,9 +575,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             repositoryId: args.repositoryId,
             modelId: args.modelId,
           },
-          body: args.body ?? {
+          body: {
             ...(args.message !== undefined ? { message: args.message } : {}),
             ...(args.workflowState !== undefined ? { workflowState: args.workflowState } : {}),
+            ...(args.body ?? {}),
           },
         }),
       ),
@@ -436,9 +606,10 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
             repositoryId: args.repositoryId,
             modelId: args.modelId,
           },
-          body: args.body ?? {
+          body: {
             ...(args.message !== undefined ? { message: args.message } : {}),
             ...(args.workflowState !== undefined ? { workflowState: args.workflowState } : {}),
+            ...(args.body ?? {}),
           },
         }),
       ),
@@ -607,7 +778,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        performerSymbolId: uuid,
+        performerSymbolId: uuid
+          .optional()
+          .describe(
+            "Existing symbol. Omit and give performerTitle: the symbol is reused or created.",
+          ),
         languageId,
         performerTitle: z.string().optional(),
         edgeType: z.string().optional().describe("Defaults to raciresponsible"),
@@ -628,7 +803,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        usedBySymbolId: uuid,
+        usedBySymbolId: uuid
+          .optional()
+          .describe("Existing symbol. Omit and give usedByTitle: the symbol is reused or created."),
         languageId,
         usedByTitle: z.string().optional(),
         objectTypeHint: z
@@ -652,7 +829,11 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
         repositoryId,
         modelId: uuid,
         activityVertexId: uuid,
-        controlsSymbolId: uuid,
+        controlsSymbolId: uuid
+          .optional()
+          .describe(
+            "Existing symbol. Omit and give controlsTitle: the symbol is reused or created.",
+          ),
         languageId,
         controlsTitle: z.string().optional(),
         edgeType: z.string().optional().describe("Defaults to controls"),
@@ -745,7 +926,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     "create_process_map",
     {
       description:
-        "Create a process map / overview. PREFERRED: detailModelIds (or layout.coreDetailModelIds for threeBand) — server derives BO↔process chain from detail scopes. Peers without shared BO → layout.mode=peerRows (not parallelTracks/linear). threeBand L0: coreDetailModelIds = linear shared-BO spine; coreProcessIds = peer L1/areas as core-band chevrons without FLOW (no shared BO); managementProcessIds/supportProcessIds = ledning/stöd bands without FLOW. Append bands: modelId + support/management/coreProcessIds, omit detailModelIds/chain. Do NOT invent overview BOs.",
+        "Create a process map / overview. PREFERRED: detailModelIds (or layout.coreDetailModelIds for threeBand) — server derives BO↔process chain from detail scopes. Peers without shared BO → layout.mode=peerRows (not parallelTracks/linear). threeBand L0 (placing a process in ledning, kärna or stöd: get_methodology main-process-map): coreDetailModelIds = linear shared-BO spine; coreProcessIds = peer L1/areas as core-band chevrons without FLOW (no shared BO); managementProcessIds/supportProcessIds = ledning/stöd bands without FLOW. Append bands: modelId + support/management/coreProcessIds, omit detailModelIds/chain. Do NOT invent overview BOs.",
       inputSchema: {
         repositoryId,
         languageId,
@@ -920,6 +1101,7 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
     },
     async (args) =>
       runMutatingTool(ctx, args.repositoryId, async () => {
+        refuseIgnoredDocumentArguments(args);
         const results: Record<string, unknown> = {};
         let linked = false;
 
@@ -993,6 +1175,9 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               "Existing MT document with the same absolute content URL was reused — no new UUID minted.";
           }
           const createdId = upsert.documentId;
+          if (!createdId && args.symbolId) {
+            throw new Error("The document got no id, so it was not linked to the symbol.");
+          }
           if (createdId && args.symbolId) {
             results.linked = await ctx.documents.linkDocumentsToSymbol({
               repositoryId: args.repositoryId,
@@ -1033,6 +1218,24 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           ],
         };
       }),
+  );
+
+  server.registerTool(
+    "link_documents_to_exclusive_model_symbol",
+    {
+      description:
+        "Attach existing MT documents to a symbol only after proving that it is used exclusively by the approved model. Fails closed if model usage cannot be fully checked.",
+      inputSchema: {
+        repositoryId,
+        modelId: uuid,
+        symbolId: uuid,
+        documentIds: z.array(uuid).min(1),
+      },
+    },
+    async (args) =>
+      runMutatingTool(ctx, args.repositoryId, () =>
+        linkDocumentsToExclusiveModelSymbol(ctx.reader, ctx.documents, args),
+      ),
   );
 
   server.registerTool(
@@ -1082,13 +1285,21 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
           .optional()
           .describe("Default language for single or items without per-item languageId"),
         title: z.string().min(1).optional().describe("Title for single-target update"),
+        currentTitle: z
+          .string()
+          .optional()
+          .describe(
+            "With symbolId: the symbol's current title in any language (guards a wrong id)",
+          ),
         modelId: uuid.optional(),
         symbolId: uuid.optional(),
         edgeId: uuid.optional().describe("Canvas edge UUID; requires modelId"),
         titles: z
-          .record(z.string(), z.string())
+          .record(uuid, z.string())
           .optional()
-          .describe("Optional extra languageId → title entries in the same call"),
+          .describe(
+            "Optional extra entries in the same call, keyed by language UUID (from list_languages), never by a locale code such as en_US",
+          ),
         items: z
           .array(
             z.object({
@@ -1096,14 +1307,23 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
               symbolId: uuid.optional(),
               edgeId: uuid.optional().describe("Canvas edge; requires modelId"),
               title: z.string().min(1),
+              currentTitle: z
+                .string()
+                .optional()
+                .describe("Required with symbolId: the symbol's current title in any language"),
               languageId: languageId.optional(),
-              titles: z.record(z.string(), z.string()).optional(),
+              titles: z
+                .record(uuid, z.string())
+                .optional()
+                .describe(
+                  "Extra entries keyed by language UUID (list_languages), not locale codes",
+                ),
             }),
           )
           .max(100)
           .optional()
           .describe(
-            "Batch: [{ symbolId, title }] | [{ modelId, title }] | [{ modelId, edgeId, title }] — max 100 items",
+            "Batch: [{ symbolId, currentTitle, title }] | [{ modelId, title }] | [{ modelId, edgeId, title }] — max 100 items",
           ),
       },
     },

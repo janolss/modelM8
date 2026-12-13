@@ -161,8 +161,16 @@ export class QualityService {
     compareLanguageId?: string;
     objectType?: string;
     maxResults?: number;
+    /**
+     * Titles the caller has judged to be the same in every language (product and system names,
+     * for example "Cinode CRM"). They are not listed as untranslated; they are reported separately
+     * so nobody mistakes them for a real gap.
+     */
+    unchangedTitles?: string[];
   }) {
     const max = args.maxResults ?? 500;
+    const unchanged = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
+    const unchangedProperNames: Array<{ uuid: string; title: string }> = [];
     const items: Array<{
       uuid: string;
       objectType?: string;
@@ -211,6 +219,10 @@ export class QualityService {
               : "same-as-compare";
           }
         }
+        if (reason === "same-as-compare" && title && unchanged.has(title.toLowerCase())) {
+          unchangedProperNames.push({ uuid: s.uuid, title });
+          reason = undefined;
+        }
         if (reason) {
           items.push({
             uuid: s.uuid,
@@ -239,12 +251,14 @@ export class QualityService {
         total: items.length,
         byReason,
         symbols: items,
+        unchangedProperNames,
       },
       methodologyNotes: [
         "translated:true = confirmed (globe OFF); translated:false/omitted = not translated (globe ON).",
         "missing = no title; not-marked = title exists but translated !== true.",
         "same-as-compare / same-as-compare-with-swedish-chars = secondary title identical to compareLanguageId — confirm_translations alone is NOT enough; use update_titles with real target-language text.",
         "Q6 stickprov: spot-check that secondary titles look like the target language before closing an area.",
+        "unchangedTitles: titles you have judged to be the same in every language (product and system names) are left out of symbols and listed in unchangedProperNames.",
       ],
       nextSuggestedTools: ["update_titles", "confirm_translations", "search_symbols"],
     };
@@ -422,11 +436,13 @@ export class QualityService {
       reason: string;
     }> = [];
 
+    let autoDiscoveryIncomplete = false;
     if (args.autoDiscover?.modelIds?.length) {
       const AUTO_DISCOVER_MAX = 20;
       const uniqueIds = [...new Set(args.autoDiscover.modelIds)];
       const ids = uniqueIds.slice(0, AUTO_DISCOVER_MAX);
       if (uniqueIds.length > AUTO_DISCOVER_MAX) {
+        autoDiscoveryIncomplete = true;
         // Prefer contract[] for large sets — pairwise scope fan-out is O(n²).
         emptyIntersections.push({
           fromModelId: ids[0] ?? "",
@@ -447,6 +463,7 @@ export class QualityService {
         }
       });
       const scopeCache = new Map(scopeEntries);
+      if (scopeEntries.some(([, scope]) => scope === null)) autoDiscoveryIncomplete = true;
 
       for (const fromId of ids) {
         for (const toId of ids) {
@@ -605,7 +622,7 @@ export class QualityService {
             onFrom,
             onTo,
             usageCount,
-            pass: onFrom && onTo,
+            pass: false,
             ioCheckError: err instanceof Error ? err.message : String(err),
           });
           continue;
@@ -633,11 +650,12 @@ export class QualityService {
         results,
         passCount,
         total: results.length,
-        allPass: passCount === results.length,
+        allPass: passCount === results.length && !autoDiscoveryIncomplete,
         ...(discovered.length || emptyIntersections.length
           ? {
               autoDiscover: {
                 discoveredCount: discovered.length,
+                incomplete: autoDiscoveryIncomplete,
                 discovered,
                 emptyIntersections,
               },
@@ -986,7 +1004,10 @@ export class QualityService {
           documentKeys: chunk,
           languageId,
         });
+        const resolvedIds = new Set<string>();
         for (const doc of documents) {
+          if (!doc.id || !chunk.includes(doc.id) || resolvedIds.has(doc.id)) continue;
+          resolvedIds.add(doc.id);
           checked += 1;
           // Prefer absolute as stored; if UI matching left a relative path, try root values.
           let absoluteLink = doc.link;
@@ -1029,6 +1050,17 @@ export class QualityService {
               });
               if (findings.length >= maxIssues) break;
             }
+          }
+        }
+        for (const id of chunk) {
+          if (findings.length >= maxIssues) break;
+          if (!resolvedIds.has(id)) {
+            findings.push({
+              documentId: id,
+              languageId,
+              code: "unresolved-document",
+              detail: `Document could not be resolved for languageId=${languageId}`,
+            });
           }
         }
       }

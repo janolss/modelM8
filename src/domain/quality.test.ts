@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectModelTitles, modelMatchesExpected } from "./quality.js";
+import { collectModelTitles, modelMatchesExpected, QualityService } from "./quality.js";
 
 /** Mirrors verify_handoffs title resolution (exact match only; no first-hit fallback). */
 function resolveHandoffSymbolId(
@@ -75,5 +75,122 @@ describe("verify_process_coverage multi-lang matching", () => {
 
   it("does not match unrelated strings", () => {
     expect(modelMatchesExpected(model, { titleContains: "Problemhantering" })).toBe(false);
+  });
+});
+
+describe("list_untranslated_symbols unchangedTitles", () => {
+  const sv = "sv-id";
+  const en = "en-id";
+  const symbols = [
+    {
+      uuid: "a",
+      objectType: "application",
+      titles: {
+        [sv]: { title: "Cinode CRM", translated: true },
+        [en]: { title: "Cinode CRM", translated: true },
+      },
+    },
+    {
+      uuid: "b",
+      objectType: "activity",
+      titles: {
+        [sv]: { title: "Skicka offert", translated: true },
+        [en]: { title: "Skicka offert", translated: true },
+      },
+    },
+    {
+      uuid: "c",
+      objectType: "activity",
+      titles: {
+        [sv]: { title: "Ta emot order", translated: true },
+        [en]: { title: "Receive order", translated: true },
+      },
+    },
+  ];
+  // biome-ignore lint/suspicious/noExplicitAny: a minimal stand-in for the 2c8 client
+  const service = new QualityService({
+    request: async () => ({ data: symbols, total: symbols.length }),
+  } as any);
+
+  it("lists an identical product name as untranslated unless the caller says it is unchanged", async () => {
+    const before = await service.listUntranslatedSymbols({
+      repositoryId: "r",
+      languageId: en,
+      compareLanguageId: sv,
+    });
+    expect(before.data.symbols.map((s) => s.uuid).sort()).toEqual(["a", "b"]);
+    const after = await service.listUntranslatedSymbols({
+      repositoryId: "r",
+      languageId: en,
+      compareLanguageId: sv,
+      unchangedTitles: ["cinode crm"],
+    });
+    expect(after.data.symbols.map((s) => s.uuid)).toEqual(["b"]);
+    expect(after.data.unchangedProperNames).toEqual([{ uuid: "a", title: "Cinode CRM" }]);
+    expect(after.data.total).toBe(1);
+  });
+});
+
+describe("verify_document_links missing resolutions", () => {
+  it("reports a document absent in one language instead of passing", async () => {
+    const documents = {
+      listRoots: async () => ({ roots: [{ key: "docs", value: "file:///docs/" }] }),
+      listLanguageIds: async () => ["sv", "en"],
+      resolveDocuments: async ({ languageId }: { languageId: string }) => ({
+        documents: languageId === "sv" ? [{ id: "doc", link: "file:///docs/a.pdf" }] : [],
+      }),
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, {} as any, documents as any);
+    const result = await service.verifyDocumentLinks({
+      repositoryId: "repo",
+      documentIds: ["doc"],
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.checkedCount).toBe(1);
+    expect(result.data.findings).toContainEqual(
+      expect.objectContaining({ code: "unresolved-document", documentId: "doc", languageId: "en" }),
+    );
+  });
+});
+
+describe("verify_handoffs IO failures", () => {
+  it("does not pass when auto-discovery cannot read every requested scope", async () => {
+    const reader = {
+      findSymbolUsage: async () => ({ usages: [{ modelId: "from" }, { modelId: "to" }] }),
+      getDetailProcessScope: async () => {
+        throw new Error("scope unavailable");
+      },
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, reader as any, {} as any);
+    const result = await service.verifyHandoffs({
+      repositoryId: "repo",
+      contract: [
+        { producerModelId: "from", consumerModelId: "to", symbolId: "shared", checkIo: false },
+      ],
+      autoDiscover: { modelIds: ["from", "to"] },
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.autoDiscover?.incomplete).toBe(true);
+  });
+  it("fails when the producer or consumer cannot be checked", async () => {
+    const reader = {
+      findSymbolUsage: async () => ({ usages: [{ modelId: "from" }, { modelId: "to" }] }),
+      getDetailProcessScope: async () => {
+        throw new Error("scope unavailable");
+      },
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, reader as any, {} as any);
+    const result = await service.verifyHandoffs({
+      repositoryId: "repo",
+      contract: [{ producerModelId: "from", consumerModelId: "to", symbolId: "shared" }],
+    });
+    expect(result.data.allPass).toBe(false);
+    expect(result.data.results[0]).toMatchObject({
+      pass: false,
+      ioCheckError: "scope unavailable",
+    });
   });
 });

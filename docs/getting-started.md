@@ -252,7 +252,7 @@ turn against a synthetic backend and `jaine-agent doctor --modelm8`. It does not
 JAIne distribution: its lock file, Copilot CLI, web mode or start file. JAIne verifies those
 after it has locked the published package.
 
-To run the cross-project test locally for each entry, use Rust 1.98.1 and a clean checkout of
+To run the cross-project test locally for each entry, use Rust 1.100.0 and a clean checkout of
 the corresponding pinned JAIne revision:
 
 ```bash
