@@ -2,6 +2,10 @@
 
 Status: **modelM8 part implemented in 3.0.0** (2026-12-03); the JAIne part (Phase 1 and 6) is open. Written against modelM8 v2.0.5 and OpenAPI 3.0.1 (`info.version` 1.0.0, 214 operations).
 
+This is a historical implementation plan and its status reflects 2026-12-03, not the current
+state of JAIne or the release. For the current modelM8 tool inventory and remaining backend
+limitations, see [API-GAP-ANALYSIS.md](API-GAP-ANALYSIS.md).
+
 This plan covers two things:
 
 1. **Remove the draft flow.** Drafts are 2c8 Lite models: a Lite user creates them outside ordinary repositories, and a Modeling Tool user may import them. modelM8 and JAIne must not create, accept or depend on drafts. All writes go directly to the locked target repository.

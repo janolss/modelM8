@@ -1,5 +1,38 @@
+import { appendFileSync, chmodSync } from "node:fs";
 import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
+
+/**
+ * Opt-in debug log (`MODELM8_DEBUG_LOG=<file>`): one JSON line per 2c8 request with the URL, the
+ * request body and the response, including the body of a failed response. The API key is masked
+ * wherever it occurs, and only the user can read the file. Off unless the variable is set, because
+ * the lines hold repository content.
+ */
+function debugLog(entry: Record<string, unknown>, apiKey: string): void {
+  const file = process.env.MODELM8_DEBUG_LOG;
+  if (!file) {
+    return;
+  }
+  try {
+    const clip = (value: unknown) => {
+      if (typeof value !== "string") return value;
+      // A server can echo the key, so it is masked before anything is cut.
+      const text = apiKey ? value.replaceAll(apiKey, "[API key]") : value;
+      return text.length > 20000
+        ? `${text.slice(0, 20000)}…[+${text.length - 20000} characters]`
+        : text;
+    };
+    const line = JSON.stringify(
+      { time: new Date().toISOString(), source: "modelm8", ...entry },
+      (_k, v) => clip(v),
+    );
+    appendFileSync(file, `${line}\n`, { mode: 0o600 });
+    // A file made before this run keeps its old permissions otherwise.
+    chmodSync(file, 0o600);
+  } catch {
+    // Debug logging must never break a request.
+  }
+}
 
 export class TwoC8ApiError extends Error {
   readonly status: number;
@@ -43,6 +76,10 @@ export class TwoC8Client {
     this.beforeMutatingRequest = hook;
   }
 
+  private log(entry: Record<string, unknown>): void {
+    debugLog(entry, this.apiKey);
+  }
+
   async request<T = unknown>(options: RequestOptions): Promise<T> {
     const method = options.method ?? "GET";
     this.beforeMutatingRequest?.(options);
@@ -84,18 +121,46 @@ export class TwoC8Client {
       init.body = JSON.stringify(options.body);
     }
 
+    const started = Date.now();
     let response: Response;
     try {
       response = await fetch(url, init);
     } catch (error) {
+      this.log({
+        kind: "2c8.request",
+        method,
+        url: url.toString(),
+        body: options.body,
+        error: error instanceof Error ? error.message : String(error),
+        ms: Date.now() - started,
+      });
       throw safeRequestError(error, method, options.path);
     }
     if (!response.ok) {
       let cleanupFailed = false;
-      try {
-        await response.body?.cancel();
-      } catch {
-        cleanupFailed = true;
+      if (process.env.MODELM8_DEBUG_LOG) {
+        let failureBody = "";
+        try {
+          failureBody = await response.text();
+        } catch {
+          failureBody = "[could not be read]";
+        }
+        this.log({
+          kind: "2c8.request",
+          method,
+          url: url.toString(),
+          body: options.body,
+          status: response.status,
+          response: failureBody,
+          ms: Date.now() - started,
+        });
+      }
+      if (!process.env.MODELM8_DEBUG_LOG) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          cleanupFailed = true;
+        }
       }
       throw new TwoC8ApiError(response.status, "", method, options.path, cleanupFailed);
     }
@@ -106,6 +171,16 @@ export class TwoC8Client {
     } catch (error) {
       throw safeRequestError(error, method, options.path);
     }
+
+    this.log({
+      kind: "2c8.request",
+      method,
+      url: url.toString(),
+      body: options.body,
+      status: response.status,
+      response: text,
+      ms: Date.now() - started,
+    });
 
     // Empty HTTP 200/204 is success for many PATCH/DELETE endpoints.
     // Returning undefined breaks MCP jsonResult (text: undefined → client validation error).

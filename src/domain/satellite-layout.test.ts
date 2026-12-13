@@ -10,12 +10,11 @@ describe("layoutBottomSatellites (side-branch packing)", () => {
     const pos = layoutBottomSatellites({ activity, roles, others, gap: 12 });
     const role = pos.get("role:1");
     const app = pos.get("app:1");
-    expect(role).toBeDefined();
-    expect(app).toBeDefined();
+    if (!role || !app) throw new Error("Missing role or application position");
     const actCx = activity.x + Math.floor(activity.width / 2);
-    expect(role!.x).toBe(actCx - Math.floor(roles[0]!.width / 2));
-    expect(app!.x).toBeGreaterThan(role!.x + roles[0]!.width);
-    expect(app!.x).not.toBe(role!.x);
+    expect(role.x).toBe(actCx - Math.floor(roles[0].width / 2));
+    expect(app.x).toBeGreaterThan(role.x + roles[0].width);
+    expect(app.x).not.toBe(role.x);
   });
 
   it("places two apps nested further right of the role", () => {
@@ -27,9 +26,10 @@ describe("layoutBottomSatellites (side-branch packing)", () => {
       { id: "app:b", title: "App B", width: 40, height: 40, packWidth: 40 },
     ];
     const pos = layoutBottomSatellites({ activity, roles, others, gap: 12 });
-    const role = pos.get("role:im")!;
-    const a = pos.get("app:a")!;
-    const b = pos.get("app:b")!;
+    const role = pos.get("role:im");
+    const a = pos.get("app:a");
+    const b = pos.get("app:b");
+    if (!role || !a || !b) throw new Error("Missing role or application position");
     expect(a.x).toBeGreaterThan(role.x + 40);
     expect(b.x).toBeGreaterThan(a.x + 40);
   });
@@ -39,8 +39,9 @@ describe("layoutBottomSatellites (side-branch packing)", () => {
     const others = [{ id: "app:dup-1", title: "Same", width: 40, height: 40, packWidth: 40 }];
     const pos = layoutBottomSatellites({ activity, roles, others, gap: 12 });
     expect(pos.size).toBe(2);
-    expect(pos.get("role:dup-0")).toBeDefined();
-    expect(pos.get("app:dup-1")).toBeDefined();
-    expect(pos.get("role:dup-0")!.x).not.toBe(pos.get("app:dup-1")!.x);
+    const role = pos.get("role:dup-0");
+    const app = pos.get("app:dup-1");
+    if (!role || !app) throw new Error("Missing role or application position");
+    expect(role.x).not.toBe(app.x);
   });
 });

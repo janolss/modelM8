@@ -120,12 +120,20 @@ export class DocumentsService {
   }
 
   async listTypes(repositoryId: string) {
-    const page = await this.client.request<Page<DocumentTypeView>>({
-      path: "/api/v1/repositories/{repositoryId}/document-types",
-      pathParams: { repositoryId },
-    });
+    // The server pages ten at a time unless asked; a partial list reads as the whole one.
+    const types: DocumentTypeView[] = [];
+    for (;;) {
+      const page = await this.client.request<Page<DocumentTypeView>>({
+        path: "/api/v1/repositories/{repositoryId}/document-types",
+        pathParams: { repositoryId },
+        query: { startAt: String(types.length), maxResults: "500" },
+      });
+      const data = page.data ?? [];
+      types.push(...data);
+      if (!data.length || types.length >= (page.total ?? types.length)) break;
+    }
     return {
-      documentTypes: (page.data ?? []).map((t) => ({
+      documentTypes: types.map((t) => ({
         uuid: t.uuid,
         title: pickTitle(t.titles),
         titles: t.titles,

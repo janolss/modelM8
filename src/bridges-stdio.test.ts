@@ -99,12 +99,13 @@ it("validates bridge UUIDs through built MCP stdio and synthetic 2c8 canvases", 
       },
       stderr: "pipe",
     });
-    client = new Client({ name: "modelm8-bridges-test", version: "1.0.0" });
-    await client.connect(transport, { timeout: 5000 });
-    expect(client.getServerVersion()?.name).toBe("modelM8");
+    const connectedClient = new Client({ name: "modelm8-bridges-test", version: "1.0.0" });
+    client = connectedClient;
+    await connectedClient.connect(transport, { timeout: 5000 });
+    expect(connectedClient.getServerVersion()?.name).toBe("modelM8");
 
     const validate = async (overviewSymbol: string | undefined, title = "Overview bridge") => {
-      const result = await client!.callTool(
+      const result = await connectedClient.callTool(
         {
           name: "validate_process_map_bridges",
           arguments: {

@@ -15,6 +15,9 @@ describe("linkDocumentsToExclusiveModelSymbol", () => {
       ok: true,
     });
     expect(documents.linkDocumentsToSymbol).toHaveBeenCalledOnce();
+    expect(reader.findSymbolUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ allModelTypes: true }),
+    );
   });
 
   it.each([

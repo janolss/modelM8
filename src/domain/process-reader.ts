@@ -89,14 +89,23 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-  }): Promise<{ models: Array<Record<string, unknown>>; total?: number; totalKnown: boolean }> {
+    /** Without a modelType only process models are listed, unless this is set. */
+    allModelTypes?: boolean;
+  }): Promise<{
+    models: Array<Record<string, unknown>>;
+    total?: number;
+    totalKnown: boolean;
+    /** Every matching model is here: the server's total was reached and none were cut. */
+    complete: boolean;
+  }> {
     const pageSize = Number.parseInt(args.maxResults ?? "100", 10) || 100;
     const startAt = Number.parseInt(args.startAt ?? "0", 10) || 0;
     const collected: ModelView[] = [];
     let apiTotal: number | undefined;
     let cursor = startAt;
+    let exhausted = false;
 
-    // Prefer server-side filter so matches outside the first page are found
+    // Read on until enough models of the wanted kind are found: they may come after other kinds.
     while (collected.length < pageSize) {
       const page = await this.client.request<Page<ModelView>>({
         path: "/api/v1/repositories/{repositoryId}/models",
@@ -111,6 +120,7 @@ export class ProcessReader {
       apiTotal = page.total;
       const batch = page.data ?? [];
       if (batch.length === 0) {
+        exhausted = true;
         break;
       }
 
@@ -118,21 +128,21 @@ export class ProcessReader {
       if (args.modelType) {
         const mt = args.modelType.toLowerCase();
         filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
-      } else {
+      } else if (!args.allModelTypes) {
         filtered = filtered.filter((m) => isProcessLike(m.modelType));
       }
       // Extra client safety if API filter is broad
       if (args.query) {
-        filtered = filtered.filter((m) => titleMatches(m.titles, args.query!));
+        const query = args.query;
+        filtered = filtered.filter((m) => titleMatches(m.titles, query));
       }
 
       collected.push(...filtered);
       cursor += batch.length;
-      if (cursor >= (page.total ?? cursor) || batch.length === 0) {
-        break;
-      }
-      // Without query, one page is enough for process-like browse
-      if (!args.query) {
+      const lastPage =
+        page.total === undefined ? batch.length < Math.min(100, pageSize) : cursor >= page.total;
+      if (lastPage) {
+        exhausted = true;
         break;
       }
     }
@@ -146,8 +156,12 @@ export class ProcessReader {
     }));
 
     return {
-      total: args.query ? models.length : (apiTotal ?? models.length),
+      // The server counts models of every kind; report that only when the matches were not counted.
+      total:
+        args.query || (exhausted && startAt === 0) ? collected.length : (apiTotal ?? models.length),
       totalKnown: apiTotal !== undefined,
+      // An empty page before the total leaves models unread.
+      complete: apiTotal !== undefined && cursor >= apiTotal && collected.length === models.length,
       models,
     };
   }
@@ -218,7 +232,9 @@ export class ProcessReader {
 
     const symbols = await this.resolveSymbols({
       repositoryId,
-      symbolIds: [...new Set(needDocs.map((s) => s.symbolId!).filter(Boolean))],
+      symbolIds: [
+        ...new Set(needDocs.map((s) => s.symbolId).filter((id): id is string => Boolean(id))),
+      ],
     });
     const byId = new Map(symbols.symbols.map((s) => [s.uuid as string, s] as const));
 
@@ -782,6 +798,7 @@ export class ProcessReader {
     let scopeViolations: string[] = [];
     let scopeChecks: Array<Record<string, unknown>> = [];
     if (args.detailModelIds?.length) {
+      const detailModelIds = args.detailModelIds;
       if (inferPeerRows) {
         // Match each chevron to its own detail (Y then X order) — not linear handoff chain
         const orderedPeers = mainProcesses.toSorted(
@@ -790,7 +807,7 @@ export class ProcessReader {
         const peerPairs = orderedPeers.map((p, i) => ({
           p,
           i,
-          detailId: args.detailModelIds![i],
+          detailId: detailModelIds[i],
         }));
         const peerScopes = await mapWithConcurrency(
           peerPairs,
@@ -1137,7 +1154,7 @@ export class ProcessReader {
           );
         }
         if (idx < 0) idx = 0;
-        const next = remaining.splice(idx, 1)[0]!;
+        const next = remaining.splice(idx, 1)[0];
         ordered.push(next);
         for (const o of next.outputs) produced.add(this.normTitle(o.title));
       }
@@ -1155,7 +1172,7 @@ export class ProcessReader {
     const uncertainLinks: string[] = [];
 
     for (let i = 0; i < ordered.length; i++) {
-      const m = ordered[i]!;
+      const m = ordered[i];
       const prev = ordered[i - 1];
       const next = ordered[i + 1];
 
@@ -1167,7 +1184,7 @@ export class ProcessReader {
         }
         // All leading inputs as consecutive BOs — layout stacks extras below primary
         for (let ii = 0; ii < m.inputs.length; ii++) {
-          const lead = m.inputs[ii]!;
+          const lead = m.inputs[ii];
           chain.push({
             kind: "businessObject",
             title: lead.title,
@@ -1234,7 +1251,7 @@ export class ProcessReader {
           );
         }
         for (let oi = 0; oi < m.outputs.length; oi++) {
-          const trail = m.outputs[oi]!;
+          const trail = m.outputs[oi];
           chain.push({
             kind: "businessObject",
             title: trail.title,
@@ -1283,7 +1300,10 @@ export class ProcessReader {
     uncertainLinks: string[];
     readyForCreate: boolean;
   }> {
-    const processes = args.chain.filter((n) => n.kind === "process" && n.detailModelId);
+    const processes = args.chain.filter(
+      (n): n is typeof n & { detailModelId: string } =>
+        n.kind === "process" && Boolean(n.detailModelId),
+    );
     if (processes.length === 0) {
       return {
         chain: args.chain,
@@ -1294,7 +1314,7 @@ export class ProcessReader {
     }
     const built = await this.buildProcessMapChainFromDetails({
       repositoryId: args.repositoryId,
-      modelIds: processes.map((p) => p.detailModelId!),
+      modelIds: processes.map((p) => p.detailModelId),
       preserveOrder: true,
     });
     // Prefer agent process titles/symbolIds when provided
@@ -1336,8 +1356,11 @@ export class ProcessReader {
     const detailIds = [
       ...new Set(
         args.chain
-          .filter((n) => n.kind === "process" && n.detailModelId)
-          .map((n) => n.detailModelId!),
+          .filter(
+            (n): n is typeof n & { detailModelId: string } =>
+              n.kind === "process" && Boolean(n.detailModelId),
+          )
+          .map((n) => n.detailModelId),
       ),
     ];
     const cache = new Map(
@@ -1689,7 +1712,7 @@ export class ProcessReader {
       let symbols = resolved.symbols;
       if (objectType) {
         symbols = symbols.filter((s) =>
-          matchesObjectTypeFilter(String(s.objectType ?? ""), objectType!),
+          matchesObjectTypeFilter(String(s.objectType ?? ""), objectType),
         );
       }
       if (query) {
@@ -1724,18 +1747,20 @@ export class ProcessReader {
         startAt: args.startAt,
         maxResults: args.maxResults ?? (objectType && isGatewayAlias(objectType) ? "500" : "100"),
         projection: "ALL",
-        ...(useTitleFilter ? { filter: toWildcardFilter(query!), filterFields: "titles" } : {}),
+        ...(useTitleFilter && query
+          ? { filter: toWildcardFilter(query), filterFields: "titles" }
+          : {}),
       },
     });
 
     let symbols = page.data ?? [];
     if (objectType) {
-      symbols = symbols.filter((s) => matchesObjectTypeFilter(s.objectType, objectType!));
+      symbols = symbols.filter((s) => matchesObjectTypeFilter(s.objectType, objectType));
     }
     if (query && useTitleFilter) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query!));
+      symbols = symbols.filter((s) => titleMatches(s.titles, query));
     } else if (query) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query!));
+      symbols = symbols.filter((s) => titleMatches(s.titles, query));
     }
 
     const mapped = symbols.map((s) => ({
@@ -1773,6 +1798,8 @@ export class ProcessReader {
     maxModels?: number;
     /** Stop after this many usages (default: no early exit beyond maxModels). */
     maxUsages?: number;
+    /** Also scan models that are not process models, to find every use of the symbol. */
+    allModelTypes?: boolean;
   }): Promise<Record<string, unknown>> {
     const enrich = args.enrich ?? "basic";
     let symbolId = args.symbolId;
@@ -1781,13 +1808,14 @@ export class ProcessReader {
     const maxUsages = args.maxUsages !== undefined ? Math.max(1, args.maxUsages) : undefined;
 
     if (!symbolId && args.titleQuery) {
+      const titleQuery = args.titleQuery;
       const found = await this.searchSymbols({
         repositoryId: args.repositoryId,
         query: args.titleQuery,
         maxResults: "20",
       });
       const exact = (found.symbols as Array<Record<string, unknown>>).find(
-        (s) => String(s.title ?? "").toLowerCase() === args.titleQuery!.trim().toLowerCase(),
+        (s) => String(s.title ?? "").toLowerCase() === titleQuery.trim().toLowerCase(),
       );
       const pick = exact ?? (found.symbols as Array<Record<string, unknown>>)[0];
       if (!pick?.uuid) {
@@ -1815,14 +1843,16 @@ export class ProcessReader {
       symbolMeta = resolved.symbols[0];
     }
 
+    // Every such model is listed, so that the budget can be compared with how many there are.
     const models = await this.findModels({
       repositoryId: args.repositoryId,
-      maxResults: String(maxModels),
+      allModelTypes: args.allModelTypes,
+      maxResults: String(Number.MAX_SAFE_INTEGER),
     });
 
     const usages: Array<Record<string, unknown>> = [];
     const modelList = models.models.slice(0, maxModels);
-    const truncated = modelList.length < (models.total ?? modelList.length);
+    const overBudget = modelList.length < models.models.length;
     let stoppedEarly = false;
 
     for (let i = 0; i < modelList.length; i += USAGE_SCAN_CONCURRENCY) {
@@ -1833,7 +1863,10 @@ export class ProcessReader {
       const chunk = modelList.slice(i, i + USAGE_SCAN_CONCURRENCY);
       await Promise.all(
         chunk.map(async (model) => {
-          if (maxUsages !== undefined && usages.length >= maxUsages) return;
+          if (maxUsages !== undefined && usages.length >= maxUsages) {
+            stoppedEarly = true;
+            return;
+          }
           const canvas = await this.client.request<CanvasDto>({
             path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
             pathParams: {
@@ -1886,7 +1919,10 @@ export class ProcessReader {
               return base;
             });
 
-          if (maxUsages !== undefined && usages.length >= maxUsages) return;
+          if (maxUsages !== undefined && usages.length >= maxUsages) {
+            stoppedEarly = true;
+            return;
+          }
           usages.push({
             modelId: model.uuid,
             modelTitle: model.title,
@@ -1906,14 +1942,20 @@ export class ProcessReader {
       stoppedEarly = true;
     }
 
+    const unread = models.totalKnown && !models.complete;
+    const truncated = overBudget || stoppedEarly || unread;
+    const scope = args.allModelTypes ? "models" : "process models";
+
     return {
       symbol: symbolMeta,
       usageCount: usages.length,
       enrich,
       scannedModels: modelList.length,
-      maxModels,
-      truncated: truncated || stoppedEarly,
-      modelScanComplete: models.totalKnown && !truncated && !stoppedEarly,
+      processModels: models.models.length,
+      // Only when it mattered: beside a smaller count it reads as models that were left out.
+      ...(truncated ? { maxModels } : {}),
+      truncated,
+      modelScanComplete: models.complete && !truncated,
       usages,
       methodologyNotes: [
         "Usages are process/swimlane models where the symbol is placed on the canvas.",
@@ -1921,12 +1963,15 @@ export class ProcessReader {
         enrich === "full"
           ? "enrich=full adds inputs/outputs/controlledBy refs from the same model only (no cross-model chain inference)."
           : "Pass enrich=full for per-activity inputs/outputs in the same model.",
-        `Scan budget: maxModels=${maxModels}${maxUsages !== undefined ? `, maxUsages=${maxUsages}` : ""}.`,
-        ...(truncated || stoppedEarly
-          ? [
-              "Scan truncated — raise maxModels/maxUsages if you need a fuller catalogue (hard maxModels=200).",
-            ]
-          : []),
+        truncated
+          ? `Scan truncated: ${
+              stoppedEarly
+                ? `stopped at maxUsages=${maxUsages}`
+                : overBudget
+                  ? `${modelList.length} of ${models.models.length} ${scope} were scanned (maxModels=${maxModels}, hard max 200)`
+                  : `the list of ${scope} could not be read to its end`
+            }.`
+          : `All ${modelList.length} ${scope} were scanned.`,
       ],
       nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
     };
@@ -1984,12 +2029,16 @@ export class ProcessReader {
     }
 
     const roleTitle = String(symbol.title ?? args.titleQuery ?? "Roll");
+    const incomplete = usage.truncated === true;
     const summaryText = [
       `${roleTitle} (${symbol.objectType ?? "ROLE"}):`,
       usages.length
         ? `Förekommer i ${usages.length} processmodell(er).`
         : "Förekommer inte på någon processmodell-canvas.",
       ...processLines.map((l) => `- ${l}`),
+      incomplete
+        ? "Alla processmodeller har inte genomsökts; listan kan vara ofullständig."
+        : undefined,
       applications.size ? `IT-stöd: ${[...applications].join(", ")}.` : undefined,
       controllingDocs.size
         ? `Styrdokument kopplade till aktiviteter: ${[...controllingDocs].join(", ")}.`
@@ -2009,6 +2058,7 @@ export class ProcessReader {
       applications: [...applications],
       controllingDocuments: [...controllingDocs],
       summaryText,
+      ...(incomplete ? { truncated: true } : {}),
       methodologyNotes: [
         "Role ownership is based on RACI_RESPONSIBLE links, not just canvas placement.",
         "For onboarding: combine describe_role with get_controlling_documents on HR activities like 'Genomföra introduktion'.",

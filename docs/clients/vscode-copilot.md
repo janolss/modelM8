@@ -29,11 +29,11 @@ If the client starts the process itself, point at:
 node /absolute/path/to/modelM8/dist/index.js
 ```
 
-Set environment variables (`TWO_C8_BASE_URL`, `TWO_C8_API_KEY`, …) in the client’s MCP config or via `.env` that the process loads at start.
+Set environment variables (`TWO_C8_BASE_URL`, `TWO_C8_API_KEY`, `MCP_TRANSPORT=stdio`, …) in the client’s MCP config. Standalone development also loads `.env` from the process working directory; the example sets HTTP, so the explicit stdio setting overrides it. The bundled production launcher ignores `.env`.
 
 ## Tips
 
 - Start with **read tools** before enabling `TWO_C8_ALLOW_WRITES=true` in production.
-- For sandboxes: `TWO_C8_WRITE_MODE=direct`.
+- For writes, use a confirmed target repository and lock it with `lock_write_repository` (or create one while unlocked and use the default auto-lock).
 - Prefer `HOST=127.0.0.1` for local Copilot; if you publish the port, set `MCP_HTTP_AUTH_TOKEN`.
 - Agent prompts: [examples/prompts/](../../examples/prompts/).

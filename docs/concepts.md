@@ -22,9 +22,9 @@ All content belongs to a **repository** in 2c8. Create with `create_repository` 
 
 ## Writes go to the target repository
 
-modelM8 creates and changes models directly in the locked target repository. It does not use 2c8 Lite drafts: those are models a Lite user creates outside ordinary repositories, and modelM8 refuses any write to the draft repository. (`TWO_C8_WRITE_MODE` was removed in 3.0.0; `draft` stops the server.)
+modelM8 creates and changes models directly in the target repository, normally locked before writing. It does not use 2c8 Lite drafts: those are models a Lite user creates outside ordinary repositories, and modelM8 refuses any write to the draft repository. (`TWO_C8_WRITE_MODE` was removed in 3.0.0; `draft` stops the server.)
 
-Write scope: every mutating tool (including deletes) asserts the locked `repositoryId` before running. `create_repository` is only allowed while unlocked (then auto-lock may apply).
+Write scope: by default, mutating tools (including deletes) require a lock to the target `repositoryId`. If `TWO_C8_WRITE_REQUIRE_LOCK=false`, mutations may run unlocked; an existing lock still restricts the target. `delete_repository` always requires a lock. `create_repository` is only allowed while unlocked (then auto-lock may apply).
 
 ## Reuse-first
 

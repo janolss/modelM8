@@ -60,12 +60,12 @@ export function scopeFromFlow(
     processSymbolId: processChevron?.symbolId,
     inputs: processInputs
       .filter((i): i is FlowStep & { title: string } => Boolean(i.title))
-      .map((i) => ({ title: i.title!, symbolId: i.symbolId })),
+      .map((i) => ({ title: i.title, symbolId: i.symbolId })),
     outputs: processOutputs
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
-      .map((o) => ({ title: o.title!, symbolId: o.symbolId })),
+      .map((o) => ({ title: o.title, symbolId: o.symbolId })),
     secondaryOutputs: secondaryOutputs
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
-      .map((o) => ({ title: o.title!, symbolId: o.symbolId })),
+      .map((o) => ({ title: o.title, symbolId: o.symbolId })),
   };
 }

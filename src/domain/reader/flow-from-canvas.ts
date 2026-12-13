@@ -38,7 +38,7 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
   const { model, canvas } = args;
   const vertices = canvas.vertices ?? [];
   const edges = canvas.edges ?? [];
-  const byId = new Map(vertices.filter((v) => v.uuid).map((v) => [v.uuid!, v]));
+  const byId = new Map(vertices.filter((v) => v.uuid).map((v) => [v.uuid, v]));
 
   const outgoing = new Map<string, EdgeView[]>();
   const incoming = new Map<string, EdgeView[]>();
@@ -99,9 +99,22 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
   };
 
   const buildStep = (v: VertexView): FlowStep => {
-    const vid = v.uuid!;
+    const vid = v.uuid;
     const ot = objectTypeOf(v);
-    const step: FlowStep = {
+    const step: FlowStep &
+      Required<
+        Pick<
+          FlowStep,
+          | "inputs"
+          | "outputs"
+          | "responsible"
+          | "applications"
+          | "controls"
+          | "controlledBy"
+          | "otherRelations"
+          | "outgoing"
+        >
+      > = {
       vertexId: vid,
       symbolId: symbolIdOf(v),
       objectType: ot,
@@ -121,9 +134,9 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
       outgoing: [],
     };
 
-    for (const e of outgoing.get(vid) ?? []) {
+    for (const e of (vid ? outgoing.get(vid) : undefined) ?? []) {
       const to = refOf(e.toVertex);
-      step.outgoing!.push({
+      step.outgoing.push({
         edgeId: e.uuid,
         edgeType: e.edgeType,
         toVertexId: e.toVertex,
@@ -132,15 +145,15 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
       });
       const kind = classifyEdge(e.edgeType, ot, to?.objectType);
       if (kind === "flow" && to) {
-        step.outputs!.push(to);
+        step.outputs.push(to);
       } else if (kind === "responsible" && to) {
-        step.responsible!.push(to);
+        step.responsible.push(to);
       } else if (kind === "application" && to) {
-        step.applications!.push(to);
+        step.applications.push(to);
       } else if (kind === "controls" && to) {
-        step.controls!.push(to);
+        step.controls.push(to);
       } else if (to) {
-        step.otherRelations!.push({
+        step.otherRelations.push({
           ...to,
           edgeType: e.edgeType,
           direction: "out",
@@ -148,19 +161,19 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
       }
     }
 
-    for (const e of incoming.get(vid) ?? []) {
+    for (const e of (vid ? incoming.get(vid) : undefined) ?? []) {
       const from = refOf(e.fromVertex);
       const kind = classifyEdge(e.edgeType, from?.objectType, ot);
       if (kind === "flow" && from) {
-        step.inputs!.push(from);
+        step.inputs.push(from);
       } else if (kind === "responsible" && from) {
-        step.responsible!.push(from);
+        step.responsible.push(from);
       } else if (kind === "application" && from) {
-        step.applications!.push(from);
+        step.applications.push(from);
       } else if (kind === "controls" && from) {
-        step.controlledBy!.push(from);
+        step.controlledBy.push(from);
       } else if (from) {
-        step.otherRelations!.push({
+        step.otherRelations.push({
           ...from,
           edgeType: e.edgeType,
           direction: "in",
@@ -196,11 +209,11 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
     ...starts
       .slice()
       .sort((a, b) => (a.x ?? 0) - (b.x ?? 0))
-      .map((v) => v.uuid!),
+      .map((v) => v.uuid),
     ...vertices
       .slice()
       .sort((a, b) => (a.x ?? 0) - (b.x ?? 0))
-      .map((v) => v.uuid!)
+      .map((v) => v.uuid)
       .filter((id) => id && !starts.some((s) => s.uuid === id)),
   ];
 

@@ -75,7 +75,7 @@ export function layoutBottomSatellites(args: {
   if (others.length === 0) {
     return result;
   }
-  const first = others[0]!;
+  const first = others[0];
   placeSideCluster(first, others.slice(1));
   return result;
 }

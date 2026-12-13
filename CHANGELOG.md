@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `MODELM8_DEBUG_LOG`: opt-in file log of 2c8 requests, responses and connection errors (the API key header is never logged; the file can contain repository data)
+- `create_symbol`: standalone write tool that creates a repository symbol without placing it on a model canvas (reuse-first; `forceCreate` to override); place it later with `reuse_symbol`
+- `list_repository_items`: the whole list of one kind of thing in one call — objects of any type, process models, models or linked documents. Every page is read and checked against the server's total; the call fails rather than returning a partial list. Objects come with every description field they have (choices and references as text), their connections in all models and a summary of the fields; documents with all their types and columns.
+
+### Changed
+
+- The package declares JAIne 0.6.0 only. 0.3.0 to 0.5.0 are no longer declared or tested, as those releases lock an older modelM8. The tested 0.6.0 revision knows `list_repository_items` as a read tool, so it runs without write approval.
+
+### Fixed
+
+- `apply_model_proposal` is no longer registered when only deletes are enabled (`TWO_C8_ALLOW_DELETES=true` without `TWO_C8_ALLOW_WRITES`), where it could create models.
+- `list_document_types` returns every type, not only the first ten.
+- `find_symbol_usage` no longer reports a truncated scan just because the repository holds other kinds of model, which also made linking documents to a model's symbol refuse in such repositories. Process models after the first page of models are now found, and `describe_role` says when the search was incomplete.
+- `find_models` without a query reads past the first page and counts only the models it lists.
+- `link_documents_to_exclusive_model_symbol` looks at models of every type and refuses when the model list cannot be read to its end.
+- `list_repository_items` counts swimlane models as processes, reads to the end when 2c8 gives no total, and does not call a document type missing while a document could not be read.
+- `create_symbol` and the reuse of symbols compare titles in the requested language, so an existing symbol is found in a repository with several languages.
+- The `MODELM8_DEBUG_LOG` file is readable only by the user, and the API key is masked if a response repeats it.
+
 ## [4.0.0] - 2026-12-13
 
 ### Breaking
