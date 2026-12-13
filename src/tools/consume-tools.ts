@@ -85,8 +85,21 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     async (args) =>
       runTool(async () => ({
         ...(await ctx.reader.findModels(args)),
-        nextSuggestedTools: ["describe_process", "get_process_overview"],
+        nextSuggestedTools: ["describe_model", "describe_process"],
       })),
+  );
+
+  server.registerTool(
+    "describe_model",
+    {
+      description:
+        "What is in a model of any type (application, organisation, information, concept, requirement, general, process and others): its symbols with type, the box, layer and documents of each, and the connections between them. Use it for every model that is not a process, and for how the things in a model are connected. For the narrative of a process use describe_process.",
+      inputSchema: {
+        repositoryId,
+        modelId: uuid.describe("Model UUID"),
+      },
+    },
+    async (args) => runTool(() => ctx.reader.describeModel(args)),
   );
 
   server.registerTool(
@@ -139,7 +152,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "describe_process",
     {
       description:
-        "Primary tool for activity-level processes: inputs → activities (responsible + applications) → outputs, plus summaryText. For process maps / overviews (process chevrons, no activities), use describe_process_map instead (this tool will hint kind=process-map-candidate).",
+        "Primary tool for activity-level processes: inputs → activities (responsible + applications) → outputs, plus summaryText. For process maps / overviews (process chevrons, no activities), use describe_process_map instead (this tool will hint kind=process-map-candidate). For other model types use describe_model.",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Model UUID"),

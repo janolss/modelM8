@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `describe_model`: reads a model of any type: its symbols with type, surrounding box, layer and documents, and the connections between them. `describe_process` left an application or organisation model without a summary and repeated its content several times.
+
 ### Changed
 
 - `find_models`, `find_symbol_usage`, `describe_role` and `describe_role_introduction` search models of every type, not only process and swimlane models. An application placed in an application model was reported as used nowhere. `find_models` takes `modelType` to list one kind; `describe_role` lists other models apart from the processes (`otherModels`), and `find_symbol_usage` reports `modelsInRepository` where it had `processModels`.

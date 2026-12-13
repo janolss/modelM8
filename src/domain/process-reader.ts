@@ -31,6 +31,7 @@ import {
 } from "../util/object-types.js";
 import { pickTitle, titleMatches } from "../util/titles.js";
 import { reviewProcessCanvas } from "./process-review.js";
+import { describeCanvas } from "./reader/describe-model.js";
 import { buildFlowFromCanvas } from "./reader/flow-from-canvas.js";
 import { scopeFromFlow } from "./reader/scope-from-flow.js";
 import {
@@ -197,6 +198,58 @@ export class ProcessReader {
       hasSwimlanes: Boolean(canvas.swimlaneSettings),
       layers,
       workflowState: canvas.workflowState,
+    };
+  }
+
+  /** Any model, whatever its type: what is drawn in it and how it is connected. */
+  async describeModel(args: {
+    repositoryId: string;
+    modelId: string;
+  }): Promise<Record<string, unknown>> {
+    const { model, canvas } = await this.loadModelAndCanvas(args);
+    if (!model) {
+      throw new Error(`Model ${args.modelId} not found`);
+    }
+    const layered = (canvas.vertices ?? []).some((v) => v.layer);
+    const layers = layered
+      ? await this.client
+          .request<Page<{ uuid?: string; titles?: ModelView["titles"] }>>({
+            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/layers",
+            pathParams: { repositoryId: args.repositoryId, modelId: args.modelId },
+            query: { maxResults: "100" },
+          })
+          .catch(() => null)
+      : null;
+    const { symbols, connections } = describeCanvas(
+      canvas,
+      new Map((layers?.data ?? []).map((l) => [l.uuid ?? "", pickTitle(l.titles) ?? ""])),
+    );
+
+    const documented = (canvas.vertices ?? []).filter((v) => v.hasDocument);
+    const symbolIds = documented.map(symbolIdOf).filter((id): id is string => Boolean(id));
+    if (symbolIds.length > 0) {
+      const resolved = await this.resolveSymbols({ repositoryId: args.repositoryId, symbolIds });
+      const byId = new Map(resolved.symbols.map((s) => [s.uuid as string, s]));
+      for (const symbol of symbols) {
+        const found = byId.get(symbol.symbolId ?? "");
+        const documents = ((found?.documents as unknown[] | undefined) ?? []).flatMap((d) => {
+          const id = documentIdOf(d);
+          return id ? [{ id, title: documentTitleOf(d) }] : [];
+        });
+        if (documents.length > 0) Object.assign(symbol, { documents });
+      }
+    }
+
+    return {
+      model: { uuid: model.uuid, title: pickTitle(model.titles), modelType: model.modelType },
+      symbols,
+      connections,
+      ...(canvas.swimlaneSettings ? { swimlanes: canvas.swimlaneSettings } : {}),
+      methodologyNotes: [
+        "connections use the names in symbols. inside is read from the positions: the box drawn around a symbol.",
+        "INTERRELATES_WITH is a plain association: read no direction into it.",
+      ],
+      nextSuggestedTools: ["find_symbol_usage", "get_object_documents"],
     };
   }
 
@@ -435,9 +488,10 @@ export class ProcessReader {
         "Vägval/gateways (Regel Eller) appear under decisions; branch answers belong on FLOW edge labels. Join is never used.",
         "outputs = primary (rightmost) terminal BOs; secondaryOutputs = other branch/side terminals. Overview handoffs use primary only.",
       ],
-      nextSuggestedTools:
-        activities.length === 0 &&
-        steps.some((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)))
+      nextSuggestedTools: !isProcessLike(overview.modelType as string | undefined)
+        ? ["describe_model"]
+        : activities.length === 0 &&
+            steps.some((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)))
           ? ["describe_process_map", "get_breakdowns"]
           : ["get_breakdowns", "get_object_documents"],
       kind:
@@ -1966,7 +2020,7 @@ export class ProcessReader {
             }.`
           : `All ${modelList.length} models were scanned.`,
       ],
-      nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
+      nextSuggestedTools: ["describe_model", "describe_role", "describe_process"],
     };
   }
 
