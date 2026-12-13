@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The package declares JAIne 0.6.0 only. 0.3.0 to 0.5.0 are no longer declared or tested, as those releases lock an older modelM8.
+- The package declares JAIne 0.6.0 only. 0.3.0 to 0.5.0 are no longer declared or tested, as those releases lock an older modelM8. The tested 0.6.0 revision knows `list_repository_items` as a read tool, so it runs without write approval.
 
 ### Fixed
 
