@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-13
+
 ### Added
 
 - `MODELM8_DEBUG_LOG`: opt-in file log of 2c8 requests, responses and connection errors (the API key header is never logged; the file can contain repository data)
@@ -286,7 +288,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/janolss/modelM8/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0
 [1.3.1]: https://github.com/janolss/modelM8/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/janolss/modelM8/compare/v1.2.0...v1.3.0
