@@ -15,7 +15,7 @@ function debugLog(entry: Record<string, unknown>): void {
   try {
     const clip = (value: unknown) =>
       typeof value === "string" && value.length > 20000
-        ? `${value.slice(0, 20000)}…[+${value.length - 20000} tecken]`
+        ? `${value.slice(0, 20000)}…[+${value.length - 20000} characters]`
         : value;
     const line = JSON.stringify(
       { time: new Date().toISOString(), source: "modelm8", ...entry },
@@ -132,7 +132,7 @@ export class TwoC8Client {
         try {
           failureBody = await response.text();
         } catch {
-          failureBody = "[kunde inte läsas]";
+          failureBody = "[could not be read]";
         }
         debugLog({
           kind: "2c8.request",
