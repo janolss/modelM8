@@ -4,7 +4,7 @@ import { mapWithConcurrency } from "../util/concurrency.js";
 import { htmlText } from "../util/html-text.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
 import type { DocumentsService } from "./documents.js";
-import { symbolIdOf } from "./reader/vertex-utils.js";
+import { isProcessLike, symbolIdOf } from "./reader/vertex-utils.js";
 
 /**
  * A whole list of one kind of thing in a repository, for everyday questions ("which roles are
@@ -90,6 +90,7 @@ async function everyPage<T>(
   query: Record<string, string> = {},
 ): Promise<T[]> {
   const rows: T[] = [];
+  let previous = "";
   for (;;) {
     const page = await client.request<Page<T>>({
       path,
@@ -97,12 +98,22 @@ async function everyPage<T>(
       query: { ...query, startAt: String(rows.length), maxResults: String(PAGE) },
     });
     const data = page.data ?? [];
-    rows.push(...data);
-    const total = page.total ?? rows.length;
-    if (rows.length >= total) return rows;
+    // Without a total only an empty page shows that the end is reached.
     if (data.length === 0) {
-      throw new Error(`Incomplete listing: ${path} returned ${rows.length} of ${total} rows`);
+      if (page.total !== undefined && rows.length < page.total) {
+        throw new Error(
+          `Incomplete listing: ${path} returned ${rows.length} of ${page.total} rows`,
+        );
+      }
+      return rows;
     }
+    const received = JSON.stringify(data);
+    if (received === previous) {
+      throw new Error(`Incomplete listing: ${path} returns the same page again`);
+    }
+    previous = received;
+    rows.push(...data);
+    if (page.total !== undefined && rows.length >= page.total) return rows;
   }
 }
 
@@ -264,7 +275,8 @@ interface ModelRow {
 export interface InventoryResult {
   kind: string;
   total: number;
-  complete: true;
+  /** False when some rows that belong in the list may be missing. */
+  complete: boolean;
   items: Row[];
   shortened: string[];
   [key: string]: unknown;
@@ -365,7 +377,7 @@ export class InventoryService {
         modelTypes[type] = (modelTypes[type] ?? 0) + 1;
       }
       const chosenModels = selection.processesOnly
-        ? models.filter((m) => typeKey(m.modelType).includes("PROCESS"))
+        ? models.filter((m) => isProcessLike(m.modelType))
         : models;
       const items = await mapWithConcurrency(chosenModels, CONCURRENCY, async (m) => ({
         id: m.uuid ?? "",
@@ -538,23 +550,36 @@ export class InventoryService {
     const typeCounts: Record<string, number> = {};
     for (const row of resolved) {
       const types = row.documentTypes as string[];
-      for (const type of types.length ? types : ["(no type)"]) {
+      const none = row.unresolved ? "(unknown type)" : "(no type)";
+      for (const type of types.length ? types : [none]) {
         typeCounts[type] = (typeCounts[type] ?? 0) + 1;
       }
     }
     let items = resolved;
     let matchedType: boolean | undefined;
+    const unread = resolved.filter((row) => row.unresolved).length;
     if (args.documentType) {
       const stem = wordStem(args.documentType);
       items = resolved.filter((row) =>
         (row.documentTypes as string[]).some((type) => wordStem(type) === stem),
       );
-      matchedType = items.length > 0;
+      // With unread documents, finding none does not show that there are none.
+      matchedType = items.length > 0 ? true : unread ? undefined : false;
     }
+    // Which documents have a type cannot be told while some could not be read.
+    const complete = !(args.documentType && unread);
     return fit({
       kind: "documents",
       total: items.length,
-      complete: true as const,
+      complete,
+      ...(unread
+        ? {
+            unreadDocuments: unread,
+            note: complete
+              ? `${unread} document(s) could not be read; their details are unknown.`
+              : `${unread} document(s) could not be read, so this may not be every document of the type. Say so.`,
+          }
+        : {}),
       documentsInRepository: resolved.length,
       documentTypes: typeCounts,
       documentTypesDefined: knownTypes,

@@ -89,7 +89,15 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-  }): Promise<{ models: Array<Record<string, unknown>>; total?: number; totalKnown: boolean }> {
+    /** Without a modelType only process models are listed, unless this is set. */
+    allModelTypes?: boolean;
+  }): Promise<{
+    models: Array<Record<string, unknown>>;
+    total?: number;
+    totalKnown: boolean;
+    /** Every matching model is here: the server's total was reached and none were cut. */
+    complete: boolean;
+  }> {
     const pageSize = Number.parseInt(args.maxResults ?? "100", 10) || 100;
     const startAt = Number.parseInt(args.startAt ?? "0", 10) || 0;
     const collected: ModelView[] = [];
@@ -120,7 +128,7 @@ export class ProcessReader {
       if (args.modelType) {
         const mt = args.modelType.toLowerCase();
         filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
-      } else {
+      } else if (!args.allModelTypes) {
         filtered = filtered.filter((m) => isProcessLike(m.modelType));
       }
       // Extra client safety if API filter is broad
@@ -152,6 +160,8 @@ export class ProcessReader {
       total:
         args.query || (exhausted && startAt === 0) ? collected.length : (apiTotal ?? models.length),
       totalKnown: apiTotal !== undefined,
+      // An empty page before the total leaves models unread.
+      complete: apiTotal !== undefined && cursor >= apiTotal && collected.length === models.length,
       models,
     };
   }
@@ -1788,6 +1798,8 @@ export class ProcessReader {
     maxModels?: number;
     /** Stop after this many usages (default: no early exit beyond maxModels). */
     maxUsages?: number;
+    /** Also scan models that are not process models, to find every use of the symbol. */
+    allModelTypes?: boolean;
   }): Promise<Record<string, unknown>> {
     const enrich = args.enrich ?? "basic";
     let symbolId = args.symbolId;
@@ -1831,9 +1843,10 @@ export class ProcessReader {
       symbolMeta = resolved.symbols[0];
     }
 
-    // Every process model is listed, so that the budget can be compared with how many there are.
+    // Every such model is listed, so that the budget can be compared with how many there are.
     const models = await this.findModels({
       repositoryId: args.repositoryId,
+      allModelTypes: args.allModelTypes,
       maxResults: String(Number.MAX_SAFE_INTEGER),
     });
 
@@ -1929,7 +1942,9 @@ export class ProcessReader {
       stoppedEarly = true;
     }
 
-    const truncated = overBudget || stoppedEarly;
+    const unread = models.totalKnown && !models.complete;
+    const truncated = overBudget || stoppedEarly || unread;
+    const scope = args.allModelTypes ? "models" : "process models";
 
     return {
       symbol: symbolMeta,
@@ -1940,7 +1955,7 @@ export class ProcessReader {
       // Only when it mattered: beside a smaller count it reads as models that were left out.
       ...(truncated ? { maxModels } : {}),
       truncated,
-      modelScanComplete: models.totalKnown && !truncated,
+      modelScanComplete: models.complete && !truncated,
       usages,
       methodologyNotes: [
         "Usages are process/swimlane models where the symbol is placed on the canvas.",
@@ -1949,8 +1964,14 @@ export class ProcessReader {
           ? "enrich=full adds inputs/outputs/controlledBy refs from the same model only (no cross-model chain inference)."
           : "Pass enrich=full for per-activity inputs/outputs in the same model.",
         truncated
-          ? `Scan truncated: ${stoppedEarly ? `stopped at maxUsages=${maxUsages}` : `${modelList.length} of ${models.models.length} process models were scanned (maxModels=${maxModels}, hard max 200)`}.`
-          : `All ${modelList.length} process models were scanned.`,
+          ? `Scan truncated: ${
+              stoppedEarly
+                ? `stopped at maxUsages=${maxUsages}`
+                : overBudget
+                  ? `${modelList.length} of ${models.models.length} ${scope} were scanned (maxModels=${maxModels}, hard max 200)`
+                  : `the list of ${scope} could not be read to its end`
+            }.`
+          : `All ${modelList.length} ${scope} were scanned.`,
       ],
       nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
     };

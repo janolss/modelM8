@@ -13,7 +13,9 @@ const symbol = (uuid: string, objectType: string, title: string, documents: unkn
 });
 
 /** A backend that serves one row a page, so that paging is exercised. */
-function service(options: { failDescriptions?: boolean; shortPages?: boolean } = {}) {
+function service(
+  options: { failDescriptions?: boolean; shortPages?: boolean; noTotal?: boolean } = {},
+) {
   const symbols = [
     symbol("r1", "REQUIREMENT", "Spårbarhet", [{ id: "d1" }]),
     symbol("r2", "REQUIREMENT", "Loggning"),
@@ -22,13 +24,14 @@ function service(options: { failDescriptions?: boolean; shortPages?: boolean } =
   const models = [
     { uuid: "m1", modelType: "PROCESS_MODEL", titles: { sv: { title: "Avvikelser" } } },
     { uuid: "m2", modelType: "ORGANISATION_MODEL", titles: { sv: { title: "Organisation" } } },
+    { uuid: "m3", modelType: "SWIMLANE", titles: { sv: { title: "Banor" } } },
   ];
   const choice =
     "<option><key-column>33333333-3333-4333-8333-333333333333</key-column><value-column>Delvis</value-column></option>";
   const page = <T>(rows: T[], query: Record<string, string>) => {
     const start = Number(query.startAt);
     return {
-      total: rows.length,
+      ...(options.noTotal ? {} : { total: rows.length }),
       data: options.shortPages && start ? [] : rows.slice(start, start + 1),
     };
   };
@@ -71,7 +74,7 @@ function service(options: { failDescriptions?: boolean; shortPages?: boolean } =
           query,
         );
       }
-      if (o.pathParams.modelId === "m2") return {};
+      if (o.pathParams.modelId !== "m1") return {};
       return {
         vertices: [
           { uuid: "v1", symbol: "r1" },
@@ -162,7 +165,6 @@ describe("a list is complete or it fails", () => {
     });
     expect(none).toMatchObject({
       total: 0,
-      matchedType: false,
       documentTypes: { Policy: 1, Avtal: 1, Mall: 1 },
     });
   });
@@ -184,9 +186,31 @@ describe("a list is complete or it fails", () => {
 
   it("gives processes as process models and says what other models there are", async () => {
     const processes = await service().list({ repositoryId: REPO, kind: "processer" });
-    expect(processes.items.map((i) => i.title)).toEqual(["Avvikelser"]);
-    expect(processes.modelTypesInRepository).toEqual({ PROCESS_MODEL: 1, ORGANISATION_MODEL: 1 });
-    expect((await service().list({ repositoryId: REPO, kind: "modeller" })).total).toBe(2);
+    // A swimlane model is a process model, as it is for find_models.
+    expect(processes.items.map((i) => i.title)).toEqual(["Avvikelser", "Banor"]);
+    expect(processes.modelTypesInRepository).toEqual({
+      PROCESS_MODEL: 1,
+      ORGANISATION_MODEL: 1,
+      SWIMLANE: 1,
+    });
+    expect((await service().list({ repositoryId: REPO, kind: "modeller" })).total).toBe(3);
+  });
+
+  it("reads to an empty page when the server gives no total", async () => {
+    const result = await service({ noTotal: true }).list({ repositoryId: REPO, kind: "krav" });
+    expect(result.total).toBe(2);
+  });
+
+  it("does not call a type missing while a document could not be read", async () => {
+    const none = await service().list({
+      repositoryId: REPO,
+      kind: "dokument",
+      documentType: "instruktioner",
+    });
+    expect(none).toMatchObject({ total: 0, complete: false, unreadDocuments: 1 });
+    expect(none.matchedType).toBeUndefined();
+    const all = await service().list({ repositoryId: REPO, kind: "dokument" });
+    expect(all).toMatchObject({ complete: true, documentTypes: { "(unknown type)": 1 } });
   });
 });
 

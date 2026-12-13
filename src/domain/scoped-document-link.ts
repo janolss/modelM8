@@ -5,6 +5,7 @@ export async function linkDocumentsToExclusiveModelSymbol(
       repositoryId: string;
       symbolId: string;
       maxModels: number;
+      allModelTypes: boolean;
     }): Promise<Record<string, unknown>>;
   },
   documents: {
@@ -20,6 +21,8 @@ export async function linkDocumentsToExclusiveModelSymbol(
     repositoryId: args.repositoryId,
     symbolId: args.symbolId,
     maxModels: 200,
+    // A link on the symbol shows in every model that uses it, whatever the model's type.
+    allModelTypes: true,
   });
   if (usage.modelScanComplete !== true || !Array.isArray(usage.usages)) {
     throw new Error(

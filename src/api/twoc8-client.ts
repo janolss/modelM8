@@ -1,27 +1,34 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, chmodSync } from "node:fs";
 import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
 
 /**
  * Opt-in debug log (`MODELM8_DEBUG_LOG=<file>`): one JSON line per 2c8 request with the URL, the
- * request body and the response, including the body of a failed response. The API key is never
- * part of it. Off unless the variable is set, because the lines hold repository content.
+ * request body and the response, including the body of a failed response. The API key is masked
+ * wherever it occurs, and only the user can read the file. Off unless the variable is set, because
+ * the lines hold repository content.
  */
-function debugLog(entry: Record<string, unknown>): void {
+function debugLog(entry: Record<string, unknown>, apiKey: string): void {
   const file = process.env.MODELM8_DEBUG_LOG;
   if (!file) {
     return;
   }
   try {
-    const clip = (value: unknown) =>
-      typeof value === "string" && value.length > 20000
-        ? `${value.slice(0, 20000)}…[+${value.length - 20000} characters]`
-        : value;
+    const clip = (value: unknown) => {
+      if (typeof value !== "string") return value;
+      // A server can echo the key, so it is masked before anything is cut.
+      const text = apiKey ? value.replaceAll(apiKey, "[API key]") : value;
+      return text.length > 20000
+        ? `${text.slice(0, 20000)}…[+${text.length - 20000} characters]`
+        : text;
+    };
     const line = JSON.stringify(
       { time: new Date().toISOString(), source: "modelm8", ...entry },
       (_k, v) => clip(v),
     );
-    appendFileSync(file, `${line}\n`);
+    appendFileSync(file, `${line}\n`, { mode: 0o600 });
+    // A file made before this run keeps its old permissions otherwise.
+    chmodSync(file, 0o600);
   } catch {
     // Debug logging must never break a request.
   }
@@ -67,6 +74,10 @@ export class TwoC8Client {
   /** Optional safetynet (e.g. write-scope assert) before mutating API calls. */
   setBeforeMutatingRequest(hook: ((options: RequestOptions) => void) | undefined): void {
     this.beforeMutatingRequest = hook;
+  }
+
+  private log(entry: Record<string, unknown>): void {
+    debugLog(entry, this.apiKey);
   }
 
   async request<T = unknown>(options: RequestOptions): Promise<T> {
@@ -115,7 +126,7 @@ export class TwoC8Client {
     try {
       response = await fetch(url, init);
     } catch (error) {
-      debugLog({
+      this.log({
         kind: "2c8.request",
         method,
         url: url.toString(),
@@ -134,7 +145,7 @@ export class TwoC8Client {
         } catch {
           failureBody = "[could not be read]";
         }
-        debugLog({
+        this.log({
           kind: "2c8.request",
           method,
           url: url.toString(),
@@ -161,7 +172,7 @@ export class TwoC8Client {
       throw safeRequestError(error, method, options.path);
     }
 
-    debugLog({
+    this.log({
       kind: "2c8.request",
       method,
       url: url.toString(),

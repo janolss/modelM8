@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `list_document_types` returns every type, not only the first ten.
 - `find_symbol_usage` no longer reports a truncated scan just because the repository holds other kinds of model, which also made linking documents to a model's symbol refuse in such repositories. Process models after the first page of models are now found, and `describe_role` says when the search was incomplete.
 - `find_models` without a query reads past the first page and counts only the models it lists.
+- `link_documents_to_exclusive_model_symbol` looks at models of every type and refuses when the model list cannot be read to its end.
+- `list_repository_items` counts swimlane models as processes, reads to the end when 2c8 gives no total, and does not call a document type missing while a document could not be read.
+- `create_symbol` and the reuse of symbols compare titles in the requested language, so an existing symbol is found in a repository with several languages.
+- The `MODELM8_DEBUG_LOG` file is readable only by the user, and the API key is masked if a response repeats it.
 
 ## [4.0.0] - 2026-12-13
 

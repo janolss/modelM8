@@ -3,7 +3,7 @@ import type { TwoC8Client } from "../client/two-c8-client.js";
 import { ProcessReader } from "./process-reader.js";
 
 /** A repository of `others` non-process models followed by `processes` process models. */
-function repository(others: number, processes: number) {
+function repository(others: number, processes: number, served = others + processes) {
   const models = Array.from({ length: others + processes }, (_, i) => ({
     uuid: `m${i}`,
     modelType: i < others ? "CONCEPT_MODEL" : "PROCESS_MODEL",
@@ -14,7 +14,7 @@ function repository(others: number, processes: number) {
       if (request.path.endsWith("/models")) {
         const start = Number(request.query?.startAt ?? 0);
         const size = Number(request.query?.maxResults ?? 100);
-        return { total: models.length, data: models.slice(start, start + size) };
+        return { total: models.length, data: models.slice(0, served).slice(start, start + size) };
       }
       if (request.path.endsWith("/canvas")) return { vertices: [], edges: [] };
       return { total: 0, data: [] };
@@ -53,6 +53,25 @@ describe("findSymbolUsage", () => {
       truncated: true,
       modelScanComplete: false,
     });
+  });
+});
+
+describe("findSymbolUsage over every kind of model", () => {
+  const everywhere = (reader: ProcessReader) =>
+    reader.findSymbolUsage({ repositoryId: "r", symbolId: "s", allModelTypes: true });
+
+  it("scans models that are not process models too", async () => {
+    const result = await everywhere(repository(12, 16));
+    expect(result).toMatchObject({ scannedModels: 28, modelScanComplete: true });
+  });
+
+  it("is not complete when the listing ends before the server's total", async () => {
+    for (const result of [
+      await everywhere(repository(100, 30, 100)),
+      await search(repository(0, 130, 100)),
+    ]) {
+      expect(result).toMatchObject({ truncated: true, modelScanComplete: false });
+    }
   });
 });
 

@@ -51,6 +51,20 @@ import {
 } from "./constants.js";
 import { alternativeSymbolFor, toApiModelType, toApiObjectType } from "./object-type-map.js";
 
+/**
+ * The symbol with this title in this language. A symbol that lacks the language is compared by the
+ * title it is shown with.
+ */
+function withTitle(symbols: unknown, title: string, languageId: string) {
+  const plain = (value: string) => stripSoftBreaks(value).trim().toLowerCase();
+  const found = symbols as Array<{
+    uuid?: string;
+    title?: string;
+    titles?: Record<string, { title?: string } | undefined>;
+  }>;
+  return found.find((s) => plain(s.titles?.[languageId]?.title || s.title || "") === plain(title));
+}
+
 export class ProcessWriter {
   private readonly reader: ProcessReader;
   private readonly configCache = new Map<string, unknown | null>();
@@ -1119,9 +1133,7 @@ export class ProcessWriter {
         maxResults: "20",
       });
       reuseCandidates = (search.symbols as unknown[]) ?? [];
-      const exact = (search.symbols as Array<{ uuid?: string; title?: string }>).find(
-        (s) => (s.title ?? "").trim().toLowerCase() === args.title.trim().toLowerCase(),
-      );
+      const exact = withTitle(search.symbols, args.title, args.languageId);
       if (exact?.uuid) {
         symbolId = exact.uuid;
       }
@@ -1253,9 +1265,7 @@ export class ProcessWriter {
         maxResults: "20",
       });
       reuseCandidates = (search.symbols as unknown[]) ?? [];
-      const exact = (search.symbols as Array<{ uuid?: string; title?: string }>).find(
-        (s) => (s.title ?? "").trim().toLowerCase() === args.title.trim().toLowerCase(),
-      );
+      const exact = withTitle(search.symbols, args.title, args.languageId);
       if (exact?.uuid) {
         return {
           data: { symbolId: exact.uuid, created: false },
@@ -4140,12 +4150,7 @@ export class ProcessWriter {
       objectType: apiType,
       maxResults: "20",
     });
-    const exact = (search.symbols as Array<{ uuid?: string; title?: string }>).find(
-      (s) =>
-        stripSoftBreaks(s.title ?? "")
-          .trim()
-          .toLowerCase() === plainTitle.toLowerCase(),
-    );
+    const exact = withTitle(search.symbols, args.title, args.languageId);
     if (exact?.uuid) {
       args.cache.set(cacheKey, exact.uuid);
       return exact.uuid;
