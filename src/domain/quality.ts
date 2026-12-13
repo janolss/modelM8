@@ -584,6 +584,8 @@ export class QualityService {
         repositoryId: args.repositoryId,
         symbolId,
         enrich: "basic",
+        // A handoff is between processes; other models would only add reads.
+        processOnly: true,
       })) as {
         usages?: Array<{ modelId?: string; title?: string }>;
         symbol?: { title?: string };

@@ -31,6 +31,7 @@ import {
 } from "../util/object-types.js";
 import { pickTitle, titleMatches } from "../util/titles.js";
 import { reviewProcessCanvas } from "./process-review.js";
+import { describeCanvas } from "./reader/describe-model.js";
 import { buildFlowFromCanvas } from "./reader/flow-from-canvas.js";
 import { scopeFromFlow } from "./reader/scope-from-flow.js";
 import {
@@ -46,8 +47,8 @@ import {
 import { withCorrections } from "./review-corrections.js";
 import { checkTranslations, translationFindings } from "./translation-check.js";
 
-/** Default scan budget for find_symbol_usage (models checked for canvas placement). */
-const DEFAULT_USAGE_MAX_MODELS = 80;
+/** How many models a usage search scans, by default and at most. */
+export const USAGE_SCAN_BUDGET = 300;
 const USAGE_SCAN_CONCURRENCY = 6;
 const HR_MODEL_QUERY_CONCURRENCY = 4;
 
@@ -89,8 +90,8 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-    /** Without a modelType only process models are listed, unless this is set. */
-    allModelTypes?: boolean;
+    /** Only process and swimlane models, filtered before the results are cut. */
+    processOnly?: boolean;
   }): Promise<{
     models: Array<Record<string, unknown>>;
     total?: number;
@@ -128,7 +129,8 @@ export class ProcessReader {
       if (args.modelType) {
         const mt = args.modelType.toLowerCase();
         filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
-      } else if (!args.allModelTypes) {
+      }
+      if (args.processOnly) {
         filtered = filtered.filter((m) => isProcessLike(m.modelType));
       }
       // Extra client safety if API filter is broad
@@ -200,6 +202,67 @@ export class ProcessReader {
       hasSwimlanes: Boolean(canvas.swimlaneSettings),
       layers,
       workflowState: canvas.workflowState,
+    };
+  }
+
+  /** Any model, whatever its type: what is drawn in it and how it is connected. */
+  async describeModel(args: {
+    repositoryId: string;
+    modelId: string;
+  }): Promise<Record<string, unknown>> {
+    const { model, canvas } = await this.loadModelAndCanvas(args);
+    if (!model) {
+      throw new Error(`Model ${args.modelId} not found`);
+    }
+    const layered = (canvas.vertices ?? []).some((v) => v.layer);
+    const layers = layered
+      ? await this.client
+          .request<Page<{ layerType?: string; titles?: ModelView["titles"] }>>({
+            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/layers",
+            pathParams: { repositoryId: args.repositoryId, modelId: args.modelId },
+            query: { maxResults: "100" },
+          })
+          .catch(() => null)
+      : null;
+    const { symbols, connections } = describeCanvas(
+      canvas,
+      // A vertex names its layer by the layer's type.
+      new Map((layers?.data ?? []).map((l) => [l.layerType ?? "", pickTitle(l.titles) ?? ""])),
+    );
+
+    // What could not be read is said, so that nothing reads as absent.
+    const unread = layered && !layers ? ["Layer names could not be read."] : [];
+    const documented = (canvas.vertices ?? []).filter((v) => v.hasDocument);
+    const symbolIds = documented.map(symbolIdOf).filter((id): id is string => Boolean(id));
+    if (symbolIds.length > 0) {
+      const resolved = await this.resolveSymbols({ repositoryId: args.repositoryId, symbolIds });
+      const byId = new Map(resolved.symbols.map((s) => [s.uuid as string, s]));
+      if (resolved.missing.length > 0) {
+        unread.push(
+          `Documents could not be read for ${resolved.missing.length} symbol(s) that have them.`,
+        );
+      }
+      for (const symbol of symbols) {
+        const found = byId.get(symbol.symbolId ?? "");
+        const documents = ((found?.documents as unknown[] | undefined) ?? []).flatMap((d) => {
+          const id = documentIdOf(d);
+          return id ? [{ id, title: documentTitleOf(d) }] : [];
+        });
+        if (documents.length > 0) Object.assign(symbol, { documents });
+      }
+    }
+
+    return {
+      model: { uuid: model.uuid, title: pickTitle(model.titles), modelType: model.modelType },
+      symbols,
+      connections,
+      ...(canvas.swimlaneSettings ? { swimlanes: canvas.swimlaneSettings } : {}),
+      methodologyNotes: [
+        "connections use the names in symbols. inside is read from the positions: the box drawn around a symbol.",
+        "INTERRELATES_WITH is a plain association: read no direction into it.",
+        ...unread,
+      ],
+      nextSuggestedTools: ["find_symbol_usage", "get_object_documents"],
     };
   }
 
@@ -438,9 +501,10 @@ export class ProcessReader {
         "Vägval/gateways (Regel Eller) appear under decisions; branch answers belong on FLOW edge labels. Join is never used.",
         "outputs = primary (rightmost) terminal BOs; secondaryOutputs = other branch/side terminals. Overview handoffs use primary only.",
       ],
-      nextSuggestedTools:
-        activities.length === 0 &&
-        steps.some((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)))
+      nextSuggestedTools: !isProcessLike(overview.modelType as string | undefined)
+        ? ["describe_model"]
+        : activities.length === 0 &&
+            steps.some((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)))
           ? ["describe_process_map", "get_breakdowns"]
           : ["get_breakdowns", "get_object_documents"],
       kind:
@@ -1794,17 +1858,17 @@ export class ProcessReader {
     symbolId?: string;
     titleQuery?: string;
     enrich?: "basic" | "full";
-    /** Max models to scan for canvas placement (default 80, hard max 200). */
+    /** Max models to scan for canvas placement (default and hard max USAGE_SCAN_BUDGET). */
     maxModels?: number;
     /** Stop after this many usages (default: no early exit beyond maxModels). */
     maxUsages?: number;
-    /** Also scan models that are not process models, to find every use of the symbol. */
-    allModelTypes?: boolean;
+    /** Scan only process and swimlane models. */
+    processOnly?: boolean;
   }): Promise<Record<string, unknown>> {
     const enrich = args.enrich ?? "basic";
     let symbolId = args.symbolId;
     let symbolMeta: Record<string, unknown> | undefined;
-    const maxModels = Math.min(200, Math.max(1, args.maxModels ?? DEFAULT_USAGE_MAX_MODELS));
+    const maxModels = Math.min(USAGE_SCAN_BUDGET, Math.max(1, args.maxModels ?? USAGE_SCAN_BUDGET));
     const maxUsages = args.maxUsages !== undefined ? Math.max(1, args.maxUsages) : undefined;
 
     if (!symbolId && args.titleQuery) {
@@ -1846,13 +1910,18 @@ export class ProcessReader {
     // Every such model is listed, so that the budget can be compared with how many there are.
     const models = await this.findModels({
       repositoryId: args.repositoryId,
-      allModelTypes: args.allModelTypes,
       maxResults: String(Number.MAX_SAFE_INTEGER),
     });
 
     const usages: Array<Record<string, unknown>> = [];
-    const modelList = models.models.slice(0, maxModels);
-    const overBudget = modelList.length < models.models.length;
+    // Processes first, so that other kinds of model cannot push them out of the budget.
+    const isProcess = (m: Record<string, unknown>) =>
+      isProcessLike(m.modelType as string | undefined);
+    const wanted = args.processOnly
+      ? models.models.filter(isProcess)
+      : [...models.models].sort((a, b) => Number(isProcess(b)) - Number(isProcess(a)));
+    const modelList = wanted.slice(0, maxModels);
+    const overBudget = modelList.length < wanted.length;
     let stoppedEarly = false;
 
     for (let i = 0; i < modelList.length; i += USAGE_SCAN_CONCURRENCY) {
@@ -1944,21 +2013,20 @@ export class ProcessReader {
 
     const unread = models.totalKnown && !models.complete;
     const truncated = overBudget || stoppedEarly || unread;
-    const scope = args.allModelTypes ? "models" : "process models";
 
     return {
       symbol: symbolMeta,
       usageCount: usages.length,
       enrich,
       scannedModels: modelList.length,
-      processModels: models.models.length,
+      modelsInRepository: models.models.length,
       // Only when it mattered: beside a smaller count it reads as models that were left out.
       ...(truncated ? { maxModels } : {}),
       truncated,
       modelScanComplete: models.complete && !truncated,
       usages,
       methodologyNotes: [
-        "Usages are process/swimlane models where the symbol is placed on the canvas.",
+        "Usages are models of every type where the symbol is placed on the canvas; modelType says which kind.",
         "responsibleForActivities lists activities linked via RACI_RESPONSIBLE to this symbol.",
         enrich === "full"
           ? "enrich=full adds inputs/outputs/controlledBy refs from the same model only (no cross-model chain inference)."
@@ -1968,12 +2036,12 @@ export class ProcessReader {
               stoppedEarly
                 ? `stopped at maxUsages=${maxUsages}`
                 : overBudget
-                  ? `${modelList.length} of ${models.models.length} ${scope} were scanned (maxModels=${maxModels}, hard max 200)`
-                  : `the list of ${scope} could not be read to its end`
+                  ? `${modelList.length} of ${models.models.length} models were scanned (maxModels=${maxModels}, hard max ${USAGE_SCAN_BUDGET})`
+                  : "the list of models could not be read to its end"
             }.`
-          : `All ${modelList.length} ${scope} were scanned.`,
+          : `All ${modelList.length} models were scanned.`,
       ],
-      nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
+      nextSuggestedTools: ["describe_model", "describe_role", "describe_process"],
     };
   }
 
@@ -1996,8 +2064,17 @@ export class ProcessReader {
     const applications = new Set<string>();
     const controllingDocs = new Set<string>();
     const processLines: string[] = [];
+    const processUsages = usages.filter((u) => isProcessLike(u.modelType as string | undefined));
+    const otherModels = usages
+      .filter((u) => !isProcessLike(u.modelType as string | undefined))
+      .map((u) => ({
+        modelId: u.modelId,
+        modelTitle: u.modelTitle,
+        modelType: u.modelType,
+        responsibleForActivities: u.responsibleForActivities,
+      }));
 
-    for (const u of usages) {
+    for (const u of processUsages) {
       const acts = (u.responsibleForActivities as Array<Record<string, unknown>>) ?? [];
       processLines.push(
         `${u.modelTitle}: ${
@@ -2032,13 +2109,23 @@ export class ProcessReader {
     const incomplete = usage.truncated === true;
     const summaryText = [
       `${roleTitle} (${symbol.objectType ?? "ROLE"}):`,
-      usages.length
-        ? `Förekommer i ${usages.length} processmodell(er).`
+      processUsages.length
+        ? `Förekommer i ${processUsages.length} processmodell(er).`
         : "Förekommer inte på någon processmodell-canvas.",
       ...processLines.map((l) => `- ${l}`),
-      incomplete
-        ? "Alla processmodeller har inte genomsökts; listan kan vara ofullständig."
+      otherModels.length
+        ? `Förekommer även i andra modeller: ${otherModels
+            .map((m) => {
+              const acts = ((m.responsibleForActivities as Array<{ title?: string }>) ?? [])
+                .map((a) => a.title)
+                .filter(Boolean);
+              return acts.length
+                ? `${m.modelTitle} (ansvarig för ${acts.join("; ")})`
+                : m.modelTitle;
+            })
+            .join(", ")}.`
         : undefined,
+      incomplete ? "Alla modeller har inte genomsökts; listan kan vara ofullständig." : undefined,
       applications.size ? `IT-stöd: ${[...applications].join(", ")}.` : undefined,
       controllingDocs.size
         ? `Styrdokument kopplade till aktiviteter: ${[...controllingDocs].join(", ")}.`
@@ -2049,11 +2136,12 @@ export class ProcessReader {
 
     return {
       symbol,
-      processes: usages.map((u) => ({
+      processes: processUsages.map((u) => ({
         modelId: u.modelId,
         modelTitle: u.modelTitle,
         activities: u.responsibleForActivities,
       })),
+      otherModels,
       activities,
       applications: [...applications],
       controllingDocuments: [...controllingDocs],
@@ -2154,12 +2242,14 @@ export class ProcessReader {
       symbolId: String(symbol.uuid),
       usage,
     });
-    operational.processes = (usage.usages as Array<Record<string, unknown>>).map((u) => ({
-      modelId: u.modelId,
-      modelTitle: u.modelTitle,
-      source: "fromRaci",
-      activities: u.responsibleForActivities,
-    }));
+    operational.processes = (usage.usages as Array<Record<string, unknown>>)
+      .filter((u) => isProcessLike(u.modelType as string | undefined))
+      .map((u) => ({
+        modelId: u.modelId,
+        modelTitle: u.modelTitle,
+        source: "fromRaci",
+        activities: u.responsibleForActivities,
+      }));
 
     const hrQueries = ["rekrytera", "anställa", "introduktion", "onboarding", "personal"];
     const hrModelsMap = new Map<string, Record<string, unknown>>();
@@ -2168,6 +2258,7 @@ export class ProcessReader {
         repositoryId: args.repositoryId,
         query: q,
         maxResults: "20",
+        processOnly: true,
       }),
     );
     for (const found of hrFinds) {
@@ -2242,7 +2333,11 @@ export class ProcessReader {
                 responsible: s.responsible ?? [],
               }));
 
-      if (introductionActivities.length === 0 && !isStrongHrTitle) {
+      // A title alone says little about a model that is not a process.
+      if (
+        introductionActivities.length === 0 &&
+        !(isStrongHrTitle && isProcessLike(model.modelType as string | undefined))
+      ) {
         continue;
       }
 
@@ -2282,6 +2377,7 @@ export class ProcessReader {
         repositoryId: args.repositoryId,
         query: q,
         maxResults: "10",
+        processOnly: true,
       });
       for (const m of found.models) {
         const mid = String(m.uuid ?? "");
@@ -2296,6 +2392,7 @@ export class ProcessReader {
           supportHints.push({
             modelId: mid,
             modelTitle: m.title,
+            modelType: m.modelType,
             source: "inferredSupport",
             note: "Possible support process for a new employee (e.g. Medarbetare). Verify with find_symbol_usage / get_roles_and_responsibilities — not attributed to the target role via RACI.",
           });

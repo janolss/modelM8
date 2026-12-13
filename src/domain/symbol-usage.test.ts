@@ -27,58 +27,96 @@ const search = (reader: ProcessReader, maxModels?: number) =>
   reader.findSymbolUsage({ repositoryId: "r", symbolId: "s", maxModels });
 
 describe("findSymbolUsage", () => {
-  it("is complete when every process model was scanned, whatever else the repository holds", async () => {
+  it("scans models of every type", async () => {
     const result = await search(repository(12, 16));
     expect(result).toMatchObject({
-      scannedModels: 16,
-      processModels: 16,
+      scannedModels: 28,
+      modelsInRepository: 28,
       truncated: false,
       modelScanComplete: true,
     });
     expect(result).not.toHaveProperty("maxModels");
-    expect(result.methodologyNotes).toContain("All 16 process models were scanned.");
+    expect(result.methodologyNotes).toContain("All 28 models were scanned.");
   });
 
-  it("finds process models that come after the first page of models", async () => {
+  it("finds models that come after the first page of models", async () => {
     const result = await search(repository(150, 30));
-    expect(result).toMatchObject({ scannedModels: 30, truncated: false, modelScanComplete: true });
+    expect(result).toMatchObject({ scannedModels: 180, truncated: false, modelScanComplete: true });
   });
 
   it("says how much was left out when the budget is too small", async () => {
     const result = await search(repository(5, 130), 100);
     expect(result).toMatchObject({
       scannedModels: 100,
-      processModels: 130,
+      modelsInRepository: 135,
       maxModels: 100,
       truncated: true,
       modelScanComplete: false,
     });
   });
-});
 
-describe("findSymbolUsage over every kind of model", () => {
-  const everywhere = (reader: ProcessReader) =>
-    reader.findSymbolUsage({ repositoryId: "r", symbolId: "s", allModelTypes: true });
+  it("scans processes before other kinds, so that the budget cannot lose them", async () => {
+    const reader = repository(400, 150);
+    const read: string[] = [];
+    const client = (reader as unknown as { client: TwoC8Client }).client;
+    const request = client.request.bind(client);
+    client.request = (async (options: { path: string; pathParams?: { modelId?: string } }) => {
+      if (options.path.endsWith("/canvas")) read.push(options.pathParams?.modelId ?? "");
+      return request(options as never);
+    }) as TwoC8Client["request"];
+    await search(reader);
+    expect(read).toHaveLength(300);
+    expect(read.filter((id) => Number(id.slice(1)) >= 400)).toHaveLength(150);
 
-  it("scans models that are not process models too", async () => {
-    const result = await everywhere(repository(12, 16));
-    expect(result).toMatchObject({ scannedModels: 28, modelScanComplete: true });
+    read.length = 0;
+    const handoff = await reader.findSymbolUsage({
+      repositoryId: "r",
+      symbolId: "s",
+      processOnly: true,
+    });
+    expect(read).toHaveLength(150);
+    expect(handoff).toMatchObject({ scannedModels: 150, truncated: false });
+  });
+
+  it("cuts a process-only listing after the other kinds are gone", async () => {
+    const found = await repository(40, 5).findModels({
+      repositoryId: "r",
+      maxResults: "3",
+      processOnly: true,
+    });
+    expect(found.models.map((m) => m.uuid)).toEqual(["m40", "m41", "m42"]);
   });
 
   it("is not complete when the listing ends before the server's total", async () => {
-    for (const result of [
-      await everywhere(repository(100, 30, 100)),
-      await search(repository(0, 130, 100)),
-    ]) {
-      expect(result).toMatchObject({ truncated: true, modelScanComplete: false });
-    }
+    const result = await search(repository(100, 30, 100));
+    expect(result).toMatchObject({ truncated: true, modelScanComplete: false });
   });
 });
 
 describe("findModels", () => {
-  it("counts only the models it lists", async () => {
-    const result = await repository(120, 16).findModels({ repositoryId: "r" });
-    expect(result.models).toHaveLength(16);
-    expect(result.total).toBe(16);
+  it("lists models of every type unless one type is asked for", async () => {
+    const reader = repository(3, 2);
+    const all = await reader.findModels({ repositoryId: "r" });
+    expect(all).toMatchObject({ total: 5, complete: true });
+    const processes = await reader.findModels({ repositoryId: "r", modelType: "PROCESS_MODEL" });
+    expect(processes.models.map((m) => m.uuid)).toEqual(["m3", "m4"]);
+    expect(processes.total).toBe(2);
+  });
+});
+
+describe("describeRole", () => {
+  it("does not call other kinds of model processes", async () => {
+    const usage = {
+      symbol: { title: "Ekonom", objectType: "ROLE" },
+      usages: [
+        { modelId: "p", modelTitle: "Fakturera", modelType: "PROCESS_MODEL" },
+        { modelId: "o", modelTitle: "Organisation", modelType: "ORGANISATION_MODEL" },
+      ],
+    };
+    const result = await repository(0, 0).describeRole({ repositoryId: "r", usage });
+    expect(result.processes).toEqual([expect.objectContaining({ modelTitle: "Fakturera" })]);
+    expect(result.otherModels).toEqual([expect.objectContaining({ modelTitle: "Organisation" })]);
+    expect(result.summaryText).toContain("Förekommer i 1 processmodell(er).");
+    expect(result.summaryText).toContain("Förekommer även i andra modeller: Organisation.");
   });
 });

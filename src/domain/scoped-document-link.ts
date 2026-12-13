@@ -1,3 +1,4 @@
+import { USAGE_SCAN_BUDGET } from "./process-reader.js";
 /** Attach existing documents only when a symbol belongs exclusively to the approved model. */
 export async function linkDocumentsToExclusiveModelSymbol(
   reader: {
@@ -5,7 +6,6 @@ export async function linkDocumentsToExclusiveModelSymbol(
       repositoryId: string;
       symbolId: string;
       maxModels: number;
-      allModelTypes: boolean;
     }): Promise<Record<string, unknown>>;
   },
   documents: {
@@ -17,12 +17,11 @@ export async function linkDocumentsToExclusiveModelSymbol(
   },
   args: { repositoryId: string; modelId: string; symbolId: string; documentIds: string[] },
 ): Promise<unknown> {
+  // A link on the symbol shows in every model that uses it, whatever the model's type.
   const usage = await reader.findSymbolUsage({
     repositoryId: args.repositoryId,
     symbolId: args.symbolId,
-    maxModels: 200,
-    // A link on the symbol shows in every model that uses it, whatever the model's type.
-    allModelTypes: true,
+    maxModels: USAGE_SCAN_BUDGET,
   });
   if (usage.modelScanComplete !== true || !Array.isArray(usage.usages)) {
     throw new Error(
