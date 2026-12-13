@@ -47,7 +47,6 @@ import {
 import { withCorrections } from "./review-corrections.js";
 import { checkTranslations, translationFindings } from "./translation-check.js";
 
-/** Default scan budget for find_symbol_usage (models checked for canvas placement). */
 /** How many models a usage search scans, by default and at most. */
 export const USAGE_SCAN_BUDGET = 300;
 const USAGE_SCAN_CONCURRENCY = 6;
@@ -91,6 +90,8 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
+    /** Only process and swimlane models, filtered before the results are cut. */
+    processOnly?: boolean;
   }): Promise<{
     models: Array<Record<string, unknown>>;
     total?: number;
@@ -128,6 +129,9 @@ export class ProcessReader {
       if (args.modelType) {
         const mt = args.modelType.toLowerCase();
         filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
+      }
+      if (args.processOnly) {
+        filtered = filtered.filter((m) => isProcessLike(m.modelType));
       }
       // Extra client safety if API filter is broad
       if (args.query) {
@@ -213,7 +217,7 @@ export class ProcessReader {
     const layered = (canvas.vertices ?? []).some((v) => v.layer);
     const layers = layered
       ? await this.client
-          .request<Page<{ uuid?: string; titles?: ModelView["titles"] }>>({
+          .request<Page<{ layerType?: string; titles?: ModelView["titles"] }>>({
             path: "/api/v1/repositories/{repositoryId}/models/{modelId}/layers",
             pathParams: { repositoryId: args.repositoryId, modelId: args.modelId },
             query: { maxResults: "100" },
@@ -222,14 +226,22 @@ export class ProcessReader {
       : null;
     const { symbols, connections } = describeCanvas(
       canvas,
-      new Map((layers?.data ?? []).map((l) => [l.uuid ?? "", pickTitle(l.titles) ?? ""])),
+      // A vertex names its layer by the layer's type.
+      new Map((layers?.data ?? []).map((l) => [l.layerType ?? "", pickTitle(l.titles) ?? ""])),
     );
 
+    // What could not be read is said, so that nothing reads as absent.
+    const unread = layered && !layers ? ["Layer names could not be read."] : [];
     const documented = (canvas.vertices ?? []).filter((v) => v.hasDocument);
     const symbolIds = documented.map(symbolIdOf).filter((id): id is string => Boolean(id));
     if (symbolIds.length > 0) {
       const resolved = await this.resolveSymbols({ repositoryId: args.repositoryId, symbolIds });
       const byId = new Map(resolved.symbols.map((s) => [s.uuid as string, s]));
+      if (resolved.missing.length > 0) {
+        unread.push(
+          `Documents could not be read for ${resolved.missing.length} symbol(s) that have them.`,
+        );
+      }
       for (const symbol of symbols) {
         const found = byId.get(symbol.symbolId ?? "");
         const documents = ((found?.documents as unknown[] | undefined) ?? []).flatMap((d) => {
@@ -248,6 +260,7 @@ export class ProcessReader {
       methodologyNotes: [
         "connections use the names in symbols. inside is read from the positions: the box drawn around a symbol.",
         "INTERRELATES_WITH is a plain association: read no direction into it.",
+        ...unread,
       ],
       nextSuggestedTools: ["find_symbol_usage", "get_object_documents"],
     };
@@ -1849,6 +1862,8 @@ export class ProcessReader {
     maxModels?: number;
     /** Stop after this many usages (default: no early exit beyond maxModels). */
     maxUsages?: number;
+    /** Scan only process and swimlane models. */
+    processOnly?: boolean;
   }): Promise<Record<string, unknown>> {
     const enrich = args.enrich ?? "basic";
     let symbolId = args.symbolId;
@@ -1899,8 +1914,14 @@ export class ProcessReader {
     });
 
     const usages: Array<Record<string, unknown>> = [];
-    const modelList = models.models.slice(0, maxModels);
-    const overBudget = modelList.length < models.models.length;
+    // Processes first, so that other kinds of model cannot push them out of the budget.
+    const isProcess = (m: Record<string, unknown>) =>
+      isProcessLike(m.modelType as string | undefined);
+    const wanted = args.processOnly
+      ? models.models.filter(isProcess)
+      : [...models.models].sort((a, b) => Number(isProcess(b)) - Number(isProcess(a)));
+    const modelList = wanted.slice(0, maxModels);
+    const overBudget = modelList.length < wanted.length;
     let stoppedEarly = false;
 
     for (let i = 0; i < modelList.length; i += USAGE_SCAN_CONCURRENCY) {
@@ -2046,7 +2067,12 @@ export class ProcessReader {
     const processUsages = usages.filter((u) => isProcessLike(u.modelType as string | undefined));
     const otherModels = usages
       .filter((u) => !isProcessLike(u.modelType as string | undefined))
-      .map((u) => ({ modelId: u.modelId, modelTitle: u.modelTitle, modelType: u.modelType }));
+      .map((u) => ({
+        modelId: u.modelId,
+        modelTitle: u.modelTitle,
+        modelType: u.modelType,
+        responsibleForActivities: u.responsibleForActivities,
+      }));
 
     for (const u of processUsages) {
       const acts = (u.responsibleForActivities as Array<Record<string, unknown>>) ?? [];
@@ -2088,7 +2114,16 @@ export class ProcessReader {
         : "Förekommer inte på någon processmodell-canvas.",
       ...processLines.map((l) => `- ${l}`),
       otherModels.length
-        ? `Förekommer även i andra modeller: ${otherModels.map((m) => m.modelTitle).join(", ")}.`
+        ? `Förekommer även i andra modeller: ${otherModels
+            .map((m) => {
+              const acts = ((m.responsibleForActivities as Array<{ title?: string }>) ?? [])
+                .map((a) => a.title)
+                .filter(Boolean);
+              return acts.length
+                ? `${m.modelTitle} (ansvarig för ${acts.join("; ")})`
+                : m.modelTitle;
+            })
+            .join(", ")}.`
         : undefined,
       incomplete ? "Alla modeller har inte genomsökts; listan kan vara ofullständig." : undefined,
       applications.size ? `IT-stöd: ${[...applications].join(", ")}.` : undefined,
@@ -2223,6 +2258,7 @@ export class ProcessReader {
         repositoryId: args.repositoryId,
         query: q,
         maxResults: "20",
+        processOnly: true,
       }),
     );
     for (const found of hrFinds) {
@@ -2341,6 +2377,7 @@ export class ProcessReader {
         repositoryId: args.repositoryId,
         query: q,
         maxResults: "10",
+        processOnly: true,
       });
       for (const m of found.models) {
         const mid = String(m.uuid ?? "");

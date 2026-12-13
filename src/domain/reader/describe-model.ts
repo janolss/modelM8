@@ -75,11 +75,14 @@ function namesOf(
   });
   const still = repeats(placed);
   const used = new Map<string, number>();
+  // A number is not given if a title already reads that way.
+  const taken = new Set(placed);
   return new Map(
     vertices.map((v, at) => {
       const name = placed[at] as string;
       if ((still.get(name) ?? 0) < 2) return [v, name];
-      const number = (used.get(name) ?? 0) + 1;
+      let number = (used.get(name) ?? 0) + 1;
+      while (taken.has(`${name} #${number}`)) number += 1;
       used.set(name, number);
       return [v, `${name} #${number}`];
     }),

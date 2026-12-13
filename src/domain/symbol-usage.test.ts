@@ -55,6 +55,38 @@ describe("findSymbolUsage", () => {
     });
   });
 
+  it("scans processes before other kinds, so that the budget cannot lose them", async () => {
+    const reader = repository(400, 150);
+    const read: string[] = [];
+    const client = (reader as unknown as { client: TwoC8Client }).client;
+    const request = client.request.bind(client);
+    client.request = (async (options: { path: string; pathParams?: { modelId?: string } }) => {
+      if (options.path.endsWith("/canvas")) read.push(options.pathParams?.modelId ?? "");
+      return request(options as never);
+    }) as TwoC8Client["request"];
+    await search(reader);
+    expect(read).toHaveLength(300);
+    expect(read.filter((id) => Number(id.slice(1)) >= 400)).toHaveLength(150);
+
+    read.length = 0;
+    const handoff = await reader.findSymbolUsage({
+      repositoryId: "r",
+      symbolId: "s",
+      processOnly: true,
+    });
+    expect(read).toHaveLength(150);
+    expect(handoff).toMatchObject({ scannedModels: 150, truncated: false });
+  });
+
+  it("cuts a process-only listing after the other kinds are gone", async () => {
+    const found = await repository(40, 5).findModels({
+      repositoryId: "r",
+      maxResults: "3",
+      processOnly: true,
+    });
+    expect(found.models.map((m) => m.uuid)).toEqual(["m40", "m41", "m42"]);
+  });
+
   it("is not complete when the listing ends before the server's total", async () => {
     const result = await search(repository(100, 30, 100));
     expect(result).toMatchObject({ truncated: true, modelScanComplete: false });
