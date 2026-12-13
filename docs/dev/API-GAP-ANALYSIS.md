@@ -14,7 +14,7 @@ Updated: **2026-12-13**: tool and knowledge inventory of modelM8 **4.0.0** plus 
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
 | OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **133** (75 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
+| MCP tools registered in code | **134** (76 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
 | MCP resources | **29** (28 `methodology://…` + `modelm8://diagnostics/capabilities`) |
 | Knowledge object types / model types / rule files | **19** / **14** / **14** |
@@ -28,7 +28,7 @@ Tool registration gates (`src/tools/index.ts`):
 
 | Gate | Tools |
 |------|--------|
-| Always on | methodology, consume, analysis, quality, propose, configuration read (75) |
+| Always on | methodology, consume, analysis, quality, propose, configuration read (76) |
 | `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
 | `TWO_C8_ALLOW_WRITES=true` | write tools (36) + `apply_model_proposal` (1) + configuration write (8) |
 | `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
@@ -40,10 +40,11 @@ Tool registration gates (`src/tools/index.ts`):
 
 `get_api_versions`, `get_methodology`, `list_allowed_types`, `resolve_branching_object_type`, `validate_against_methodology`
 
-### Consume / describe (37)
+### Consume / describe (38)
 
 | Group | Tools |
 |-------|--------|
+| Whole lists | `list_repository_items` |
 | Repos / nav | `list_repositories`, `get_repository`, `list_languages`, `list_directories`, `get_directory` |
 | Models / flow | `find_models`, `get_process_overview`, `get_process_flow`, `get_detail_process_scope`, `describe_process`, `describe_process_map`, `review_process_model` |
 | Symbols / roles | `search_symbols`, `resolve_symbols`, `find_symbol_usage`, `describe_role`, `describe_role_introduction`, `get_roles_and_responsibilities`, `get_object_documents` |

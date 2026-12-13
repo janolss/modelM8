@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { InventoryService } from "../domain/inventory.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { MAX_RESOLVE_SYMBOL_IDS, pagination, repositoryId, uuid } from "./schemas.js";
@@ -38,6 +39,33 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
           query,
         }),
       ),
+  );
+
+  server.registerTool(
+    "list_repository_items",
+    {
+      description:
+        "The whole list of one kind of thing in the repository, in one call: roles, applications, requirements (krav) or any other object type, process models, or linked documents. Use it for every question that lists, counts or selects among them; never answer such a question from search_symbols, find_models or search_documents, which return pages or matches. It is complete or it fails. Objects come with every description field they have, their connections in all models and a summary of the fields, so select among the rows by what is there; say which field you used and how many rows lack it, and say so if no field answers the question.",
+      inputSchema: {
+        repositoryId,
+        kind: z
+          .string()
+          .min(1)
+          .describe(
+            "What to list, in Swedish or English: e.g. roller, applikationer, krav, dokument, processer, or an object type such as RISK",
+          ),
+        documentType: z
+          .string()
+          .optional()
+          .describe("For documents: only this document type, e.g. policy, instruktion, mall"),
+        languageId: uuid.optional(),
+        connections: z
+          .boolean()
+          .optional()
+          .describe("Connections drawn in models (default true); false is faster"),
+      },
+    },
+    async (args) => runTool(() => new InventoryService(ctx.client, ctx.documents).list(args)),
   );
 
   server.registerTool(

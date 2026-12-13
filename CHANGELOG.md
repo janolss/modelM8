@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `MODELM8_DEBUG_LOG`: opt-in file log of 2c8 requests, responses and connection errors (the API key header is never logged; the file can contain repository data)
 - `create_symbol`: standalone write tool that creates a repository symbol without placing it on a model canvas (reuse-first; `forceCreate` to override); place it later with `reuse_symbol`
+- `list_repository_items`: the whole list of one kind of thing in one call — objects of any type, process models, models or linked documents. Every page is read and checked against the server's total; the call fails rather than returning a partial list. Objects come with every description field they have (choices and references as text), their connections in all models and a summary of the fields; documents with all their types and columns.
 
 ### Changed
 
@@ -19,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `apply_model_proposal` is no longer registered when only deletes are enabled (`TWO_C8_ALLOW_DELETES=true` without `TWO_C8_ALLOW_WRITES`), where it could create models.
+- `list_document_types` returns every type, not only the first ten.
+- `find_symbol_usage` no longer reports a truncated scan just because the repository holds other kinds of model, which also made linking documents to a model's symbol refuse in such repositories. Process models after the first page of models are now found, and `describe_role` says when the search was incomplete.
+- `find_models` without a query reads past the first page and counts only the models it lists.
 
 ## [4.0.0] - 2026-12-13
 

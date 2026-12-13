@@ -21,6 +21,7 @@ export const BASE_FOR_META = "modelm8/baseFor";
 
 const BASE_TOOLS: Record<Activity, string[]> = {
   explore: [
+    "list_repository_items",
     "list_repositories",
     "get_repository",
     "find_models",
