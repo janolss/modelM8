@@ -252,8 +252,18 @@ function fold(value: string): string {
  * the activity, not a value that carries the work on.
  */
 const ENGLISH_IRREGULAR: Record<string, string> = {
-  make: "made", send: "sent", write: "written", take: "taken", give: "given", find: "found",
-  hold: "held", build: "built", draw: "drawn", begin: "begun", choose: "chosen", set: "set",
+  make: "made",
+  send: "sent",
+  write: "written",
+  take: "taken",
+  give: "given",
+  find: "found",
+  hold: "held",
+  build: "built",
+  draw: "drawn",
+  begin: "begun",
+  choose: "chosen",
+  set: "set",
 };
 
 /** 'Assess' → assessed; 'Prepare' → prepared; 'Plan' → planned; 'Verify' → verified; 'Send' → sent. */
@@ -866,7 +876,6 @@ export function getMethodologyTopic(
   };
 }
 
-
 type BundlePart = { topic: string; text: string };
 
 function asLines(value: unknown, prefix = "- "): string[] {
@@ -881,7 +890,8 @@ function asLines(value: unknown, prefix = "- "): string[] {
 function ruleAsText(id: string, rule: unknown): string {
   const r = (rule ?? {}) as Record<string, unknown>;
   const out: string[] = [`## ${id}`];
-  if (typeof r.appliesWhen === "string") out.push(`Applies when: ${r.appliesWhen.replace(/\s+/g, " ").trim()}`);
+  if (typeof r.appliesWhen === "string")
+    out.push(`Applies when: ${r.appliesWhen.replace(/\s+/g, " ").trim()}`);
   if (typeof r.summary === "string") out.push(r.summary.replace(/\s+/g, " ").trim());
   for (const key of ["guidance", "agentChecklist", "goodExamples", "antiPatterns"]) {
     const lines = asLines(r[key]);
@@ -936,8 +946,14 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
   const bo = pack.rules["business-objects"] as Record<string, unknown> | undefined;
   if (bo) {
     out.push("## business-objects");
-    out.push(...asLines(bo.guidance).slice(0, 4).map((l) => clip(l, 200)));
-    const good = Array.isArray(bo.goodExamples) ? [...(bo.goodExamples as string[]).slice(0, 2), ...(bo.goodExamples as string[]).slice(-2)] : [];
+    out.push(
+      ...asLines(bo.guidance)
+        .slice(0, 4)
+        .map((l) => clip(l, 200)),
+    );
+    const good = Array.isArray(bo.goodExamples)
+      ? [...(bo.goodExamples as string[]).slice(0, 2), ...(bo.goodExamples as string[]).slice(-2)]
+      : [];
     const bad = Array.isArray(bo.antiPatterns) ? (bo.antiPatterns as string[]).slice(0, 4) : [];
     if (good.length) out.push(`good: ${good.join("; ")}`);
     if (bad.length) out.push(`not: ${bad.map((b) => clip(b, 90)).join("; ")}`);
@@ -945,13 +961,18 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
   const dp = pack.rules["documents-on-process"] as Record<string, unknown> | undefined;
   if (dp) {
     out.push("## documents-on-process");
-    out.push(...asLines(dp.guidance).slice(0, 4).map((l) => clip(l, 170)));
+    out.push(
+      ...asLines(dp.guidance)
+        .slice(0, 4)
+        .map((l) => clip(l, 170)),
+    );
   }
   const naming = pack.naming;
   if (naming) {
     out.push("## naming");
     for (const [k, v] of Object.entries(naming.patterns ?? {})) {
-      if (["process", "activity", "businessObject"].includes(k) && v.hint) out.push(`${k}: ${clip(v.hint, 150)}`);
+      if (["process", "activity", "businessObject"].includes(k) && v.hint)
+        out.push(`${k}: ${clip(v.hint, 150)}`);
     }
     if (naming.titleForm) {
       out.push(
@@ -974,12 +995,17 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
 
 function documentToModelBundle(pack: MethodologyPack, compact = false): unknown {
   const doc = (pack.rules["document-to-model"] ?? {}) as Record<string, unknown>;
-  const head: string[] = [`# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`];
-  if (typeof doc.principle === "string") head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
+  const head: string[] = [
+    `# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`,
+  ];
+  if (typeof doc.principle === "string")
+    head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
   if (typeof doc.summary === "string") head.push(doc.summary.replace(/\s+/g, " ").trim());
   head.push("Source kinds:");
   for (const k of (doc.sourceKinds as Array<{ kind: string; description: string }>) ?? []) {
-    head.push(`- ${k.kind}: ${compact ? clip(k.description, 130) : k.description.replace(/\s+/g, " ").trim()}`);
+    head.push(
+      `- ${k.kind}: ${compact ? clip(k.description, 130) : k.description.replace(/\s+/g, " ").trim()}`,
+    );
   }
   head.push("Steps:", ...asLines(doc.steps, "- "));
   const format: string[] = ["# Text format read by propose_model_from_text"];
@@ -1014,7 +1040,6 @@ function documentToModelBundle(pack: MethodologyPack, compact = false): unknown 
   };
 }
 
-
 type LanguageCheck = {
   title: string;
   objectType: string;
@@ -1026,7 +1051,9 @@ type LanguageCheck = {
 type LanguageDef = { names?: string[]; functionWords?: string[]; letters?: string };
 
 function languageDefs(pack: MethodologyPack): Record<string, LanguageDef> {
-  const rule = pack.rules["title-language"] as { languages?: Record<string, LanguageDef> } | undefined;
+  const rule = pack.rules["title-language"] as
+    | { languages?: Record<string, LanguageDef> }
+    | undefined;
   return rule?.languages ?? {};
 }
 
@@ -1058,7 +1085,9 @@ export function foreignTitleLanguage(
     .filter(Boolean);
   const markers = (def: LanguageDef) =>
     words.filter((w) => (def.functionWords ?? []).includes(w)).length +
-    (def.letters ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length : 0);
+    (def.letters
+      ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length
+      : 0);
   if (markers(own) > 0) return undefined;
   for (const [key, def] of Object.entries(defs)) {
     if (key !== primary && markers(def) > 0) return key;
@@ -1095,7 +1124,6 @@ export function titleLanguageChecks(
   return out;
 }
 
-
 type TitleFormDef = {
   infinitiveEnding?: string;
   shortInfinitives?: string[];
@@ -1113,8 +1141,9 @@ export type TitleForm = "noun" | "ok" | "unsure";
  */
 export function titleForm(pack: MethodologyPack, title: string, language: string): TitleForm {
   const key = resolveTitleLanguage(pack, language);
-  const defs = (pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined)
-    ?.languages;
+  const defs = (
+    pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined
+  )?.languages;
   const def = key ? defs?.[key] : undefined;
   if (!def) return "unsure";
   const first = plainTitle(title)
@@ -1149,7 +1178,13 @@ export function titleFormChecks(
     if (seen.has(key)) continue;
     seen.add(key);
     if (titleForm(pack, t.title, language) === "noun") {
-      out.push({ title: t.title, objectType: t.objectType, pass: false, hint, rule: "title-verb-form" });
+      out.push({
+        title: t.title,
+        objectType: t.objectType,
+        pass: false,
+        hint,
+        rule: "title-verb-form",
+      });
     }
   }
   return out;

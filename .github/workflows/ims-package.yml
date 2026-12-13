@@ -67,7 +67,7 @@ jobs:
           path: jaine-compat-check
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install 1.98.1 --profile minimal
+        run: rustup toolchain install 1.100.0 --profile minimal
       - name: Test integration against simulated 2c8
         env:
           JAINE_TEST_IMS_TOOLS: "1"

@@ -105,10 +105,12 @@ export async function checkTranslations(
 
     for (const language of result.languages) {
       const model = plain(args.model.titles, language.id);
-      if (model) result.forms.push({ language: language.name, title: model, objectType: "process" });
+      if (model)
+        result.forms.push({ language: language.name, title: model, objectType: "process" });
       symbols.forEach((s) => {
         const title = plain(s.titles as Titles, language.id);
-        if (title) result.forms.push({ language: language.name, title, objectType: s.objectType ?? "" });
+        if (title)
+          result.forms.push({ language: language.name, title, objectType: s.objectType ?? "" });
       });
     }
 

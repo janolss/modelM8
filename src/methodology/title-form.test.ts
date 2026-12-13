@@ -6,23 +6,66 @@ const pack = loadMethodologyPack();
 
 /** Titles written for this test from the method's rule (infinitive + noun), not taken from any repository. */
 const SV_OK = [
-  "Hantera reklamation", "Registrera beställning", "Godkänna faktura", "Ta emot förfrågan",
-  "Göra bedömning", "Se över avtal", "Ge besked till kund", "Gå igenom underlag",
-  "Få godkännande", "Bli godkänd leverantör", "Skapa offert", "Skicka påminnelse",
-  "Planera leverans", "Utreda avvikelse", "Besluta om åtgärd", "Fakturera kund",
-  "Kontrollera lager", "1.2 Granska ansökan", "Välja leverantör", "Avsluta ärende",
+  "Hantera reklamation",
+  "Registrera beställning",
+  "Godkänna faktura",
+  "Ta emot förfrågan",
+  "Göra bedömning",
+  "Se över avtal",
+  "Ge besked till kund",
+  "Gå igenom underlag",
+  "Få godkännande",
+  "Bli godkänd leverantör",
+  "Skapa offert",
+  "Skicka påminnelse",
+  "Planera leverans",
+  "Utreda avvikelse",
+  "Besluta om åtgärd",
+  "Fakturera kund",
+  "Kontrollera lager",
+  "1.2 Granska ansökan",
+  "Välja leverantör",
+  "Avsluta ärende",
 ];
 const SV_NOUN = [
-  "Kontohantering", "Handläggning av ärende", "Beställning", "Registrering", "Kostnadsberäkning",
-  "Fakturering", "Godkännande av faktura", "Säkerhet", "Leverans", "Kontroll",
+  "Kontohantering",
+  "Handläggning av ärende",
+  "Beställning",
+  "Registrering",
+  "Kostnadsberäkning",
+  "Fakturering",
+  "Godkännande av faktura",
+  "Säkerhet",
+  "Leverans",
+  "Kontroll",
 ].filter((t) => !["Leverans", "Kontroll", "Beställning"].includes(t));
 /** Not an infinitive: a noun or an imperative that does not end in -a. */
-const SV_NOT_INFINITIVE = ["Leverans av vara", "Kontroll av lager", "Offert till kund", "Följ upp avvikelse", "Godkänn faktura", "Förbered möte", "Bedöm risk"];
-const EN_NOUN = ["Onboarding customer", "Processing invoices", "Registration", "Management review", "Approval"]
-  .filter((t) => t !== "Approval");
+const SV_NOT_INFINITIVE = [
+  "Leverans av vara",
+  "Kontroll av lager",
+  "Offert till kund",
+  "Följ upp avvikelse",
+  "Godkänn faktura",
+  "Förbered möte",
+  "Bedöm risk",
+];
+const EN_NOUN = [
+  "Onboarding customer",
+  "Processing invoices",
+  "Registration",
+  "Management review",
+  "Approval",
+].filter((t) => t !== "Approval");
 const EN_OK_OR_UNSURE = [
-  "Approve invoice", "Document findings", "Implement change", "Bring order", "Review request",
-  "Mention issue", "Advance order", "Account Management", "Order Management",
+  "Approve invoice",
+  "Document findings",
+  "Implement change",
+  "Bring order",
+  "Review request",
+  "Mention issue",
+  "Advance order",
+  "Account Management",
+  "Order Management",
 ];
 
 describe("title-verb-form", () => {

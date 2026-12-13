@@ -2,8 +2,8 @@ import type { FlowStep } from "../../api/types.js";
 import {
   ACTIVITY_TYPES,
   BUSINESS_OBJECT_TYPES,
-  isFlowBusinessObject,
   DECISION_TYPES,
+  isFlowBusinessObject,
   PROCESS_OBJECT_TYPES,
 } from "../../util/model-type-sets.js";
 import { normType } from "./vertex-utils.js";

@@ -440,7 +440,9 @@ describe("title language", () => {
 
   it("does nothing without a language, and accepts names like 'Svenska'", () => {
     expect(
-      proposeModelFromText(pack, text, "process").namingChecks.some((c) => c.rule === "title-language"),
+      proposeModelFromText(pack, text, "process").namingChecks.some(
+        (c) => c.rule === "title-language",
+      ),
     ).toBe(false);
     const sv = proposeModelFromText(pack, text, "process", "Svenska");
     const hits = sv.namingChecks.filter((c) => c.rule === "title-language").map((c) => c.title);
@@ -495,24 +497,40 @@ describe("detail-level advisory", () => {
       .join("\n");
 
   it("warns about a process with only two or three activities", () => {
-    const p = proposeModelFromText(pack, proc(2, () => ""), "process");
+    const p = proposeModelFromText(
+      pack,
+      proc(2, () => ""),
+      "process",
+    );
     expect(p.advisories?.[0]?.hint).toMatch(/only 2 activities/);
   });
 
   it("is silent for a short process with handovers", () => {
-    const p = proposeModelFromText(pack, proc(4, (i) => (i % 2 ? "Säljare" : "Konsult")), "process");
+    const p = proposeModelFromText(
+      pack,
+      proc(4, (i) => (i % 2 ? "Säljare" : "Konsult")),
+      "process",
+    );
     expect(p.advisories ?? []).toEqual([]);
   });
 
   it("warns, without failing a naming check, when many activities", () => {
-    const p = proposeModelFromText(pack, proc(11, () => ""), "process");
+    const p = proposeModelFromText(
+      pack,
+      proc(11, () => ""),
+      "process",
+    );
     expect(p.advisories?.[0]?.rule).toBe("detail-level");
     expect(p.advisories?.[0]?.hint).toMatch(/11 activities/);
     expect(p.namingChecks.some((c) => c.rule === "detail-level")).toBe(false);
   });
 
   it("warns when one role performs almost every activity", () => {
-    const p = proposeModelFromText(pack, proc(6, () => "Säljare"), "process");
+    const p = proposeModelFromText(
+      pack,
+      proc(6, () => "Säljare"),
+      "process",
+    );
     expect(p.advisories?.[0]?.hint).toMatch(/"Säljare" performs 6 of 6/);
   });
 });

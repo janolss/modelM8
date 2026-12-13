@@ -4,7 +4,11 @@ import { ProcessWriter } from "./process-writer.js";
 
 const patches: unknown[] = [];
 const client = {
-  request: async (req: { method?: string; pathParams?: Record<string, string>; body?: unknown }) => {
+  request: async (req: {
+    method?: string;
+    pathParams?: Record<string, string>;
+    body?: unknown;
+  }) => {
     if (req.method === "PATCH") {
       patches.push(req.body);
       return {};
@@ -21,7 +25,11 @@ describe("update_titles currentTitle guard", () => {
   it("refuses a symbol write without currentTitle", async () => {
     patches.length = 0;
     await expect(
-      writer.updateTitles({ repositoryId: repo, languageId: "en", items: [{ symbolId: symbol, title: "HR system" }] }),
+      writer.updateTitles({
+        repositoryId: repo,
+        languageId: "en",
+        items: [{ symbolId: symbol, title: "HR system" }],
+      }),
     ).rejects.toThrow(/currentTitle is required/);
     expect(patches).toHaveLength(0);
   });

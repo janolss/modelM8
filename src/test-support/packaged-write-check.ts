@@ -121,7 +121,7 @@ export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
     const rejected = await call(
       readOnly,
       "update_model_description",
-      args(repo, { text: "blocked" }),
+      args(repo, { content: "blocked" }),
     );
     expect(rejected.isError).toBe(true);
     expect(requests).toEqual([]);
@@ -134,7 +134,7 @@ export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
     const unlocked = await call(
       writable,
       "update_model_description",
-      args(repo, { text: "blocked" }),
+      args(repo, { content: "blocked" }),
     );
     expect(unlocked.isError).toBe(true);
     expect(JSON.stringify(unlocked)).toContain("write scope is unlocked");
@@ -146,7 +146,7 @@ export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
     const deniedWrite = await call(
       writable,
       "update_model_description",
-      args(deniedRepo, { text: "blocked" }),
+      args(deniedRepo, { content: "blocked" }),
     );
     expect(deniedWrite.isError).toBe(true);
     expect(JSON.stringify(deniedWrite)).toContain("deny list");
@@ -163,13 +163,13 @@ export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
     const outOfScope = await call(
       writable,
       "update_model_description",
-      args(otherRepo, { text: "blocked" }),
+      args(otherRepo, { content: "blocked" }),
     );
     expect(outOfScope.isError).toBe(true);
     expect(JSON.stringify(outOfScope)).toContain("outside write scope");
     expect(writes()).toEqual([]);
 
-    const payload = { text: "synthetic authorised description" };
+    const payload = { content: "synthetic authorised description" };
     const success = await call(writable, "update_model_description", args(repo, payload));
     expect(success.isError).not.toBe(true);
     expect(JSON.parse((success.content as Array<{ text: string }>)[0].text)).toEqual({ ok: true });
@@ -177,7 +177,7 @@ export async function checkPackagedWrites(launch: PackagedLaunch, cwd: string) {
     expect(writes()).toEqual([{ method: "PATCH", url: writePath, body: JSON.stringify(payload) }]);
 
     redirect = true;
-    const uncertainPayload = { text: "synthetic uncertain description" };
+    const uncertainPayload = { content: "synthetic uncertain description" };
     const uncertain = await call(
       writable,
       "update_model_description",

@@ -558,7 +558,10 @@ describe("reviewProcessCanvas", () => {
     });
     const review = (secondY: number) => {
       const canvas = {
-        vertices: [bo("a", 135, "Kundärende med avtal och behovsbeskrivning"), bo("b", secondY, "Notering i CRM")],
+        vertices: [
+          bo("a", 135, "Kundärende med avtal och behovsbeskrivning"),
+          bo("b", secondY, "Notering i CRM"),
+        ],
         edges: [],
       } as CanvasDto;
       return reviewProcessCanvas({

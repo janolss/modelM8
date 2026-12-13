@@ -39,7 +39,7 @@ if (changes.trim()) {
 const metadata = JSON.parse(
   execFileSync(
     "cargo",
-    ["+1.98.1", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+    ["+1.100.0", "metadata", "--locked", "--no-deps", "--format-version", "1"],
     { cwd: path.join(jaine, "agent-rs"), encoding: "utf8" },
   ),
 );
@@ -79,7 +79,7 @@ try {
   }
   execFileSync(
     "cargo",
-    ["+1.98.1", "test", "--locked", "packaged_modelm8_stdio_with_mock_backend", "--", "--ignored"],
+    ["+1.100.0", "test", "--locked", "packaged_modelm8_stdio_with_mock_backend", "--", "--ignored"],
     {
       cwd: path.join(jaine, "agent-rs"),
       env: {
@@ -94,7 +94,7 @@ try {
     },
   );
   if (macos) {
-    execFileSync("cargo", ["+1.98.1", "build", "--locked"], {
+    execFileSync("cargo", ["+1.100.0", "build", "--locked"], {
       cwd: path.join(jaine, "agent-rs"),
       stdio: "inherit",
     });

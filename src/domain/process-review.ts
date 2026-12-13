@@ -582,7 +582,10 @@ export function reviewProcessCanvas(args: {
     if (!RESPONSIBILITY_TYPES.has(ot)) continue;
     const title = (v.uuid ? stepById.get(v.uuid) : undefined)?.title ?? vertexTitle(v);
 
-    if (isCompoundPerformerTitle(title) && !findings.some((f) => f.id === "compound-performer-title" && f.titles?.includes(title))) {
+    if (
+      isCompoundPerformerTitle(title) &&
+      !findings.some((f) => f.id === "compound-performer-title" && f.titles?.includes(title))
+    ) {
       findings.push({
         id: "compound-performer-title",
         severity: "warning",
@@ -789,14 +792,20 @@ export function reviewProcessCanvas(args: {
         if (!other.uuid || other.uuid === label.uuid) continue;
         const otherLabel = labelBoxes.find((l) => l.uuid === other.uuid);
         const against = [
-          { x: other.x ?? 0, y: other.y ?? 0, width: other.width ?? 75, height: other.height ?? 50 },
+          {
+            x: other.x ?? 0,
+            y: other.y ?? 0,
+            width: other.width ?? 75,
+            height: other.height ?? 50,
+          },
           ...(otherLabel ? [otherLabel.box] : []),
         ];
         if (!against.some((box) => boxesOverlap(label.box, box, 0))) continue;
         const key = [label.uuid, other.uuid].sort().join("|");
         if (reported.has(key)) continue;
         reported.add(key);
-        const otherTitle = (other.uuid ? stepById.get(other.uuid)?.title : undefined) ?? firstTitle(other);
+        const otherTitle =
+          (other.uuid ? stepById.get(other.uuid)?.title : undefined) ?? firstTitle(other);
         findings.push({
           id: "label-overlap",
           severity: "warning",

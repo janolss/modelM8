@@ -602,7 +602,8 @@ export class ProcessReader {
   }
 
   private pack() {
-    return (this.methodologyPack ??= loadMethodologyPack());
+    this.methodologyPack ??= loadMethodologyPack();
+    return this.methodologyPack;
   }
 
   /**

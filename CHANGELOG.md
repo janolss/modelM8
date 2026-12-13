@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-13
+
+### Breaking
+
+- `create_repository` requires `languages`.
+- Write tools refuse arguments they do not know instead of dropping them.
+- `link_document` and `update_titles` fail when a call would do nothing or use only part of its arguments.
+
 ### Added
 
 - `get_methodology overview-kinds`: three kinds of model (flow map, grouped overview, detail flow). The level is only depth; the kind says what the model answers and how it is built and reviewed.
@@ -257,7 +265,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0
 [1.3.1]: https://github.com/janolss/modelM8/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/janolss/modelM8/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/janolss/modelM8/releases/tag/v1.2.0

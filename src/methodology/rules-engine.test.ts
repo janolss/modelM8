@@ -305,7 +305,10 @@ describe("overview kinds topic", () => {
   const pack = loadMethodologyPack();
   it("is found by several names and defines the three kinds", () => {
     for (const name of ["overview-kinds", "overviews", "flodeskarta", "grouping"]) {
-      const topic = getMethodologyTopic(pack, name) as { kind: string; kinds: Record<string, unknown> };
+      const topic = getMethodologyTopic(pack, name) as {
+        kind: string;
+        kinds: Record<string, unknown>;
+      };
       expect(topic.kind, name).toBe("rule");
       expect(Object.keys(topic.kinds), name).toEqual(["flow", "grouping", "detail"]);
     }
