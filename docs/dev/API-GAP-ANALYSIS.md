@@ -4,7 +4,7 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Updated: **2026-12-13**: tool and knowledge inventory of modelM8 **4.1.0**. The OpenAPI comparison was recorded on **2026-12-03** against modelM8 v3.0.0 and 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
+Updated: **2026-12-14**: tool and knowledge inventory of modelM8 **4.2.0**. The OpenAPI comparison was recorded on **2026-12-03** against modelM8 v3.0.0 and 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
 
 3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 
@@ -14,7 +14,7 @@ Updated: **2026-12-13**: tool and knowledge inventory of modelM8 **4.1.0**. The 
 |--------|-------|
 | OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
 | OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **134** (76 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
+| MCP tools registered in code | **135** (77 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
 | MCP prompts | **5** |
 | MCP resources | **29** (28 `methodology://…` + `modelm8://diagnostics/capabilities`) |
 | Knowledge object types / model types / rule files | **19** / **14** / **14** |
@@ -46,7 +46,7 @@ Tool registration gates (`src/tools/index.ts`):
 |-------|--------|
 | Whole lists | `list_repository_items` |
 | Repos / nav | `list_repositories`, `get_repository`, `list_languages`, `list_directories`, `get_directory` |
-| Models / flow | `find_models`, `get_process_overview`, `get_process_flow`, `get_detail_process_scope`, `describe_process`, `describe_process_map`, `review_process_model` |
+| Models / flow | `find_models`, `get_process_overview`, `get_process_flow`, `get_detail_process_scope`, `describe_model`, `describe_process`, `describe_process_map`, `review_process_model` |
 | Symbols / roles | `search_symbols`, `resolve_symbols`, `find_symbol_usage`, `describe_role`, `describe_role_introduction`, `get_roles_and_responsibilities`, `get_object_documents` |
 | Documents | `list_document_types`, `list_document_roots`, `list_document_sources`, `search_documents`, `resolve_documents`, `get_document_content`, `get_controlling_documents` |
 | Descriptions | `list_description_types`, `get_model_descriptions`, `get_symbol_descriptions` |
