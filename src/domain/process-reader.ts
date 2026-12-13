@@ -47,7 +47,8 @@ import { withCorrections } from "./review-corrections.js";
 import { checkTranslations, translationFindings } from "./translation-check.js";
 
 /** Default scan budget for find_symbol_usage (models checked for canvas placement). */
-const DEFAULT_USAGE_MAX_MODELS = 80;
+/** How many models a usage search scans, by default and at most. */
+export const USAGE_SCAN_BUDGET = 300;
 const USAGE_SCAN_CONCURRENCY = 6;
 const HR_MODEL_QUERY_CONCURRENCY = 4;
 
@@ -89,8 +90,6 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-    /** Without a modelType only process models are listed, unless this is set. */
-    allModelTypes?: boolean;
   }): Promise<{
     models: Array<Record<string, unknown>>;
     total?: number;
@@ -128,8 +127,6 @@ export class ProcessReader {
       if (args.modelType) {
         const mt = args.modelType.toLowerCase();
         filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
-      } else if (!args.allModelTypes) {
-        filtered = filtered.filter((m) => isProcessLike(m.modelType));
       }
       // Extra client safety if API filter is broad
       if (args.query) {
@@ -1794,17 +1791,15 @@ export class ProcessReader {
     symbolId?: string;
     titleQuery?: string;
     enrich?: "basic" | "full";
-    /** Max models to scan for canvas placement (default 80, hard max 200). */
+    /** Max models to scan for canvas placement (default and hard max USAGE_SCAN_BUDGET). */
     maxModels?: number;
     /** Stop after this many usages (default: no early exit beyond maxModels). */
     maxUsages?: number;
-    /** Also scan models that are not process models, to find every use of the symbol. */
-    allModelTypes?: boolean;
   }): Promise<Record<string, unknown>> {
     const enrich = args.enrich ?? "basic";
     let symbolId = args.symbolId;
     let symbolMeta: Record<string, unknown> | undefined;
-    const maxModels = Math.min(200, Math.max(1, args.maxModels ?? DEFAULT_USAGE_MAX_MODELS));
+    const maxModels = Math.min(USAGE_SCAN_BUDGET, Math.max(1, args.maxModels ?? USAGE_SCAN_BUDGET));
     const maxUsages = args.maxUsages !== undefined ? Math.max(1, args.maxUsages) : undefined;
 
     if (!symbolId && args.titleQuery) {
@@ -1846,7 +1841,6 @@ export class ProcessReader {
     // Every such model is listed, so that the budget can be compared with how many there are.
     const models = await this.findModels({
       repositoryId: args.repositoryId,
-      allModelTypes: args.allModelTypes,
       maxResults: String(Number.MAX_SAFE_INTEGER),
     });
 
@@ -1944,21 +1938,20 @@ export class ProcessReader {
 
     const unread = models.totalKnown && !models.complete;
     const truncated = overBudget || stoppedEarly || unread;
-    const scope = args.allModelTypes ? "models" : "process models";
 
     return {
       symbol: symbolMeta,
       usageCount: usages.length,
       enrich,
       scannedModels: modelList.length,
-      processModels: models.models.length,
+      modelsInRepository: models.models.length,
       // Only when it mattered: beside a smaller count it reads as models that were left out.
       ...(truncated ? { maxModels } : {}),
       truncated,
       modelScanComplete: models.complete && !truncated,
       usages,
       methodologyNotes: [
-        "Usages are process/swimlane models where the symbol is placed on the canvas.",
+        "Usages are models of every type where the symbol is placed on the canvas; modelType says which kind.",
         "responsibleForActivities lists activities linked via RACI_RESPONSIBLE to this symbol.",
         enrich === "full"
           ? "enrich=full adds inputs/outputs/controlledBy refs from the same model only (no cross-model chain inference)."
@@ -1968,10 +1961,10 @@ export class ProcessReader {
               stoppedEarly
                 ? `stopped at maxUsages=${maxUsages}`
                 : overBudget
-                  ? `${modelList.length} of ${models.models.length} ${scope} were scanned (maxModels=${maxModels}, hard max 200)`
-                  : `the list of ${scope} could not be read to its end`
+                  ? `${modelList.length} of ${models.models.length} models were scanned (maxModels=${maxModels}, hard max ${USAGE_SCAN_BUDGET})`
+                  : "the list of models could not be read to its end"
             }.`
-          : `All ${modelList.length} ${scope} were scanned.`,
+          : `All ${modelList.length} models were scanned.`,
       ],
       nextSuggestedTools: ["describe_role_introduction", "describe_role", "describe_process"],
     };
@@ -1996,8 +1989,12 @@ export class ProcessReader {
     const applications = new Set<string>();
     const controllingDocs = new Set<string>();
     const processLines: string[] = [];
+    const processUsages = usages.filter((u) => isProcessLike(u.modelType as string | undefined));
+    const otherModels = usages
+      .filter((u) => !isProcessLike(u.modelType as string | undefined))
+      .map((u) => ({ modelId: u.modelId, modelTitle: u.modelTitle, modelType: u.modelType }));
 
-    for (const u of usages) {
+    for (const u of processUsages) {
       const acts = (u.responsibleForActivities as Array<Record<string, unknown>>) ?? [];
       processLines.push(
         `${u.modelTitle}: ${
@@ -2032,13 +2029,14 @@ export class ProcessReader {
     const incomplete = usage.truncated === true;
     const summaryText = [
       `${roleTitle} (${symbol.objectType ?? "ROLE"}):`,
-      usages.length
-        ? `Förekommer i ${usages.length} processmodell(er).`
+      processUsages.length
+        ? `Förekommer i ${processUsages.length} processmodell(er).`
         : "Förekommer inte på någon processmodell-canvas.",
       ...processLines.map((l) => `- ${l}`),
-      incomplete
-        ? "Alla processmodeller har inte genomsökts; listan kan vara ofullständig."
+      otherModels.length
+        ? `Förekommer även i andra modeller: ${otherModels.map((m) => m.modelTitle).join(", ")}.`
         : undefined,
+      incomplete ? "Alla modeller har inte genomsökts; listan kan vara ofullständig." : undefined,
       applications.size ? `IT-stöd: ${[...applications].join(", ")}.` : undefined,
       controllingDocs.size
         ? `Styrdokument kopplade till aktiviteter: ${[...controllingDocs].join(", ")}.`
@@ -2049,11 +2047,12 @@ export class ProcessReader {
 
     return {
       symbol,
-      processes: usages.map((u) => ({
+      processes: processUsages.map((u) => ({
         modelId: u.modelId,
         modelTitle: u.modelTitle,
         activities: u.responsibleForActivities,
       })),
+      otherModels,
       activities,
       applications: [...applications],
       controllingDocuments: [...controllingDocs],
@@ -2154,12 +2153,14 @@ export class ProcessReader {
       symbolId: String(symbol.uuid),
       usage,
     });
-    operational.processes = (usage.usages as Array<Record<string, unknown>>).map((u) => ({
-      modelId: u.modelId,
-      modelTitle: u.modelTitle,
-      source: "fromRaci",
-      activities: u.responsibleForActivities,
-    }));
+    operational.processes = (usage.usages as Array<Record<string, unknown>>)
+      .filter((u) => isProcessLike(u.modelType as string | undefined))
+      .map((u) => ({
+        modelId: u.modelId,
+        modelTitle: u.modelTitle,
+        source: "fromRaci",
+        activities: u.responsibleForActivities,
+      }));
 
     const hrQueries = ["rekrytera", "anställa", "introduktion", "onboarding", "personal"];
     const hrModelsMap = new Map<string, Record<string, unknown>>();
@@ -2242,7 +2243,11 @@ export class ProcessReader {
                 responsible: s.responsible ?? [],
               }));
 
-      if (introductionActivities.length === 0 && !isStrongHrTitle) {
+      // A title alone says little about a model that is not a process.
+      if (
+        introductionActivities.length === 0 &&
+        !(isStrongHrTitle && isProcessLike(model.modelType as string | undefined))
+      ) {
         continue;
       }
 
@@ -2296,6 +2301,7 @@ export class ProcessReader {
           supportHints.push({
             modelId: mid,
             modelTitle: m.title,
+            modelType: m.modelType,
             source: "inferredSupport",
             note: "Possible support process for a new employee (e.g. Medarbetare). Verify with find_symbol_usage / get_roles_and_responsibilities — not attributed to the target role via RACI.",
           });

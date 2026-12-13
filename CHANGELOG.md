@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `find_models`, `find_symbol_usage`, `describe_role` and `describe_role_introduction` search models of every type, not only process and swimlane models. An application placed in an application model was reported as used nowhere. `find_models` takes `modelType` to list one kind; `describe_role` lists other models apart from the processes (`otherModels`), and `find_symbol_usage` reports `modelsInRepository` where it had `processModels`.
+- A usage search scans up to 300 models, by default and at most (before: 80 by default, at most 200).
+
 ## [4.1.0] - 2026-12-13
 
 ### Added

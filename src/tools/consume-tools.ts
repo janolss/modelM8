@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { InventoryService } from "../domain/inventory.js";
+import { USAGE_SCAN_BUDGET } from "../domain/process-reader.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { MAX_RESOLVE_SYMBOL_IDS, pagination, repositoryId, uuid } from "./schemas.js";
@@ -72,7 +73,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "find_models",
     {
       description:
-        "Find process/swimlane models in a repository. Uses server-side title filter so matches outside the first page are found. Prefer this for process discovery.",
+        "Find models of every type in a repository. modelType in each hit says which kind it is; pass modelType=PROCESS_MODEL or SWIMLANE_MODEL to list one kind. Uses server-side title filter so matches outside the first page are found. Prefer this for process discovery.",
       inputSchema: {
         repositoryId,
         query: z.string().optional().describe("Title substring filter"),
@@ -275,7 +276,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "find_symbol_usage",
     {
       description:
-        "Where is this symbol used? Scans process models for a role/object (symbolId or titleQuery) and lists activities it is RACI-responsible for. Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. Default maxModels=80 (hard max 200).",
+        "Where is this symbol used? Scans models of every type for a role/object (symbolId or titleQuery) and lists activities it is RACI-responsible for. Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. Default and hard max maxModels=300.",
       inputSchema: {
         repositoryId,
         symbolId: uuid.optional(),
@@ -284,9 +285,9 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
           .number()
           .int()
           .positive()
-          .max(200)
+          .max(USAGE_SCAN_BUDGET)
           .optional()
-          .describe("Max models to scan (default 80, max 200)"),
+          .describe(`Max models to scan (default and max ${USAGE_SCAN_BUDGET})`),
         maxUsages: z
           .number()
           .int()
@@ -307,7 +308,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "describe_role",
     {
       description:
-        "Operational RACI view for a role: processes, responsible activities, IT-stöd, controlling documents, plus summaryText. For layered intro (HR + operational) use describe_role_introduction.",
+        "Operational RACI view for a role: processes, other models it is placed in, responsible activities, IT-stöd, controlling documents, plus summaryText. For layered intro (HR + operational) use describe_role_introduction.",
       inputSchema: {
         repositoryId,
         symbolId: uuid.optional(),

@@ -281,7 +281,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-consume",
     activities: ["explore"],
-    text: `- Consume process: find_models → describe_process (primary; decisions/vägval under decisions). Overviews: describe_process_map.
+    text: `- Consume process: find_models (returns every model type; modelType says which hit is a process) → describe_process (primary; decisions/vägval under decisions). Overviews: describe_process_map.
 `,
   },
   {
