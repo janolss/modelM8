@@ -37,6 +37,12 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
 `,
   },
   {
+    id: "policy-0f",
+    activities: ["explore"],
+    text: `0f. **Lists are complete:** For any question that lists, counts or selects objects, process models or linked documents ("which roles are there", "all policies", "all requirements for ISO 9001"), call **list_repository_items** once; never answer from a search tool, which returns matches or one page. Select among its rows by the fields, connections and types it sends — repositories define their own. Say which field you used and how many rows lack it. If nothing in the data answers, say that and name the fields there are.
+`,
+  },
+  {
     id: "policy-0c",
     activities: ["overview"],
     text: `0c. **Overview order / no duplicate titles:** Build detail models and get_detail_process_scope first; only then create_process_map / L1. If a model with the same title already exists, repair it — never create a second overview/detail with the same name.

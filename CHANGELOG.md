@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `list_repository_items`: the whole list of one kind of thing in one call — objects of any type, process models, models or linked documents. Every page is read and checked against the server's total; the call fails rather than returning a partial list. Objects come with every description field they have (choices and references as text), their connections in all models and a summary of the fields; documents with all their types and columns.
+
+### Fixed
+
+- `list_document_types` returns every type, not only the first ten.
+
 ## [4.0.0] - 2026-12-13
 
 ### Breaking

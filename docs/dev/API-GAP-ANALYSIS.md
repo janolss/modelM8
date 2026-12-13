@@ -40,10 +40,11 @@ Tool registration gates (`src/tools/index.ts`):
 
 `get_api_versions`, `get_methodology`, `list_allowed_types`, `resolve_branching_object_type`, `validate_against_methodology`
 
-### Consume / describe (37)
+### Consume / describe (38)
 
 | Group | Tools |
 |-------|--------|
+| Whole lists | `list_repository_items` |
 | Repos / nav | `list_repositories`, `get_repository`, `list_languages`, `list_directories`, `get_directory` |
 | Models / flow | `find_models`, `get_process_overview`, `get_process_flow`, `get_detail_process_scope`, `describe_process`, `describe_process_map`, `review_process_model` |
 | Symbols / roles | `search_symbols`, `resolve_symbols`, `find_symbol_usage`, `describe_role`, `describe_role_introduction`, `get_roles_and_responsibilities`, `get_object_documents` |
