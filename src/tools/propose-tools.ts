@@ -202,7 +202,8 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
     async (args) => runTool(() => ctx.reader.validateProcessMapBoBridges(args)),
   );
 
-  if (ctx.writer) {
+  // The writer also exists when only deletes are enabled, so the write gate is checked too.
+  if (ctx.writer && ctx.config.allowWrites) {
     const writer = ctx.writer;
     strictTools(server).registerTool(
       "apply_model_proposal",

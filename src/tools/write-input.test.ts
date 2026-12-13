@@ -11,13 +11,14 @@ import { registerWriteTools } from "./write-tools.js";
 const REPO = "11111111-1111-4111-8111-111111111111";
 const ID = "22222222-2222-4222-8222-222222222222";
 
-async function connect() {
+async function connect(allowWrites = true) {
   const writer = {
     applyProposal: vi.fn().mockResolvedValue({ data: { ok: true } }),
     setActivityUsedBy: vi.fn().mockResolvedValue({ data: {} }),
   };
   const ctx = {
     pack: loadMethodologyPack(),
+    config: { allowWrites },
     writer,
     writeScope: { assertWritable: () => {} },
     documents: {},
@@ -33,7 +34,7 @@ async function connect() {
     const text = (result.content as Array<{ text: string }>)[0]!.text;
     return { isError: result.isError === true, text };
   };
-  return { call, writer };
+  return { call, writer, client };
 }
 
 const TEXT = [
@@ -44,6 +45,13 @@ const TEXT = [
 ].join("\n");
 
 describe("a write receives everything the caller meant it to", () => {
+  it("does not offer apply_model_proposal when only deletes are enabled", async () => {
+    const { client } = await connect(false);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("propose_model_from_text");
+    expect(names).not.toContain("apply_model_proposal");
+  });
+
   it("applies a proposal by id, with its roles and systems", async () => {
     const { call, writer } = await connect();
     const proposed = JSON.parse((await call("propose_model_from_text", { text: TEXT })).text);
