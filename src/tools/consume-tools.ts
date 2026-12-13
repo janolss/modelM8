@@ -123,7 +123,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "review_process_model",
     {
       description:
-        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch). Call after apply_model_proposal / create_process_map before considering the work done. Optional detailModelIds for overview scope checks. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings.",
+        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch) + translations (titles missing or identical across repository languages). Call after apply_model_proposal / create_process_map before considering the work done. Optional detailModelIds for overview scope checks. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings. overviewKind=flow|grouping states what an overview is (get_methodology overview-kinds).",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Model UUID to review"),
@@ -138,6 +138,18 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
           .optional()
           .describe(
             "auto=infer. peerRows/parallelTracks=per-row midlines. threeBand=approve management/support without FLOW.",
+          ),
+        overviewKind: z
+          .enum(["flow", "grouping"])
+          .optional()
+          .describe(
+            "What the overview is (get_methodology overview-kinds). flow = flow map: processes handed over through business objects, checked against the detail models. grouping = grouped overview: processes grouped without business objects or FLOW; no scope check, and the review fails if the model has business objects or FLOW. Omit for a detail flow.",
+          ),
+        unchangedTitles: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Titles that are proper names and therefore the same in every language (product, system or company names). Never ordinary words left untranslated.",
           ),
       },
     },
@@ -476,14 +488,19 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
   server.registerTool(
     "list_languages",
     {
-      description: "List languages configured for a repository",
-      inputSchema: { repositoryId },
+      description: "List languages configured for a repository; page with startAt and maxResults",
+      inputSchema: {
+        repositoryId,
+        startAt: z.number().int().min(0).optional(),
+        maxResults: z.number().int().min(1).optional(),
+      },
     },
-    async ({ repositoryId: id }) =>
+    async ({ repositoryId: id, startAt, maxResults }) =>
       runTool(() =>
         ctx.client.request({
           path: "/api/v1/repositories/{repositoryId}/languages",
           pathParams: { repositoryId: id },
+          query: { startAt, maxResults },
         }),
       ),
   );

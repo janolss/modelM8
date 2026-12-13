@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
+import { activityIndex } from "../mcp/activity-index.js";
 import {
   extractAllowedTypes,
   getMethodologyTopic,
@@ -73,7 +74,11 @@ export function registerMethodologyTools(server: McpServer, ctx: ToolContext): v
       },
     },
     async ({ topic, compact }) =>
-      runTool(async () => getMethodologyTopic(ctx.pack, topic, { compact })),
+      runTool(async () =>
+        topic === "activity-index"
+          ? activityIndex()
+          : getMethodologyTopic(ctx.pack, topic, { compact }),
+      ),
   );
 
   server.registerTool(

@@ -1,6 +1,7 @@
 import type { TwoC8Client } from "../../api/twoc8-client.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
+  classifyUsedBy,
   extractQuickdrawDistance,
   labelPlacementForObjectType,
   loadRepoConfiguration,
@@ -16,10 +17,9 @@ import { mapWithConcurrency } from "../../util/concurrency.js";
 import { applySoftBreaks, stripSoftBreaks } from "../../util/soft-breaks.js";
 import { pickTitle } from "../../util/titles.js";
 import { ProcessReader } from "../process-reader.js";
-import { classifyUsedBy } from "../../methodology/rules-engine.js";
 import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { layoutBottomSatellites } from "../satellite-layout.js";
-
+import { coreBandStartX } from "./band-layout.js";
 import {
   findFreePlacement,
   findFreePlacementOnSpine,
@@ -499,6 +499,39 @@ export class ProcessWriter {
    * Update model and/or symbol titles for one or more languages (PATCH titles map).
    * Prefer `items` to batch many symbols in one tool call.
    */
+  /**
+   * A title belongs to a symbol only when the caller knows the symbol's current title. A wrong
+   * id would otherwise put a title on another symbol without anyone noticing.
+   */
+  private async wrongSymbol(
+    repositoryId: string,
+    symbolId: string,
+    currentTitle: string | undefined,
+  ): Promise<string | undefined> {
+    const norm = (t: string | undefined) =>
+      (t ?? "").replace(/­/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (!norm(currentTitle)) {
+      return `currentTitle is required with symbolId: pass the symbol's current title (in any language) so a wrong id is caught. Nothing was written for symbol ${symbolId}.`;
+    }
+    const symbol = (await this.client.request({
+      path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+      pathParams: { repositoryId, symbolId },
+      query: { projection: "ALL" },
+    })) as { titles?: Record<string, { title?: string } | undefined> };
+    const actual = Object.values(symbol.titles ?? {})
+      .map((t) => norm(t?.title))
+      .filter(Boolean);
+    if (actual.includes(norm(currentTitle))) return undefined;
+    const shown = [
+      ...new Set(
+        Object.values(symbol.titles ?? {})
+          .map((t) => t?.title)
+          .filter(Boolean),
+      ),
+    ];
+    return `Symbol ${symbolId} is titled ${shown.map((t) => `"${t}"`).join(" / ") || "(untitled)"}, not "${currentTitle}". Wrong id? Nothing was written for it.`;
+  }
+
   async updateTitles(args: {
     repositoryId: string;
     languageId?: string;
@@ -507,6 +540,8 @@ export class ProcessWriter {
     symbolId?: string;
     /** Canvas edge UUID — requires modelId; updates FLOW label text + translated:true. */
     edgeId?: string;
+    /** The symbol's current title in any language; required with symbolId (guards against a wrong id). */
+    currentTitle?: string;
     /** Optional extra language slots in the same call. */
     titles?: Record<string, string>;
     /**
@@ -518,10 +553,16 @@ export class ProcessWriter {
       symbolId?: string;
       edgeId?: string;
       title: string;
+      currentTitle?: string;
       languageId?: string;
       titles?: Record<string, string>;
     }>;
   }) {
+    if (args.items?.length && (args.title || args.modelId || args.symbolId || args.edgeId)) {
+      throw new Error(
+        "Nothing was written to 2c8. With items, put every target and title inside items.",
+      );
+    }
     const batch =
       args.items && args.items.length > 0
         ? args.items
@@ -531,6 +572,7 @@ export class ProcessWriter {
               symbolId: args.symbolId,
               edgeId: args.edgeId,
               title: args.title ?? "",
+              currentTitle: args.currentTitle,
               languageId: args.languageId,
               titles: args.titles,
             },
@@ -571,6 +613,18 @@ export class ProcessWriter {
         };
       }
       try {
+        if (item.symbolId && !item.edgeId) {
+          const wrong = await this.wrongSymbol(args.repositoryId, item.symbolId, item.currentTitle);
+          if (wrong) {
+            return {
+              modelId: item.modelId,
+              symbolId: item.symbolId,
+              edgeId: item.edgeId,
+              ok: false as const,
+              error: wrong,
+            };
+          }
+        }
         if (item.edgeId && item.modelId) {
           await this.patchCanvasEdgeLabel({
             repositoryId: args.repositoryId,
@@ -636,8 +690,12 @@ export class ProcessWriter {
     });
 
     const okCount = updated.filter((u) => u.ok).length;
+    if (okCount === 0) {
+      const errors = updated.map((u) => ("error" in u ? u.error : "")).filter(Boolean);
+      throw new Error(`No title was updated: ${[...new Set(errors)].join("; ")}`);
+    }
     return {
-      data: { updated, okCount, total: updated.length },
+      data: { updated, okCount, failedCount: updated.length - okCount, total: updated.length },
       methodologyNotes: [
         "Writes title + rawTitle and sets translated:true (marks language as translated — clears GUI globe).",
         "Batch via items[{ modelId|symbolId|edgeId+modelId, title, languageId? }] — one call for all translations.",
@@ -1551,7 +1609,7 @@ export class ProcessWriter {
             built.uncertainLinks.join("\n") +
             `\nIf peers have distinct inputs (no shared BO), use layout: { mode: "peerRows" } with the same detailModelIds.` +
             (layoutMode === "threeBand"
-              ? `\nL0 tip: put only a linear core on coreDetailModelIds (shared BO handoffs); place peer L1/areas on layout.coreProcessIds (core-band chevrons without FLOW); ledning/stöd via managementProcessIds/supportProcessIds.`
+              ? `\nL0 tip: put only a linear core on coreDetailModelIds (shared BO handoffs); place peer L1/areas on layout.coreProcessIds (core-band chevrons without FLOW); ledning/stöd via managementProcessIds/supportProcessIds (which band: get_methodology main-process-map).`
               : ""),
         );
       }
@@ -2754,12 +2812,8 @@ export class ProcessWriter {
       );
       // Core-band peers: start to the right of existing reserved content when appending to a FLOW spine
       let x = SPINE_START_X;
-      if (band === "core" && args.reserved.length) {
-        let maxRight = SPINE_START_X;
-        for (const r of args.reserved) {
-          maxRight = Math.max(maxRight, r.x + r.width);
-        }
-        x = Math.round(maxRight + args.gapX);
+      if (band === "core") {
+        x = coreBandStartX(args.reserved, y, procSize.height, args.gapX);
       }
       const bandScopes = await mapWithConcurrency(
         modelIds,
@@ -3893,44 +3947,39 @@ export class ProcessWriter {
 
   async createRepository(args: {
     name: string;
-    languages?: Array<{ name: string; locale: string; default?: boolean }>;
+    languages: Array<{ name: string; locale: string; default?: boolean }>;
     template?: boolean;
+    configuration?: string;
     owner?: string;
     directory?: string;
     colorScheme?: string;
     body?: Record<string, unknown>;
   }) {
-    const languages = args.languages ?? [
-      {
-        name: "Svenska",
-        locale: "sv_SE",
-        default: true,
-      },
-    ];
+    // The first language is the default unless another says so.
+    const marked = args.languages.some((language) => language.default);
+    const languages = args.languages.map((language, index) =>
+      !marked && index === 0 ? { ...language, default: true } : language,
+    );
     const created = await this.client.request({
       method: "POST",
       path: "/api/v1/repositories",
       body: {
+        ...args.body,
         name: args.name,
         template: args.template ?? false,
         languages,
+        ...(args.configuration ? { configuration: args.configuration } : {}),
         ...(args.owner ? { owner: args.owner } : {}),
         ...(args.directory ? { directory: args.directory } : {}),
         ...(args.colorScheme ? { colorScheme: args.colorScheme } : {}),
-        ...args.body,
       },
     });
     return {
       data: created,
       methodologyNotes: [
-        "Repository created. List languages via list_languages before writing titles.",
+        "Repository created with its languages and the description type Beskrivning/Description.",
       ],
-      nextSuggestedTools: [
-        "list_languages",
-        "list_allowed_types",
-        "propose_model_from_text",
-        "apply_model_proposal",
-      ],
+      nextSuggestedTools: ["list_allowed_types", "propose_model_from_text", "apply_model_proposal"],
     };
   }
 
@@ -5015,6 +5064,15 @@ export class ProcessWriter {
         businessObjectCount: placedBoCount,
         chainBusinessObjectCount: boCount,
         branchCount: branches.length,
+        linked: {
+          performers: placed.filter((p) => p.kind === "performer").length,
+          controls: placed.filter((p) => p.kind === "controls").length,
+          usedBy: placed.filter((p) => p.kind === "usedBy").length,
+        },
+        skipped: args.results.flatMap((r) => {
+          const why = (r as { branchSkipped?: string }).branchSkipped;
+          return why ? [why] : [];
+        }),
         ok: true,
       },
       methodologyNotes: [
@@ -5038,18 +5096,24 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    performerSymbolId: string;
+    performerSymbolId?: string;
     languageId: string;
     performerTitle?: string;
     edgeType?: string;
     x?: number;
     y?: number;
   }) {
+    const performerSymbolId = await this.satelliteSymbol(
+      args,
+      args.performerSymbolId,
+      args.performerTitle,
+      "role",
+    );
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.performerSymbolId,
+      satelliteSymbolId: performerSymbolId,
       languageId: args.languageId,
       satelliteTitle: args.performerTitle,
       objectType: "role",
@@ -5085,7 +5149,7 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    usedBySymbolId: string;
+    usedBySymbolId?: string;
     languageId: string;
     usedByTitle?: string;
     objectTypeHint?: string;
@@ -5093,15 +5157,21 @@ export class ProcessWriter {
     x?: number;
     y?: number;
   }) {
+    const usedBySymbolId = await this.satelliteSymbol(
+      args,
+      args.usedBySymbolId,
+      args.usedByTitle,
+      args.objectTypeHint ?? classifyUsedBy(args.usedByTitle ?? ""),
+    );
     const objectType =
       args.objectTypeHint ??
-      (await this.resolveSymbolObjectType(args.repositoryId, args.usedBySymbolId)) ??
+      (await this.resolveSymbolObjectType(args.repositoryId, usedBySymbolId)) ??
       "application";
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.usedBySymbolId,
+      satelliteSymbolId: usedBySymbolId,
       languageId: args.languageId,
       satelliteTitle: args.usedByTitle,
       objectType,
@@ -5136,21 +5206,26 @@ export class ProcessWriter {
     repositoryId: string;
     modelId: string;
     activityVertexId: string;
-    controlsSymbolId: string;
+    controlsSymbolId?: string;
     languageId: string;
     controlsTitle?: string;
     edgeType?: string;
     x?: number;
     y?: number;
   }) {
+    const controlsSymbolId = await this.satelliteSymbol(
+      args,
+      args.controlsSymbolId,
+      args.controlsTitle,
+      "core_document",
+    );
     const objectType =
-      (await this.resolveSymbolObjectType(args.repositoryId, args.controlsSymbolId)) ??
-      "core_document";
+      (await this.resolveSymbolObjectType(args.repositoryId, controlsSymbolId)) ?? "core_document";
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       activityVertexId: args.activityVertexId,
-      satelliteSymbolId: args.controlsSymbolId,
+      satelliteSymbolId: controlsSymbolId,
       languageId: args.languageId,
       satelliteTitle: args.controlsTitle,
       objectType,
@@ -5174,6 +5249,26 @@ export class ProcessWriter {
       ],
       nextSuggestedTools: ["review_process_model", "get_controlling_documents"],
     };
+  }
+
+  /** The symbol to link: the one named by id, or the one with the title, made if missing. */
+  private async satelliteSymbol(
+    args: { repositoryId: string; languageId: string },
+    symbolId: string | undefined,
+    title: string | undefined,
+    objectType: string,
+  ): Promise<string> {
+    if (symbolId) return symbolId;
+    if (!title?.trim()) {
+      throw new Error("Nothing was written to 2c8. Give the symbol id or the title.");
+    }
+    return this.resolveOrCreateSymbol({
+      repositoryId: args.repositoryId,
+      languageId: args.languageId,
+      title,
+      objectType,
+      cache: new Map(),
+    });
   }
 
   private async resolveSymbolObjectType(

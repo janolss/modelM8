@@ -23,7 +23,8 @@ rules:
       one combined title only when the organisation intentionally uses a
       single joint function. Coordinated compounds with a hyphen before
       och (e.g. 'Hälso- och sjukvårdschef') are one title. Soft hyphens (¬)
-      are layout-only and do not change the dual-name judgment.
+      are layout-only and do not change the dual-name judgment. 'A / B' is
+      two actors unless the source says it is one position (see naming).
   - id: flow-left-in-right-out
     severity: error
     description: >

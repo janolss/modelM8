@@ -1,0 +1,62 @@
+id: overview-kinds
+title:
+  sv: Tre sorters modeller (flödeskarta, grupperad översikt, detaljflöde)
+  en: Three kinds of model (flow map, grouped overview, detail flow)
+summary: >
+  The level (L0, L1, L2) is only depth in the hierarchy. The kind says what question a model
+  answers, and the kind decides how it is built and reviewed. Decide the kind of every model
+  before it is built, write it in the register, and build and review against it to the end.
+kinds:
+  flow:
+    sv: Flödeskarta
+    question: How does value flow through the business?
+    elements: Processes with business objects between them.
+    links: >
+      FLOW: business object -> process -> business object. A process hands over to the next one
+      through a shared business object. Every process has its input and output business objects,
+      and they match the detail model of the process.
+    createWith: create_process_map with detailModelIds (or threeBand coreDetailModelIds).
+    reviewWith: review_process_model with overviewKind "flow" and detailModelIds (scope check against the detail models).
+    example: The main process map's core chain, Förfrågan -> Sälja -> Order -> Leverera -> Levererat.
+  grouping:
+    sv: Grupperad översikt
+    question: What belongs to this area?
+    elements: Processes (or areas) placed in bands or a row, nothing else.
+    links: >
+      No FLOW and no business objects. The processes are not handed over to each other; the
+      overview only groups them and links down to each one. Never invent business objects or
+      handovers to make a grouping look like a flow.
+    createWith: create_process_map layout.mode "threeBand" with managementProcessIds, coreProcessIds and supportProcessIds (no detailModelIds, no chain). A plain grouping without meaningful bands puts all its members in coreProcessIds (one row).
+    reviewWith: review_process_model with overviewKind "grouping". No scope check against the detail models; the review fails when the model has business objects or FLOW.
+    example: Support processes, management, or an area such as Leverans with Lager and Transport under it.
+  detail:
+    sv: Detaljflöde
+    question: How is it done, step by step?
+    elements: Activities, roles, systems, documents and the business objects they take in and give out.
+    links: >
+      FLOW between activities, with a business object in and a business object out for every
+      activity. An activity has a result, or no one would notice it was done; steps without a
+      result are steps of a routine, so raise the level and model less detailed.
+    createWith: apply_model_proposal / the process method (get_methodology process).
+    reviewWith: review_process_model (no overviewKind).
+    example: Incident Management.
+how-they-fit: >
+  Every box in a flow map or a grouped overview links down to either a detail flow or another
+  grouped overview. That is why a level can be mixed: L0 is often a flow map of the core chain
+  with entries to grouped overviews of the areas outside the core flow, L1 is partly detail flows
+  of the main processes and partly grouped overviews, and an L2 under a grouped overview holds
+  the detail flows. A detail flow never has children.
+choosing:
+  - >
+    Do the elements hand over a business object to each other? Yes: flow map. No: grouped
+    overview. The test is about the real handover in the sources, not about how the picture
+    would look.
+  - >
+    Is the model steps with a result, roles and systems? Then it is a detail flow.
+  - >
+    The source does not say how the elements relate: choose grouped overview and say so; do not
+    invent handovers. When it really is unclear, ask.
+register: >
+  In the process register every entry has level (L0, L1 or L2) and kind (flow, grouping or
+  detail). A flow map or a grouped overview has at least one entry under it (parent); a detail
+  flow has none. L1 under an L0 also has a band (core, management or support).

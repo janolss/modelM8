@@ -63,8 +63,19 @@ export class WriteScope {
   private repositoryName: string | null = null;
   private lockedAt: string | null = null;
   private lockSource: LockSource | null = null;
+  private creating: string | null = null;
 
   constructor(private readonly policy: WriteScopePolicy) {}
+
+  /** Lets create_repository finish the repository it has just made, locked or not. */
+  async whileCreating<T>(repositoryId: string, finish: () => Promise<T>): Promise<T> {
+    this.creating = repositoryId;
+    try {
+      return await finish();
+    } finally {
+      this.creating = null;
+    }
+  }
 
   getPolicy(): WriteScopePolicy {
     return this.policy;
@@ -116,6 +127,10 @@ export class WriteScope {
         `Write blocked: repositoryId ${repositoryId} is on the write deny list. ` +
           "Call get_write_scope. Do not retry other repositories.",
       );
+    }
+
+    if (repositoryId === this.creating) {
+      return;
     }
 
     if (this.repositoryId === null) {

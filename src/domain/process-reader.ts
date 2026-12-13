@@ -8,13 +8,18 @@ import type {
   Page,
   SymbolView,
 } from "../api/types.js";
-import { extractQuickdrawDistance, loadRepoConfiguration } from "../methodology/rules-engine.js";
+import { loadMethodologyPack } from "../methodology/loader.js";
+import {
+  extractQuickdrawDistance,
+  loadRepoConfiguration,
+  titleFormChecks,
+} from "../methodology/rules-engine.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import {
   ACTIVITY_TYPES,
   BUSINESS_OBJECT_TYPES,
-  isFlowBusinessObject,
   DECISION_TYPES,
+  isFlowBusinessObject,
   PROCESS_OBJECT_TYPES,
   RESPONSIBILITY_TYPES,
 } from "../util/model-type-sets.js";
@@ -38,6 +43,8 @@ import {
   titleOf,
   toWildcardFilter,
 } from "./reader/vertex-utils.js";
+import { withCorrections } from "./review-corrections.js";
+import { checkTranslations, translationFindings } from "./translation-check.js";
 
 /** Default scan budget for find_symbol_usage (models checked for canvas placement). */
 const DEFAULT_USAGE_MAX_MODELS = 80;
@@ -45,8 +52,7 @@ const USAGE_SCAN_CONCURRENCY = 6;
 const HR_MODEL_QUERY_CONCURRENCY = 4;
 
 export class ProcessReader {
-  /** Per-instance request cache for symbol fetches within one reader usage. */
-  private readonly symbolCache = new Map<string, SymbolView>();
+  private methodologyPack?: ReturnType<typeof loadMethodologyPack>;
 
   constructor(private readonly client: TwoC8Client) {}
 
@@ -83,7 +89,7 @@ export class ProcessReader {
     modelType?: string;
     startAt?: string;
     maxResults?: string;
-  }): Promise<{ models: Array<Record<string, unknown>>; total?: number }> {
+  }): Promise<{ models: Array<Record<string, unknown>>; total?: number; totalKnown: boolean }> {
     const pageSize = Number.parseInt(args.maxResults ?? "100", 10) || 100;
     const startAt = Number.parseInt(args.startAt ?? "0", 10) || 0;
     const collected: ModelView[] = [];
@@ -141,6 +147,7 @@ export class ProcessReader {
 
     return {
       total: args.query ? models.length : (apiTotal ?? models.length),
+      totalKnown: apiTotal !== undefined,
       models,
     };
   }
@@ -437,11 +444,15 @@ export class ProcessReader {
     modelId: string;
     detailModelIds?: string[];
     layoutMode?: "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
+    /** What the overview is (get_methodology overview-kinds): a flow map or a grouped overview. */
+    overviewKind?: "flow" | "grouping";
+    unchangedTitles?: string[];
   }): Promise<Record<string, unknown>> {
     const loaded = await this.loadModelAndCanvas(args);
-    const [flow, repoConfig] = await Promise.all([
+    const [flow, repoConfig, translations] = await Promise.all([
       this.getFlow({ ...args, includeDocuments: true }, loaded),
       loadRepoConfiguration(this.client, args.repositoryId),
+      checkTranslations(this.client, { ...args, ...loaded }),
     ]);
     const canvas = loaded.canvas;
 
@@ -454,7 +465,8 @@ export class ProcessReader {
           ? "process"
           : "unknown";
 
-    const layoutMode = args.layoutMode ?? "auto";
+    const grouping = args.overviewKind === "grouping" && modelKind === "process-map";
+    const layoutMode = grouping ? "threeBand" : (args.layoutMode ?? "auto");
     const base = reviewProcessCanvas({
       steps: flow.steps,
       canvas,
@@ -464,7 +476,40 @@ export class ProcessReader {
     });
 
     let scopeFindings: Array<Record<string, unknown>> = [];
-    if (args.detailModelIds?.length && modelKind === "process-map") {
+    if (args.overviewKind && modelKind !== "process-map") {
+      scopeFindings.push({
+        id: "overview-kind-not-an-overview",
+        severity: "error",
+        category: "methodology",
+        message: `The model was reviewed as a ${args.overviewKind === "flow" ? "flow map" : "grouped overview"}, but it holds activities or no processes: it is a detail flow or still empty.`,
+        suggestion:
+          "A flow map and a grouped overview hold processes and no activities. Review a detail flow without overviewKind.",
+      });
+    }
+    if (grouping) {
+      const withBo = flow.steps.filter(
+        (s) =>
+          isFlowBusinessObject(s) ||
+          processes.some(
+            (p) =>
+              p.vertexId === s.vertexId &&
+              ((p.inputs ?? []).length > 0 || (p.outputs ?? []).length > 0),
+          ),
+      );
+      const titles = [
+        ...new Set(flow.steps.filter((s) => isFlowBusinessObject(s)).map((s) => s.title ?? "?")),
+      ];
+      if (withBo.length > 0) {
+        scopeFindings.push({
+          id: "grouping-has-flow",
+          severity: "error",
+          category: "methodology",
+          message: `A grouped overview has no business objects and no FLOW, but this model has ${titles.length > 0 ? `business objects (${titles.slice(0, 8).join(", ")})` : "FLOW on its processes"}.`,
+          suggestion:
+            "Remove the business objects and FLOW: the processes are grouped, not handed over to each other. If they do hand over a business object, it is a flow map: review with overviewKind flow.",
+        });
+      }
+    } else if (args.detailModelIds?.length && modelKind === "process-map") {
       const map = await this.describeProcessMap({
         repositoryId: args.repositoryId,
         modelId: args.modelId,
@@ -485,7 +530,12 @@ export class ProcessReader {
       }));
     }
 
-    const findings = [...base.findings, ...scopeFindings];
+    const { findings, correctionTools } = withCorrections<Record<string, unknown>>([
+      ...base.findings.map((f) => ({ ...f })),
+      ...scopeFindings,
+      ...translationFindings(translations).map((f) => ({ ...f })),
+      ...this.titleFormFindings(translations),
+    ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
     const infoCount = findings.filter((f) => f.severity === "info").length;
@@ -504,26 +554,56 @@ export class ProcessReader {
       modelId: args.modelId,
       modelTitle: flow.modelTitle,
       modelKind,
+      overviewKind: args.overviewKind ?? null,
       ok,
       summary: { errorCount, warningCount, infoCount, ok },
       findings,
+      correctionTools,
+      translations,
       summaryText: summaryLines.join("\n"),
       methodologyNotes: [
+        "translations covers the model title, the symbols on the canvas and edge labels in every repository language. Linked documents are not included.",
         "review_process_model checks methodology (BO in/out, performers, no join/gateway, no role fan-out, compound performer titles, orphan performers, role→CONTROLS) and layout (overlap, spine alignment, spacing, FLOW sides, crossings, multi-I/O stacking).",
         "Text-to-model / create flows should end with this review; fix errors before considering the model done.",
         "Visual goal: readable for end users — straight baselines, orthogonal FLOW, no spaghetti.",
       ],
-      nextSuggestedTools: ok
-        ? ["describe_process", "describe_process_map"]
-        : [
-            "delete_canvas_edge",
-            "move_canvas_vertices",
-            "update_canvas_edges",
-            "set_activity_performer",
-            "set_step_io",
-            "create_canvas_edge",
-          ],
+      nextSuggestedTools: correctionTools.length
+        ? correctionTools
+        : ["describe_process", "describe_process_map"],
     };
+  }
+
+  /** Process and activity titles, in every repository language, that do not start with an infinitive verb. */
+  private titleFormFindings(translations: {
+    languages: Array<{ name: string; default: boolean }>;
+    forms?: Array<{ language: string; title: string; objectType: string }>;
+  }): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    const forms = translations.forms ?? [];
+    const languages = translations.languages.length
+      ? translations.languages.map((l) => l.name)
+      : [];
+    for (const language of languages) {
+      const titles = forms
+        .filter((f) => f.language === language)
+        .map((f) => ({ title: f.title, objectType: normType(f.objectType) }));
+      const checks = titleFormChecks(this.pack(), titles, language);
+      if (!checks.length) continue;
+      out.push({
+        id: "title-verb-form",
+        severity: "warning",
+        category: "naming",
+        message: `${checks.length} process or activity title(s) in ${language} do not start with an infinitive verb (noun or imperative): ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
+        suggestion: checks[0]!.hint.replace(/\s+/g, " "),
+        titles: checks.map((c) => c.title),
+      });
+    }
+    return out;
+  }
+
+  private pack() {
+    this.methodologyPack ??= loadMethodologyPack();
+    return this.methodologyPack;
   }
 
   /**
@@ -1503,15 +1583,14 @@ export class ProcessReader {
     const missing: string[] = [];
     const symbols: Array<Record<string, unknown>> = [];
 
-    const toFetch = unique.filter((id) => {
-      const cacheKey = `${args.repositoryId}:${id}`;
-      return !this.symbolCache.has(cacheKey);
-    });
+    // Fetched for this call only: the reader lives as long as the server, and a symbol's
+    // titles and documents change between calls.
+    const fetched = new Map<string, SymbolView>();
 
     // Parallel fetch with modest concurrency
     const concurrency = 8;
-    for (let i = 0; i < toFetch.length; i += concurrency) {
-      const chunk = toFetch.slice(i, i + concurrency);
+    for (let i = 0; i < unique.length; i += concurrency) {
+      const chunk = unique.slice(i, i + concurrency);
       await Promise.all(
         chunk.map(async (symbolId) => {
           try {
@@ -1523,7 +1602,7 @@ export class ProcessReader {
               },
               query: { projection: "ALL" },
             });
-            this.symbolCache.set(`${args.repositoryId}:${symbolId}`, symbol);
+            fetched.set(symbolId, symbol);
           } catch {
             missing.push(symbolId);
           }
@@ -1532,7 +1611,7 @@ export class ProcessReader {
     }
 
     for (const id of unique) {
-      const cached = this.symbolCache.get(`${args.repositoryId}:${id}`);
+      const cached = fetched.get(id);
       if (!cached) {
         if (!missing.includes(id)) {
           missing.push(id);
@@ -1834,6 +1913,7 @@ export class ProcessReader {
       scannedModels: modelList.length,
       maxModels,
       truncated: truncated || stoppedEarly,
+      modelScanComplete: models.totalKnown && !truncated && !stoppedEarly,
       usages,
       methodologyNotes: [
         "Usages are process/swimlane models where the symbol is placed on the canvas.",

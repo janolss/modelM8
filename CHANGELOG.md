@@ -7,7 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-13
+
+### Breaking
+
+- `create_repository` requires `languages`.
+- Write tools refuse arguments they do not know instead of dropping them.
+- `link_document` and `update_titles` fail when a call would do nothing or use only part of its arguments.
+
 ### Added
+
+- `get_methodology overview-kinds`: three kinds of model (flow map, grouped overview, detail flow). The level is only depth; the kind says what the model answers and how it is built and reviewed.
+- `review_process_model` takes `overviewKind` (`flow` or `grouping`). A grouped overview gets no scope check against detail models and fails with `grouping-has-flow` when it holds business objects or FLOW.
+
+### Changed
+
+- The method says outright that a process model always has business objects between its activities (`process`, `business-objects`, `ims-pilot`): activity-only chains are never valid, missing objects are not an accepted finding, and a process with none in its source is not a pilot candidate.
+
+- Requests to 2c8 leave out `fields`, `sortBy` and `projection` values that the endpoint does not accept (for example `symbolType` on a vertex or `id` on a repository), which 2c8 answers with 400 and the agent can only report as a status. A result that is an object says what was left out (`ignoredQueryParameters`, `note`). The accepted names come from the OpenAPI spec (`scripts/openapi-query-limits.mjs` writes `src/api/query-limits.generated.ts`); `list_canvas_vertices` lists them in its description.
+
+- POST, PUT and PATCH bodies are checked against the OpenAPI spec before the call: a top-level field that the endpoint does not accept (for example `locale` on a language) stops the request with `Invalid request body for <method> <path>: unknown field(s) …. Allowed top-level fields: …. Nothing was sent to 2c8.` instead of an opaque 400. Only top-level names are checked.
+
+- `update_titles` takes `titles` keyed by language UUID only (not a locale code such as `en_US`, which 2c8 answered with a bare 400).
+
+### Added
+
+- `create_repository` takes `configuration` (UUID or template title) and `defaultContent` (default true). It adds description types, document types, layer types and queries with titles for the repository's languages, taken from the configuration's export data or the bundled standard-4.5 pack. Matrices and publish profiles are skipped.
+
+- `review_process_model` reports untranslated titles as one finding; the objects and their ids are listed once, in `translations.untranslated`.
+- `propose_model_from_text` and `propose_model_from_document` return a `proposalId`; `apply_model_proposal` takes it, so a proposal need not be typed out again.
+- Write tools refuse arguments they do not know instead of dropping them. `apply_model_proposal` keeps `secondaryOutputs` and `activities` sent without a `chain`, refuses details for an activity the proposal does not have, and reports what it linked.
+- `set_activity_performer`, `set_activity_used_by` and `set_activity_controls` accept a title instead of a symbol id.
+- `link_document` and `update_titles` fail when a call would do nothing or use only part of its arguments.
+- `run_ims_document_smoke` creates a missing document root and document type itself.
+
+- `run_ims_document_smoke` starts the error of a failed precondition with "Nothing was written to 2c8." and names the tool that creates a missing type.
+
+- `create_repository` requires `languages` and, in the same call, creates the description type Beskrivning/Description connected to every model and symbol type, then reads both back. The call fails if the repository is not complete.
+
+- New activities `overview` and `writeControl`: rules for process maps, and for the write scope and deleting, are marked with them so that a client can leave them out of work that does not need them. The instructions every client gets are unchanged.
+
+- `get_repository` is a basic `model` tool, and `ims-pilot` asks for the write lock only from clients that do not manage it.
+
+- Document tools are basic tools for `documents` work, so a client that loads tools by activity has them from the start. `source-fidelity` is listed for `design` only; modelling gets it inside `document-to-model`.
+
+- `review_process_model` reports titles that are missing or identical across the repository languages (`translations`, and a warning per title). Real proper names are declared with `unchangedTitles`. `list_untranslated_symbols` is a basic review tool.
+
+- Activity marking for clients with little context: tools carry `_meta["modelm8/baseFor"]`, and `get_methodology` topic `activity-index` returns the server instructions in blocks marked by kind of 2c8 work, with the methodology topics and repository reads each kind needs. The server instructions themselves are unchanged.
 
 - Windows x64 package (`modelm8-<version>-windows-x64.zip`): official Node.js `node.exe` (hash-locked, Authenticode-checked), `bin\modelm8.cmd`, a `launch` manifest entry for JAIne, a deterministic zip writer, a `windows-2025` CI job and a release job.
 - macOS ARM64 package manifests declare the exact tested JAIne version and source revision; CI and release builds verify that pairing with JAIne's integration test.
@@ -32,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A symbol read after a document link or a title change shows the new state; the reader no longer keeps symbols between calls.
 - Prefixed propose: `Output:` / `Business object:` flush in document order (no longer buffered past the next Activity — FIN/SAL mis-order)
 - Review: soften `flow-spine-zigzag` for stacked/side-branch BOs and vägval edges (intentional midY offset)
 - IMS plan §9.1: after 2× propose reject on the same model → one hand-JSON allowed; forbid area-wide propose bypass; real SV via `update_titles` (not `confirm_translations` alone)
@@ -218,7 +265,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0
 [1.3.1]: https://github.com/janolss/modelM8/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/janolss/modelM8/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/janolss/modelM8/releases/tag/v1.2.0

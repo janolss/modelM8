@@ -137,6 +137,7 @@ describe("method checks work in English and read knowledge/", () => {
       "compound-performer",
       "placeholder-performer",
       "title-language",
+      "title-verb-form",
       "process-wide-document-fan-out",
       "document-on-flow",
     ]) {
@@ -204,7 +205,9 @@ describe("document-to-model bundle", () => {
     expect(b.kind).toBe("document-to-model");
     const topics = b.parts.map((p) => p.topic);
     expect(topics.slice(0, 2)).toEqual(["document-to-model", "text-format"]);
-    expect(topics).toEqual(expect.arrayContaining(["naming", "business-objects", "documents-on-process"]));
+    expect(topics).toEqual(
+      expect.arrayContaining(["naming", "business-objects", "documents-on-process"]),
+    );
     const all = b.parts.map((p) => p.text).join("\n");
     expect(all).toContain("Styrdokument:");
     expect(all).toContain("placeholder-performer");
@@ -217,7 +220,10 @@ describe("document-to-model bundle", () => {
 describe("source fidelity", () => {
   const pack = loadMethodologyPack();
   it("is a rule of its own, first in the document-to-model bundle and in the server instructions", async () => {
-    const rule = getMethodologyTopic(pack, "source-fidelity") as { kind: string; guidance: string[] };
+    const rule = getMethodologyTopic(pack, "source-fidelity") as {
+      kind: string;
+      guidance: string[];
+    };
     expect(rule.kind).toBe("rule");
     expect(rule.guidance.join(" ")).toMatch(/placeholder/);
     const bundle = getMethodologyTopic(pack, "document-to-model") as {
@@ -237,7 +243,7 @@ describe("source fidelity", () => {
 
 describe("compact document-to-model bundle", () => {
   const pack = loadMethodologyPack();
-  it("fits in about 10 000 characters over parts of at most 5 700, and keeps the rules that matter", () => {
+  it("fits in about 10 200 characters over parts of at most 5 700, and keeps the rules that matter", () => {
     const b = getMethodologyTopic(pack, "document-to-model", { compact: true }) as {
       compact: boolean;
       parts: Array<{ topic: string; text: string }>;
@@ -245,7 +251,7 @@ describe("compact document-to-model bundle", () => {
     expect(b.compact).toBe(true);
     const total = b.parts.reduce((n, p) => n + p.text.length, 0);
     for (const p of b.parts) expect(p.text.length, p.topic).toBeLessThanOrEqual(5700);
-    expect(total).toBeLessThanOrEqual(10000);
+    expect(total).toBeLessThanOrEqual(10300);
     const all = b.parts.map((p) => p.text).join("\n");
     for (const needle of [
       "Source fidelity comes first",
@@ -262,5 +268,49 @@ describe("compact document-to-model bundle", () => {
     // the full bundle is unchanged
     const full = getMethodologyTopic(pack, "document-to-model") as { compact?: boolean };
     expect(full.compact).toBeUndefined();
+  });
+});
+
+describe("scoped IMS pilot methodology", () => {
+  it("returns the model creation and document linking method", () => {
+    const topic = getMethodologyTopic(loadMethodologyPack(), "ims-pilot") as {
+      id?: string;
+      steps?: string[];
+    };
+    expect(topic.id).toBe("ims-pilot");
+    expect(topic.steps?.join(" ")).toContain("link_documents_to_exclusive_model_symbol");
+  });
+});
+
+describe("main process map topic", () => {
+  const pack = loadMethodologyPack();
+  it("is found under huvudprocesskarta, threeBand and L0 and defines the three bands", () => {
+    for (const name of ["main-process-map", "huvudprocesskarta", "threeBand", "L0"]) {
+      const topic = getMethodologyTopic(pack, name) as {
+        kind: string;
+        bands: Record<string, { definition: string; createWith: string }>;
+      };
+      expect(topic.kind, name).toBe("rule");
+      expect(Object.keys(topic.bands), name).toEqual(["core", "management", "support"]);
+    }
+  });
+  it("cites only the 2c8 article and no standard", () => {
+    const text = JSON.stringify(getMethodologyTopic(pack, "main-process-map"));
+    expect(text).toMatch(/support\.2c8\.com/);
+    expect(text).not.toMatch(/ISO/);
+  });
+});
+
+describe("overview kinds topic", () => {
+  const pack = loadMethodologyPack();
+  it("is found by several names and defines the three kinds", () => {
+    for (const name of ["overview-kinds", "overviews", "flodeskarta", "grouping"]) {
+      const topic = getMethodologyTopic(pack, name) as {
+        kind: string;
+        kinds: Record<string, unknown>;
+      };
+      expect(topic.kind, name).toBe("rule");
+      expect(Object.keys(topic.kinds), name).toEqual(["flow", "grouping", "detail"]);
+    }
   });
 });

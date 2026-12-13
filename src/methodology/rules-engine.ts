@@ -19,6 +19,7 @@ export type NamingRule =
   | "placeholder-performer"
   | "process-wide-document-fan-out"
   | "title-language"
+  | "title-verb-form"
   | "document-on-flow"
   | "detail-level";
 
@@ -52,7 +53,7 @@ export function findObjectType(
 }
 
 const COMPOUND_PERFORMER_HINT =
-  "Prefer two performer symbols + two RACI edges when the title joins two distinct actors with 'och' (e.g. 'Projektägare' + 'Projektkontoret'). Keep one combined title only for an intentional joint function. Coordinated compounds with a hyphen before och (e.g. 'Hälso- och sjukvårdschef') are one title.";
+  "'A / B' is two actors, each named as the source writes it; splitting is not renaming. Keep one title only when the source says it is one position. Likewise two performer symbols + two RACI edges when 'och'/'and' joins two distinct actors. Coordinated compounds with a hyphen before och (e.g. 'Hälso- och sjukvårdschef') are one title.";
 
 const PERFORMER_TYPE_IDS = new Set(["role", "position", "organisation"]);
 
@@ -251,8 +252,18 @@ function fold(value: string): string {
  * the activity, not a value that carries the work on.
  */
 const ENGLISH_IRREGULAR: Record<string, string> = {
-  make: "made", send: "sent", write: "written", take: "taken", give: "given", find: "found",
-  hold: "held", build: "built", draw: "drawn", begin: "begun", choose: "chosen", set: "set",
+  make: "made",
+  send: "sent",
+  write: "written",
+  take: "taken",
+  give: "given",
+  find: "found",
+  hold: "held",
+  build: "built",
+  draw: "drawn",
+  begin: "begun",
+  choose: "chosen",
+  set: "set",
 };
 
 /** 'Assess' → assessed; 'Prepare' → prepared; 'Plan' → planned; 'Verify' → verified; 'Send' → sent. */
@@ -422,7 +433,7 @@ export function methodologyNotesForObject(pack: MethodologyPack, objectType: str
   }
   if (def.id === "activity") {
     notes.push(
-      "Model a performer (role, position or organisation) when it is known. From a document: only if the document says who performs the step, never invented. When the user asks directly, do as they ask.",
+      "Model a performer (role, position or organisation) when it is known. From a document: only if the document says who does the step's work (in the step, or in a roles table whose listed responsibility names it), never invented. When the user asks directly, do as they ask.",
     );
   }
   return notes.filter(Boolean);
@@ -762,6 +773,35 @@ export function getMethodologyTopic(
     return documentToModelBundle(pack, options.compact === true);
   }
 
+  // Main process map: management, core and support bands (L0 threeBand)
+  const mainMapAliases = new Set([
+    "main-process-map",
+    "huvudprocesskarta",
+    "threeband",
+    "three-band",
+    "l0",
+    "ledning-karna-stod",
+  ]);
+  if (mainMapAliases.has(t) || mainMapAliases.has(tFold)) {
+    const rule = pack.rules["main-process-map"];
+    if (rule) return { kind: "rule", ...(rule as object) };
+  }
+
+  // The three kinds of model: flow map, grouped overview, detail flow
+  const overviewKindAliases = new Set([
+    "overview-kinds",
+    "overviews",
+    "overview",
+    "oversikter",
+    "grupperad-oversikt",
+    "flodeskarta",
+    "grouping",
+  ]);
+  if (overviewKindAliases.has(t) || overviewKindAliases.has(tFold)) {
+    const rule = pack.rules["overview-kinds"];
+    if (rule) return { kind: "rule", ...(rule as object) };
+  }
+
   // Process-wide vs step-specific document placement
   const docOnProcessAliases = new Set([
     "documents-on-process",
@@ -836,7 +876,6 @@ export function getMethodologyTopic(
   };
 }
 
-
 type BundlePart = { topic: string; text: string };
 
 function asLines(value: unknown, prefix = "- "): string[] {
@@ -851,7 +890,8 @@ function asLines(value: unknown, prefix = "- "): string[] {
 function ruleAsText(id: string, rule: unknown): string {
   const r = (rule ?? {}) as Record<string, unknown>;
   const out: string[] = [`## ${id}`];
-  if (typeof r.appliesWhen === "string") out.push(`Applies when: ${r.appliesWhen.replace(/\s+/g, " ").trim()}`);
+  if (typeof r.appliesWhen === "string")
+    out.push(`Applies when: ${r.appliesWhen.replace(/\s+/g, " ").trim()}`);
   if (typeof r.summary === "string") out.push(r.summary.replace(/\s+/g, " ").trim());
   for (const key of ["guidance", "agentChecklist", "goodExamples", "antiPatterns"]) {
     const lines = asLines(r[key]);
@@ -906,8 +946,14 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
   const bo = pack.rules["business-objects"] as Record<string, unknown> | undefined;
   if (bo) {
     out.push("## business-objects");
-    out.push(...asLines(bo.guidance).slice(0, 4).map((l) => clip(l, 200)));
-    const good = Array.isArray(bo.goodExamples) ? [...(bo.goodExamples as string[]).slice(0, 2), ...(bo.goodExamples as string[]).slice(-2)] : [];
+    out.push(
+      ...asLines(bo.guidance)
+        .slice(0, 4)
+        .map((l) => clip(l, 200)),
+    );
+    const good = Array.isArray(bo.goodExamples)
+      ? [...(bo.goodExamples as string[]).slice(0, 2), ...(bo.goodExamples as string[]).slice(-2)]
+      : [];
     const bad = Array.isArray(bo.antiPatterns) ? (bo.antiPatterns as string[]).slice(0, 4) : [];
     if (good.length) out.push(`good: ${good.join("; ")}`);
     if (bad.length) out.push(`not: ${bad.map((b) => clip(b, 90)).join("; ")}`);
@@ -915,13 +961,18 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
   const dp = pack.rules["documents-on-process"] as Record<string, unknown> | undefined;
   if (dp) {
     out.push("## documents-on-process");
-    out.push(...asLines(dp.guidance).slice(0, 4).map((l) => clip(l, 170)));
+    out.push(
+      ...asLines(dp.guidance)
+        .slice(0, 4)
+        .map((l) => clip(l, 170)),
+    );
   }
   const naming = pack.naming;
   if (naming) {
     out.push("## naming");
     for (const [k, v] of Object.entries(naming.patterns ?? {})) {
-      if (["process", "activity", "businessObject"].includes(k) && v.hint) out.push(`${k}: ${clip(v.hint, 150)}`);
+      if (["process", "activity", "businessObject"].includes(k) && v.hint)
+        out.push(`${k}: ${clip(v.hint, 150)}`);
     }
     if (naming.titleForm) {
       out.push(
@@ -944,12 +995,17 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
 
 function documentToModelBundle(pack: MethodologyPack, compact = false): unknown {
   const doc = (pack.rules["document-to-model"] ?? {}) as Record<string, unknown>;
-  const head: string[] = [`# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`];
-  if (typeof doc.principle === "string") head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
+  const head: string[] = [
+    `# ${(doc.title as { en?: string } | undefined)?.en ?? "Document to model"}`,
+  ];
+  if (typeof doc.principle === "string")
+    head.push(`Principle: ${doc.principle.replace(/\s+/g, " ").trim()}`);
   if (typeof doc.summary === "string") head.push(doc.summary.replace(/\s+/g, " ").trim());
   head.push("Source kinds:");
   for (const k of (doc.sourceKinds as Array<{ kind: string; description: string }>) ?? []) {
-    head.push(`- ${k.kind}: ${compact ? clip(k.description, 130) : k.description.replace(/\s+/g, " ").trim()}`);
+    head.push(
+      `- ${k.kind}: ${compact ? clip(k.description, 130) : k.description.replace(/\s+/g, " ").trim()}`,
+    );
   }
   head.push("Steps:", ...asLines(doc.steps, "- "));
   const format: string[] = ["# Text format read by propose_model_from_text"];
@@ -984,7 +1040,6 @@ function documentToModelBundle(pack: MethodologyPack, compact = false): unknown 
   };
 }
 
-
 type LanguageCheck = {
   title: string;
   objectType: string;
@@ -996,7 +1051,9 @@ type LanguageCheck = {
 type LanguageDef = { names?: string[]; functionWords?: string[]; letters?: string };
 
 function languageDefs(pack: MethodologyPack): Record<string, LanguageDef> {
-  const rule = pack.rules["title-language"] as { languages?: Record<string, LanguageDef> } | undefined;
+  const rule = pack.rules["title-language"] as
+    | { languages?: Record<string, LanguageDef> }
+    | undefined;
   return rule?.languages ?? {};
 }
 
@@ -1028,7 +1085,9 @@ export function foreignTitleLanguage(
     .filter(Boolean);
   const markers = (def: LanguageDef) =>
     words.filter((w) => (def.functionWords ?? []).includes(w)).length +
-    (def.letters ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length : 0);
+    (def.letters
+      ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length
+      : 0);
   if (markers(own) > 0) return undefined;
   for (const [key, def] of Object.entries(defs)) {
     if (key !== primary && markers(def) > 0) return key;
@@ -1059,6 +1118,72 @@ export function titleLanguageChecks(
         pass: false,
         hint: `Looks ${other}, the model is ${primary}. ${hint}`,
         rule: "title-language",
+      });
+    }
+  }
+  return out;
+}
+
+type TitleFormDef = {
+  infinitiveEnding?: string;
+  shortInfinitives?: string[];
+  nounEndings?: string[];
+  verbsWithNounEnding?: string[];
+  otherIsNotInfinitive?: boolean;
+};
+
+export type TitleForm = "noun" | "ok" | "unsure";
+
+/**
+ * Is the first word of a process or activity title a verb? 'noun' only when its shape says so
+ * (Swedish -ning, -else, -het, -nad, -ande, -ion; English -ing, -tion, -ment and the like);
+ * 'ok' when it has the Swedish infinitive shape; everything else is 'unsure' and not reported.
+ */
+export function titleForm(pack: MethodologyPack, title: string, language: string): TitleForm {
+  const key = resolveTitleLanguage(pack, language);
+  const defs = (
+    pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined
+  )?.languages;
+  const def = key ? defs?.[key] : undefined;
+  if (!def) return "unsure";
+  const first = plainTitle(title)
+    .replace(/^[\d.\s)\-–]+/u, "")
+    .split(/[^\p{L}]+/u)
+    .find(Boolean)
+    ?.toLowerCase();
+  if (!first) return "unsure";
+  if ((def.verbsWithNounEnding ?? []).includes(first)) return "unsure";
+  if ((def.nounEndings ?? []).some((e) => first.length > e.length + 1 && first.endsWith(e))) {
+    return "noun";
+  }
+  if (def.infinitiveEnding && first.length > 1 && first.endsWith(def.infinitiveEnding)) return "ok";
+  if ((def.shortInfinitives ?? []).includes(first)) return "ok";
+  return def.otherIsNotInfinitive ? "noun" : "unsure";
+}
+
+const FORM_TYPES = new Set(["process", "activity", "aktivitet", "processteg"]);
+
+/** `title-verb-form` checks for process and activity titles; other object types are skipped. */
+export function titleFormChecks(
+  pack: MethodologyPack,
+  titles: Array<{ title: string; objectType: string }>,
+  language: string,
+): LanguageCheck[] {
+  const hint = ruleHint(pack, "title-verb-form", "");
+  const seen = new Set<string>();
+  const out: LanguageCheck[] = [];
+  for (const t of titles) {
+    if (!FORM_TYPES.has(t.objectType.toLowerCase())) continue;
+    const key = `${t.objectType}|${t.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (titleForm(pack, t.title, language) === "noun") {
+      out.push({
+        title: t.title,
+        objectType: t.objectType,
+        pass: false,
+        hint,
+        rule: "title-verb-form",
       });
     }
   }
