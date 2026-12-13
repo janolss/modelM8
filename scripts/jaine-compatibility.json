@@ -1,30 +1,4 @@
 {
-  "jaine": "=0.3.0",
-  "jaineRevision": "aa16729db7b3c0fa9be2c81e27c5ce695ce01cfb",
-  "additionalJaine": [
-    {
-      "jaine": "=0.3.1",
-      "jaineRevision": "fd79f704b3b02872a05cfee5742e5083f4dd814f"
-    },
-    {
-      "jaine": "=0.3.2",
-      "jaineRevision": "3053441ed97b68dd1772eddd3911840f508fb83c"
-    },
-    {
-      "jaine": "=0.3.3",
-      "jaineRevision": "977cf6b4b3552cd4c21673eb6740944bbbc293d7"
-    },
-    {
-      "jaine": "=0.4.0",
-      "jaineRevision": "d064198a727ef73608255bc9163d2ea0464a1ea5"
-    },
-    {
-      "jaine": "=0.5.0",
-      "jaineRevision": "dd3f356441e1be0d8573be41ec544e88e4135409"
-    },
-    {
-      "jaine": "=0.6.0",
-      "jaineRevision": "9dca35961cd1cf55476bacedaa8e452d45ac3f64"
-    }
-  ]
+  "jaine": "=0.6.0",
+  "jaineRevision": "9dca35961cd1cf55476bacedaa8e452d45ac3f64"
 }

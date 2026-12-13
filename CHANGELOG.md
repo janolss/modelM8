@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MODELM8_DEBUG_LOG`: opt-in file log of 2c8 requests, responses and connection errors (the API key header is never logged; the file can contain repository data)
 - `create_symbol`: standalone write tool that creates a repository symbol without placing it on a model canvas (reuse-first; `forceCreate` to override); place it later with `reuse_symbol`
 
+### Changed
+
+- The package declares JAIne 0.6.0 only. 0.3.0 to 0.5.0 are no longer declared or tested, as those releases lock an older modelM8.
+
 ### Fixed
 
 - `apply_model_proposal` is no longer registered when only deletes are enabled (`TWO_C8_ALLOW_DELETES=true` without `TWO_C8_ALLOW_WRITES`), where it could create models.

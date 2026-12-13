@@ -59,7 +59,7 @@ jobs:
         run: npm test -- src/package.test.ts
       - name: Get JAIne integration revision
         id: jaine
-        run: echo "revision=$(node -p "require('./scripts/jaine-compatibility.json').additionalJaine.find(x => x.jaine === '=0.6.0').jaineRevision")" >> "$GITHUB_OUTPUT"
+        run: echo "revision=$(node -p "require('./scripts/jaine-compatibility.json').jaineRevision")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: janolss/jaine

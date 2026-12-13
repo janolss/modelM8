@@ -229,7 +229,9 @@ The manifest's `compatibility.jaine` is an exact version constraint, not a versi
 `compatibility.jaineRevision` identifies the JAIne source commit tested with the package.
 Additional tested versions can be declared in `compatibility.additionalJaine` as an array
 of objects with the same `jaine` and `jaineRevision` fields. Each version and revision must be
-unique. The primary entry remains available for older agents.
+unique. Only JAIne versions that are meant to use this modelM8 release are declared: each JAIne
+release locks its own modelM8 version, and every declared version adds a test run to CI and the
+release workflow.
 `scripts/jaine-compatibility.json` lists the declared versions and their revisions; the
 declaration does not establish compatibility with other revisions carrying the same development
 version or with other JAIne versions.
