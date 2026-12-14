@@ -243,7 +243,7 @@ describe("source fidelity", () => {
 
 describe("compact document-to-model bundle", () => {
   const pack = loadMethodologyPack();
-  it("fits in about 10 200 characters over parts of at most 5 700, and keeps the rules that matter", () => {
+  it("fits in about 10 400 characters over parts of at most 5 700, and keeps the rules that matter", () => {
     const b = getMethodologyTopic(pack, "document-to-model", { compact: true }) as {
       compact: boolean;
       parts: Array<{ topic: string; text: string }>;
@@ -251,7 +251,7 @@ describe("compact document-to-model bundle", () => {
     expect(b.compact).toBe(true);
     const total = b.parts.reduce((n, p) => n + p.text.length, 0);
     for (const p of b.parts) expect(p.text.length, p.topic).toBeLessThanOrEqual(5700);
-    expect(total).toBeLessThanOrEqual(10300);
+    expect(total).toBeLessThanOrEqual(10500);
     const all = b.parts.map((p) => p.text).join("\n");
     for (const needle of [
       "Source fidelity comes first",
@@ -262,6 +262,7 @@ describe("compact document-to-model bundle", () => {
       "status-echo",
       "documents-on-process",
       "Ny incident",
+      "parallel areas",
     ]) {
       expect(all, needle).toContain(needle);
     }

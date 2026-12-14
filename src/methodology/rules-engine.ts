@@ -958,6 +958,8 @@ function compactRules(pack: MethodologyPack, doc: Record<string, unknown>): stri
     if (good.length) out.push(`good: ${good.join("; ")}`);
     if (bad.length) out.push(`not: ${bad.map((b) => clip(b, 90)).join("; ")}`);
   }
+  const level = pack.rules["process-or-activity"] as Record<string, unknown> | undefined;
+  if (level) out.push("## process-or-activity", clip(String(level.compact ?? ""), 200));
   const dp = pack.rules["documents-on-process"] as Record<string, unknown> | undefined;
   if (dp) {
     out.push("## documents-on-process");

@@ -49,6 +49,7 @@ export const CORRECTIONS: Record<string, string[]> = {
   "title-verb-form": ["update_titles"],
   // Whether it is a process of its own is a judgement about the sources, not an edit.
   "activity-looks-like-process": [],
+  "model-titles-unchecked": [],
   "translation-check-failed": [],
 };
 

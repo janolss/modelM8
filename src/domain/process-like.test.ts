@@ -34,14 +34,13 @@ describe("activity-looks-like-process", () => {
       models,
     );
     expect(found.map((f) => f.id)).toEqual(["activity-looks-like-process"]);
-    expect(found[0]?.titles).toEqual([
-      "Hantera incidenter",
-      "utveckla säker plattform",
-      "Leverera projekt",
-    ]);
+    expect(found[0]?.titles).toEqual(["Hantera incidenter", "utveckla säker plattform"]);
   });
 
-  it("leaves ordinary steps alone, also one named as the model they are in", async () => {
-    expect(await check(["Registrera order", "Leverera", "Skicka faktura"], models)).toEqual([]);
+  it("leaves ordinary steps alone, also one named as the model they are in or its copy", async () => {
+    const copy = { uuid: "copy", title: "Registrera order" };
+    expect(
+      await check(["Registrera order", "Leverera projekt", "Skicka faktura"], [...models, copy]),
+    ).toEqual([]);
   });
 });
