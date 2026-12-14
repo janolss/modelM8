@@ -8,6 +8,8 @@ guidance:
     Mandatory: every activity has an output business object, or nobody would notice it was done.
     Activities with no result are steps of a routine or instruction: raise the level, group them
     into one activity with a result, and model less detailed. Never accept activities only.
+    This is about steps inside one process: a part of the source with its own steps, roles or
+    result stays a process of its own (process-or-activity).
   - >
     Think value-stream: what artefact, capability or business state of value
     exists after the activity that did not exist before?

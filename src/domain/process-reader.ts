@@ -615,6 +615,7 @@ export class ProcessReader {
       ...scopeFindings,
       ...translationFindings(translations).map((f) => ({ ...f })),
       ...this.titleFormFindings(translations),
+      ...(modelKind === "process" ? await this.processLikeFindings(args, activities) : []),
     ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
@@ -679,6 +680,63 @@ export class ProcessReader {
       });
     }
     return out;
+  }
+
+  /**
+   * Activities of a detail flow whose titles suggest a whole process: an umbrella verb, or the
+   * title of another process model in the repository.
+   */
+  private async processLikeFindings(
+    args: { repositoryId: string; modelId: string },
+    activities: Array<{ title?: string }>,
+  ): Promise<Array<Record<string, unknown>>> {
+    const rule = this.pack().rules["process-or-activity"] as
+      | { umbrellaVerbs?: string[] }
+      | undefined;
+    const verbs = new Set(rule?.umbrellaVerbs ?? []);
+    const fold = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
+    const titles = [...new Set(activities.map((a) => a.title?.trim() ?? "").filter(Boolean))];
+    if (!titles.length) return [];
+
+    let others: string[] = [];
+    try {
+      const found = await this.findModels({
+        repositoryId: args.repositoryId,
+        processOnly: true,
+        maxResults: "300",
+      });
+      others = found.models
+        .filter((m) => m.uuid !== args.modelId)
+        .flatMap((m) =>
+          Object.values((m.titles ?? {}) as Record<string, { title?: string }>).map((t) =>
+            fold(t?.title ?? ""),
+          ),
+        )
+        .filter(Boolean);
+    } catch {
+      // The rest of the review stands without the list of models.
+    }
+
+    const suspects = titles.filter((title) => {
+      const folded = fold(title);
+      const words = folded.split(" ");
+      return (
+        verbs.has(words[0]!) ||
+        others.some((o) => o === folded || (words.length > 1 && o.startsWith(`${folded} `)))
+      );
+    });
+    if (!suspects.length) return [];
+    return [
+      {
+        id: "activity-looks-like-process",
+        severity: "warning",
+        category: "methodology",
+        message: `${suspects.length} activity title(s) read as whole processes: ${suspects.map((t) => `"${t}"`).join(", ")}.`,
+        suggestion:
+          "Check the sources. If the part has its own steps, roles or result, it is a process of its own with a detail flow (get_methodology process-or-activity): say so to the user. Keep it as an activity only when the source describes it as one step.",
+        titles: suspects,
+      },
+    ];
   }
 
   private pack() {

@@ -221,6 +221,9 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         `${modelPath}/canvas`,
         configPath,
         `/mt-backend/api/v1/repositories/${repositoryId}/languages?startAt=0&maxResults=200`,
+        // The other process models, to see whether an activity is named as one of them. The mock
+        // has no such list: the review stands without it.
+        `/mt-backend/api/v1/repositories/${repositoryId}/models?startAt=0&maxResults=100&projection=ALL`,
       ]).toContain(request.url);
     }
     expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);
