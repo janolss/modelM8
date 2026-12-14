@@ -12,8 +12,8 @@ summary: >
 sourceKinds:
   - kind: process-description
     description: >
-      A practice, routine or instruction that describes how work is done. Becomes one or more
-      detail processes.
+      A practice, routine or instruction on how work is done, also in running text. Becomes one
+      or more detail processes.
   - kind: requirement-source
     description: >
       A standard, law, contract clause or policy statement that says what must be fulfilled (for

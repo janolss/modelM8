@@ -16,6 +16,11 @@ guidance:
     A section or heading with its own steps, roles or result is its own detail process. Its
     activities are the steps the source describes, never the section headings.
   - >
+    The source does not have to list the steps. A practice that says in running text how
+    something is done (identify, assess, treat, follow up) describes a process: the work it
+    names are the activities. Only a source that describes no work (requirements or policy
+    statements, a register, a template) gives none.
+  - >
     A title such as 'Hantera incidenter' / 'Manage incidents' that covers several steps in the
     source names a process, not an activity. It is an activity only when the source describes it
     as one step with one result.

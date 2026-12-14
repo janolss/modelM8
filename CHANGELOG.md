@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A practice that describes work in running text, without listed steps, is a process: `process-or-activity` and `document-to-model` say so.
+
 ### Added
 
 - Methodology topic `process-or-activity`: a part of a source with its own steps, roles or result is a process with a detail flow of its own, not one activity; parallel areas are not chained with invented business objects. Given when designing models, and part of `document-to-model`.
