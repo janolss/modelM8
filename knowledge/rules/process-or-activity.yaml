@@ -1,0 +1,31 @@
+id: process-or-activity
+title:
+  sv: Process eller aktivitet
+  en: Process or activity
+summary: >
+  Which level a part of a source belongs to. A part that has its own work is a process with a
+  detail flow of its own, not one activity inside a larger flow.
+# The line of the compact document-to-model bundle.
+compact: >
+  A part with its own steps, roles or result is a process, never one activity. Do not chain
+  parallel areas with business objects the source does not hand over.
+# First words that make an activity title read as a whole process (review warning).
+umbrellaVerbs: [hantera, manage, håndtere, håndter]
+guidance:
+  - >
+    A section or heading with its own steps, roles or result is its own detail process. Its
+    activities are the steps the source describes, never the section headings.
+  - >
+    A title such as 'Hantera incidenter' / 'Manage incidents' that covers several steps in the
+    source names a process, not an activity. It is an activity only when the source describes it
+    as one step with one result.
+  - >
+    Areas that a source puts side by side are separate processes. Do not chain them into one
+    flow with business objects the source does not hand over from one to the next.
+  - >
+    Find the processes first, one source at a time, each read to its end. Then group them: a flow
+    map only where the sources show a handover, otherwise a grouped overview. A process register
+    says which areas exist, not how many processes a source describes.
+  - >
+    "Raise the level" (business-objects) is about a routine step inside one process. It never
+    folds a part that has its own steps into an activity.

@@ -36,7 +36,8 @@ kinds:
     links: >
       FLOW between activities, with a business object in and a business object out for every
       activity. An activity has a result, or no one would notice it was done; steps without a
-      result are steps of a routine, so raise the level and model less detailed.
+      result are steps of a routine, so raise the level and model less detailed. A part with
+      its own steps is not such a step: it is a detail flow of its own, under an overview.
     createWith: apply_model_proposal / the process method (get_methodology process).
     reviewWith: review_process_model (no overviewKind).
     example: Incident Management.

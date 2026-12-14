@@ -615,6 +615,13 @@ export class ProcessReader {
       ...scopeFindings,
       ...translationFindings(translations).map((f) => ({ ...f })),
       ...this.titleFormFindings(translations),
+      ...(modelKind === "process"
+        ? await this.processLikeFindings(args, [
+            ...activities,
+            // The same activities in every other language of the repository.
+            ...(translations.forms ?? []).filter((f) => ACTIVITY_TYPES.has(normType(f.objectType))),
+          ])
+        : []),
     ]);
     const errorCount = findings.filter((f) => f.severity === "error").length;
     const warningCount = findings.filter((f) => f.severity === "warning").length;
@@ -679,6 +686,71 @@ export class ProcessReader {
       });
     }
     return out;
+  }
+
+  /**
+   * Activities of a detail flow whose titles suggest a whole process: an umbrella verb, or the
+   * title of another process model in the repository.
+   */
+  private async processLikeFindings(
+    args: { repositoryId: string; modelId: string },
+    activities: Array<{ title?: string }>,
+  ): Promise<Array<Record<string, unknown>>> {
+    const rule = this.pack().rules["process-or-activity"] as
+      | { umbrellaVerbs?: string[] }
+      | undefined;
+    const verbs = new Set(rule?.umbrellaVerbs ?? []);
+    const fold = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
+    const titles = [...new Set(activities.map((a) => a.title?.trim() ?? "").filter(Boolean))];
+    if (!titles.length) return [];
+
+    const others = new Set<string>();
+    let unread: Record<string, unknown> | undefined;
+    try {
+      const found = await this.findModels({
+        repositoryId: args.repositoryId,
+        processOnly: true,
+        maxResults: "300",
+      });
+      const titlesOf = (model: Record<string, unknown>) =>
+        Object.values((model.titles ?? {}) as Record<string, { title?: string }>)
+          .map((t) => fold(t?.title ?? ""))
+          .filter(Boolean);
+      for (const model of found.models) {
+        if (model.uuid !== args.modelId) for (const title of titlesOf(model)) others.add(title);
+      }
+      // A copy of this model says nothing about its own activities.
+      for (const model of found.models) {
+        if (model.uuid === args.modelId) for (const title of titlesOf(model)) others.delete(title);
+      }
+    } catch {
+      unread = {
+        id: "model-titles-unchecked",
+        severity: "info",
+        category: "methodology",
+        message:
+          "The repository's models could not be listed: activities were not compared with the titles of other processes.",
+        suggestion: "Run the review again.",
+      };
+    }
+
+    const suspects = titles.filter((title) => {
+      const folded = fold(title);
+      return verbs.has(folded.split(" ")[0]!) || others.has(folded);
+    });
+    const findings = unread ? [unread] : [];
+    if (suspects.length) {
+      findings.push({
+        id: "activity-looks-like-process",
+        severity: "warning",
+        category: "methodology",
+        message: `${suspects.length} activity title(s) read as whole processes: ${suspects.map((t) => `"${t}"`).join(", ")}.`,
+        suggestion:
+          "Check the sources. If the part has its own steps, roles or result, it is a process of its own with a detail flow (get_methodology process-or-activity): say so to the user. Keep it as an activity only when the source describes it as one step.",
+        titles: suspects,
+      });
+    }
+    return findings;
   }
 
   private pack() {

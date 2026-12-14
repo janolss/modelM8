@@ -75,6 +75,7 @@ const BASE_TOOLS: Record<Activity, string[]> = {
 export const ACTIVITY_METHODS: Array<{ topic: string; activities: Activity[] }> = [
   // For modelling it is already a part of document-to-model; listed once, sent once.
   { topic: "source-fidelity", activities: ["design"] },
+  { topic: "process-or-activity", activities: ["design"] },
   { topic: "document-to-model", activities: ["model"] },
   { topic: "ims-pilot", activities: ["scoped"] },
 ];

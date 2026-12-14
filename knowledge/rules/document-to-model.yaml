@@ -33,6 +33,8 @@ steps:
     (output) and a short sequence of activities in the order of the source. A practice usually
     holds several (for example one per type of sales or delivery), not one long process.
   - >
+    A section with its own steps, roles or result is its own process, never an activity.
+  - >
     Take the activities from the source's own steps, in its order. There is no fixed number; a
     process can continue over parts of the source. Do not split a step or add unnamed steps.
   - >
@@ -103,6 +105,7 @@ includes:
   - source-fidelity
   - naming
   - business-objects
+  - process-or-activity
   - documents-on-process
   - process-flow
   - gateways

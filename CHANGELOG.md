@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Methodology topic `process-or-activity`: a part of a source with its own steps, roles or result is a process with a detail flow of its own, not one activity; parallel areas are not chained with invented business objects. Given when designing models, and part of `document-to-model`.
+- `review_process_model` warns (`activity-looks-like-process`) about activities of a detail flow titled "Hantera …" / "Manage …" or named as another process model in the repository.
+
+### Changed
+
+- The advice to raise the level for steps without a result says that it never turns a part with its own steps into an activity.
+
 ## [4.2.0] - 2026-12-14
 
 ### Added
