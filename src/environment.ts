@@ -2,6 +2,7 @@ import { config as loadDotenv } from "dotenv";
 
 export type EnvironmentLoadResult =
   | { mode: "development"; error?: NodeJS.ErrnoException }
+  // Production skips .env loading entirely.
   | { mode: "production" };
 
 export function loadRuntimeEnvironment(): EnvironmentLoadResult {

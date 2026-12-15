@@ -62,6 +62,7 @@ export function isAbsoluteDocumentUrl(value: string): boolean {
 export type DocumentLinkIssueCode =
   | "missing-link"
   | "relative-without-absolute-url"
+  // A file: link was supplied but does not use the absolute file:/// form.
   | "invalid-file-url";
 
 /**
