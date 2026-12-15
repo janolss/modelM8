@@ -1,6 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import counts from "../docs/dev/counts.json";
+import {
+  generatedFiles,
+  measure,
+  normalize,
+  scan,
+  spec,
+  usedOperations,
+} from "../scripts/docs-counts.mjs";
 
 /**
  * Every 2c8 call in src/ must be an operation of the OpenAPI spec in
@@ -14,57 +22,36 @@ const OUTSIDE_SPEC = new Map([
   ],
 ]);
 
-const root = path.resolve(import.meta.dirname, "..");
-
-function normalise(p: string): string {
-  return p.replace(/\{[^}]+\}/g, "{}");
-}
-
-function specOperations(): Set<string> {
-  const text = fs.readFileSync(path.join(root, "docs/dev/openapi-operations.txt"), "utf8");
-  return new Set(
-    text
-      .split("\n")
-      .filter((line) => line && !line.startsWith("#"))
-      .map((line) => {
-        const [method, p] = line.split(" ");
-        return `${method} ${normalise(p ?? "")}`;
-      }),
-  );
-}
-
-function sourceFiles(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "test-support" ? [] : sourceFiles(full);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [full] : [];
-  });
-}
-
-/** "METHOD path" for every `path: "/api/v1/…"` literal, method from the same object. */
-function usedOperations(): Array<{ operation: string; at: string }> {
-  const used: Array<{ operation: string; at: string }> = [];
-  for (const file of sourceFiles(path.join(root, "src"))) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const match of text.matchAll(/path:\s*(["'`])(\/api\/v1[^"'`]*)\1/g)) {
-      const start = text.lastIndexOf("{", match.index);
-      const end = text.indexOf("}", match.index + match[0].length);
-      const object = text.slice(start, end);
-      const method = /method:\s*["']([A-Z]+)["']/.exec(object)?.[1] ?? "GET";
-      const line = text.slice(0, match.index).split("\n").length;
-      used.push({
-        operation: `${method} ${match[2]}`,
-        at: `${path.relative(root, file)}:${line}`,
-      });
-    }
-  }
-  return used;
-}
-
 describe("2c8 OpenAPI coverage", () => {
-  const spec = specOperations();
   const used = usedOperations();
-
+  it("matches the registered gates, knowledge and API inventory", async () => {
+    const actual = await measure(used);
+    console.log(
+      "Registered tools: %d, internal operations: %d, static OpenAPI matches: %d",
+      actual.registeredTools,
+      actual.internalOperations,
+      actual.staticMatches,
+    );
+    for (const [file, output] of Object.entries(generatedFiles(actual))) {
+      expect(
+        readFileSync(new URL(`../${file}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"),
+        `${file} needs npm run docs:counts`,
+      ).toBe(output.replaceAll("\r\n", "\n"));
+    }
+    expect(actual, "Run npm run docs:counts after reviewing changes").toEqual(counts);
+  });
+  it("resolves named methods, shorthand and nested request data", () => {
+    const calls = scan(
+      "example.ts",
+      'const verb="POST"; send({path:"/api/v1/test",body:{method:"PUT"},method:verb}); {const method="PATCH";send({method,path:"/api/v1/test"})}',
+    );
+    expect(calls.map((c) => c.operation)).toEqual(["POST /api/v1/test", "PATCH /api/v1/test"]);
+    expect(() => scan("example.ts", 'send({method,path:"/api/v1/test"})')).toThrow("Unresolved");
+    for (const collection of ["layer-types", "plugin-data"])
+      expect(
+        used.some((c) => c.operation === `POST /api/v1/repositories/{repositoryId}/${collection}`),
+      ).toBe(true);
+  });
   it("finds the calls in src", () => {
     expect(spec.size).toBeGreaterThan(200);
     expect(used.length).toBeGreaterThan(100);
@@ -72,7 +59,7 @@ describe("2c8 OpenAPI coverage", () => {
 
   it("calls only operations in the spec, apart from the listed exceptions", () => {
     const outside = used.filter(
-      (u) => !spec.has(normaliseOperation(u.operation)) && !OUTSIDE_SPEC.has(u.operation),
+      (u) => !spec.has(normalize(u.operation)) && !OUTSIDE_SPEC.has(u.operation),
     );
     expect(outside).toEqual([]);
   });
@@ -81,12 +68,7 @@ describe("2c8 OpenAPI coverage", () => {
     const usedSet = new Set(used.map((u) => u.operation));
     for (const operation of OUTSIDE_SPEC.keys()) {
       expect(usedSet.has(operation), operation).toBe(true);
-      expect(spec.has(normaliseOperation(operation)), operation).toBe(false);
+      expect(spec.has(normalize(operation)), operation).toBe(false);
     }
   });
 });
-
-function normaliseOperation(operation: string): string {
-  const [method, p] = operation.split(" ");
-  return `${method} ${normalise(p ?? "")}`;
-}

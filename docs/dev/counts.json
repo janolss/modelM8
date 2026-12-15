@@ -1,0 +1,137 @@
+{
+  "gates": [
+    {
+      "allowWrites": false,
+      "allowDeletes": false,
+      "allowRepositoryDelete": false,
+      "tools": 77,
+      "removals": []
+    },
+    {
+      "allowWrites": false,
+      "allowDeletes": false,
+      "allowRepositoryDelete": true,
+      "tools": 77,
+      "removals": []
+    },
+    {
+      "allowWrites": false,
+      "allowDeletes": true,
+      "allowRepositoryDelete": false,
+      "tools": 89,
+      "removals": [
+        "delete_description_type",
+        "delete_document_root",
+        "delete_document_type",
+        "delete_matrix",
+        "delete_model",
+        "delete_model_context",
+        "delete_mt_document",
+        "delete_relation",
+        "delete_symbol"
+      ]
+    },
+    {
+      "allowWrites": false,
+      "allowDeletes": true,
+      "allowRepositoryDelete": true,
+      "tools": 90,
+      "removals": [
+        "delete_description_type",
+        "delete_document_root",
+        "delete_document_type",
+        "delete_matrix",
+        "delete_model",
+        "delete_model_context",
+        "delete_mt_document",
+        "delete_relation",
+        "delete_repository",
+        "delete_symbol"
+      ]
+    },
+    {
+      "allowWrites": true,
+      "allowDeletes": false,
+      "allowRepositoryDelete": false,
+      "tools": 125,
+      "removals": [
+        "delete_breakdown",
+        "delete_canvas_edge",
+        "delete_canvas_vertex",
+        "delete_layer"
+      ]
+    },
+    {
+      "allowWrites": true,
+      "allowDeletes": false,
+      "allowRepositoryDelete": true,
+      "tools": 125,
+      "removals": [
+        "delete_breakdown",
+        "delete_canvas_edge",
+        "delete_canvas_vertex",
+        "delete_layer"
+      ]
+    },
+    {
+      "allowWrites": true,
+      "allowDeletes": true,
+      "allowRepositoryDelete": false,
+      "tools": 134,
+      "removals": [
+        "delete_breakdown",
+        "delete_canvas_edge",
+        "delete_canvas_vertex",
+        "delete_description_type",
+        "delete_document_root",
+        "delete_document_type",
+        "delete_layer",
+        "delete_matrix",
+        "delete_model",
+        "delete_model_context",
+        "delete_mt_document",
+        "delete_relation",
+        "delete_symbol"
+      ]
+    },
+    {
+      "allowWrites": true,
+      "allowDeletes": true,
+      "allowRepositoryDelete": true,
+      "tools": 135,
+      "removals": [
+        "delete_breakdown",
+        "delete_canvas_edge",
+        "delete_canvas_vertex",
+        "delete_description_type",
+        "delete_document_root",
+        "delete_document_type",
+        "delete_layer",
+        "delete_matrix",
+        "delete_model",
+        "delete_model_context",
+        "delete_mt_document",
+        "delete_relation",
+        "delete_repository",
+        "delete_symbol"
+      ]
+    }
+  ],
+  "prompts": 5,
+  "resources": 30,
+  "methodology": 29,
+  "rules": 15,
+  "objectTypes": 19,
+  "modelTypes": 14,
+  "registeredTools": 135,
+  "internalOperations": 106,
+  "staticMatches": 105,
+  "callSites": 179,
+  "methods": {
+    "GET": 52,
+    "POST": 26,
+    "PATCH": 13,
+    "DELETE": 13,
+    "PUT": 1
+  }
+}

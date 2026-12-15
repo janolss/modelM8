@@ -9,7 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, it } from "vitest";
 import { checkBackend } from "./doctor-backend.js";
-import { DIAGNOSTIC_CAPABILITY_URI } from "./mcp/diagnostic-capability.js";
+import { DIAGNOSTIC_CAPABILITY_URI, removalGates } from "./mcp/diagnostic-capability.js";
 import { getPackageMetadata } from "./package-metadata.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -128,6 +128,7 @@ it("reports the same local-only capability on STDIO and HTTP and rejects backend
       const content = result.contents[0];
       expect(content.mimeType).toBe("application/json");
       expect(typeof content.text).toBe("string");
+      expect(content._meta?.["modelm8/removalGates"]).toEqual(removalGates);
       const capability = JSON.parse(content.text as string);
       expect(capability).toEqual({
         schemaVersion: 1,

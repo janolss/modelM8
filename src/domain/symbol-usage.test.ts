@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TwoC8Client } from "../client/two-c8-client.js";
+import type { TwoC8Client } from "../api/twoc8-client.js";
 import { ProcessReader } from "./process-reader.js";
 
 /** A repository of `others` non-process models followed by `processes` process models. */
@@ -36,6 +36,7 @@ describe("findSymbolUsage", () => {
       modelScanComplete: true,
     });
     expect(result).not.toHaveProperty("maxModels");
+    expect(result).not.toHaveProperty("stoppedBy");
     expect(result.methodologyNotes).toContain("All 28 models were scanned.");
   });
 
@@ -50,6 +51,7 @@ describe("findSymbolUsage", () => {
       scannedModels: 100,
       modelsInRepository: 135,
       maxModels: 100,
+      stoppedBy: "budget",
       truncated: true,
       modelScanComplete: false,
     });
@@ -89,7 +91,11 @@ describe("findSymbolUsage", () => {
 
   it("is not complete when the listing ends before the server's total", async () => {
     const result = await search(repository(100, 30, 100));
-    expect(result).toMatchObject({ truncated: true, modelScanComplete: false });
+    expect(result).toMatchObject({
+      truncated: true,
+      modelScanComplete: false,
+      stoppedBy: "unreadModels",
+    });
   });
 });
 

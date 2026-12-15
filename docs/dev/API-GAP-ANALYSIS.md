@@ -4,35 +4,34 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Updated: **2026-12-14**: tool and knowledge inventory of modelM8 **4.2.0**. The OpenAPI comparison was recorded on **2026-12-03** against modelM8 v3.0.0 and 2c8 API spec OpenAPI 3.0.1, `info.version` **1.0.0**.
+Historical baseline: MCP inventory dated **2026-12-14** (4.2.0), OpenAPI comparison dated **2026-12-03** (3.0.0, OpenAPI 3.0.1, info.version 1.0.0). The generated main column includes **Unreleased** changes such as `process-or-activity`.
 
 3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 
 ## Summary
 
-| Metric | Value |
-|--------|-------|
-| OpenAPI 1.0.0 | **214** operations / **128** paths (`GET` 109, `POST` 45, `DELETE` 30, `PATCH` 29, `PUT` 1) |
-| OpenAPI operations used by modelM8 | **101** (`GET` 50, `POST` 24, `PATCH` 13, `DELETE` 13, `PUT` 1) |
-| MCP tools registered in code | **135** (77 always on, 3 scope, 45 write, 9 delete, plus `delete_repository` behind its own opt-in) |
-| MCP prompts | **5** |
-| MCP resources | **29** (28 `methodology://…` + `modelm8://diagnostics/capabilities`) |
-| Knowledge object types / model types / rule files | **19** / **14** / **14** |
-| MCP calls with no OpenAPI counterpart | **1**: `DELETE …/mt-documents/{documentId}` (see below) |
+The saved specification has 214 operations across 128 paths. Run `npm run docs:counts` to refresh this table, [counts.json](counts.json) and the [registration table](../getting-started.md#write-and-delete-tools).
+
+<!-- counts:start -->
+| Metric | Historical baseline | Main (generated) |
+|---|---:|---:|
+| Registered MCP tools (all gates) | 135 | 135 |
+| Read-only tools | 77 | 77 |
+| MCP prompts | 5 | 5 |
+| Resources (methodology + diagnostic) | 29 (28 + 1) | 30 (29 + 1) |
+| Knowledge object types / model types / rules | 19 / 14 / 14 | 19 / 14 / 15 |
+| Internal operations (unique method/path pairs) | — | 106 |
+| Static matches in OpenAPI | 101 (GET 50, POST 24, PATCH 13, DELETE 13, PUT 1) | 105 (GET 52, POST 26, PATCH 13, DELETE 13, PUT 1) |
+| Static call sites | — | 179 |
+<!-- counts:end -->
+
+Registered tools are measured through MCP. Internal operations count distinct normalized HTTP method and path pairs found in request objects with literal or locally resolved paths. Static matches are the subset present in the saved specification. Multiple call sites may use the same operation. The scan includes unregistered code and cannot establish runtime reachability or detect every dynamically constructed request. The documented exception below explains the difference.
 
 The server is **methodology-driven**: domain tools for process consumption and
 text/document-to-model, plus analysis and quality gates. Admin / plugin / publishing remain
 intentionally out of scope.
 
-Tool registration gates (`src/tools/index.ts`):
-
-| Gate | Tools |
-|------|--------|
-| Always on | methodology, consume, analysis, quality, propose, configuration read (76) |
-| `TWO_C8_ALLOW_WRITES=true` **or** `TWO_C8_ALLOW_DELETES=true` | write scope (3) |
-| `TWO_C8_ALLOW_WRITES=true` | write tools (36) + `apply_model_proposal` (1) + configuration write (8) |
-| `TWO_C8_ALLOW_DELETES=true` | delete tools (3) + configuration delete (6) |
-| `TWO_C8_ALLOW_DELETES=true` **and** `TWO_C8_ALLOW_REPOSITORY_DELETE=true` | `delete_repository` |
+See [registration by flag](../getting-started.md#write-and-delete-tools). Scope tools appear when writes or deletes are enabled. The write gate includes `apply_model_proposal` and four corrective removals.
 
 ## Tool inventory (current source)
 
@@ -82,7 +81,7 @@ Tool registration gates (`src/tools/index.ts`):
 
 `get_write_scope`, `lock_write_repository`, `unlock_write_repository`
 
-These tools call no 2c8 endpoint. They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`). `get_write_scope` also reports the loaded write configuration (`config.writeMode`, always `direct`, plus the write/delete/lock settings) and the process identity (`instance.instanceId`, `startedAt`, `modelm8Version`).
+Scope reporting and unlocking are local. Locking attempts GET on the repository to check its name. With a name deny list, an unknown name fails closed unless explicitly overridden (see the registration guide above). They keep the runtime allowlist that the client checks before every mutating call (`src/domain/write-scope.ts`). `get_write_scope` also reports the loaded write configuration (`config.writeMode`, always `direct`, plus the write/delete/lock settings) and the process identity (`instance.instanceId`, `startedAt`, `modelm8Version`).
 
 ### Write — when `ALLOW_WRITES` (36)
 
@@ -161,7 +160,7 @@ None. The areas listed here before 3.0.0 (model contexts, timestamps, configurat
 - **Properties write** — the spec has only `GET` for model, symbol and vertex property providers (write exists only for user properties, which are out of scope). MCP exposes GET tools only (`get_*_properties`).
 - **Repository update** — `update_repository` changes only `name`, the one field verified on the backend; `directory`, `colorScheme` and the other `MtbRepositoryDto` fields are left out.
 - **Symbol version get-by-id** — `list_symbol_versions` exists; the spec also has `GET …/symbols/{symbolId}/versions/{versionNumber}`, which no tool calls.
-- **Layer types CRUD** — layer instances: `list/create/delete_layer`; the spec has full CRUD on `…/layer-types`, none of it covered.
+- **Layer types CRUD** — layer instances: `list/create/delete_layer`; the spec has full CRUD on `…/layer-types`, GET and POST are used internally by `create_repository` for default content. No standalone layer-type tools are registered.
 - **Swimlane geometry** — `place_in_swimlane` + `update_swimlane_settings`; not a full geometry API.
 - **Language write CRUD** — `list_languages` only; the spec has `POST …/languages` and `GET`/`PATCH`/`DELETE …/languages/{languageId}`. Title translation via `update_titles` / `confirm_translations`.
 - **Directory write CRUD** — `list_directories` / `get_directory` read; the spec has `POST /directories` and `PATCH`/`DELETE /directories/{directoryId}`. Repo *create* via `create_repository`.
@@ -170,27 +169,17 @@ None. The areas listed here before 3.0.0 (model contexts, timestamps, configurat
 ### Intentionally out of scope
 
 - API keys, users (incl. user properties), groups, accessors, permission-groups CRUD
-- Plugins / plugin-data / plugin-relations
+- General plugin administration and plugin relations. Repository setup reads and creates plugin data internally for saved queries. There is no general plugin-data tool.
 - Publications / publish profiles / publish templates
 - Icons, images, reports, notifications, subscribers, settings, color schemes
 - 2c8 Lite drafts: `POST /repositories/draft/models`, `POST …/models/{modelId}/versions/accept`. Drafts are models a Lite user creates outside ordinary repositories; modelM8 refuses to write to the draft repository.
-
-## Knowledge pack (loaded)
-
-| Item | Count |
-|------|-------|
-| Object types | 19 (`process`, `activity`, `businessObject`, `role`, `or`/`vägval`, `and`, …) |
-| Model types | 14 (`process`, `process-map`, `swimlane`, + stubs) |
-| Rule files | 14 (`knowledge/rules/*.yaml`) |
-| MCP resources | 29 (28 `methodology://…` over files under `knowledge/`, plus `modelm8://diagnostics/capabilities`) |
 
 ## Verification notes
 
 | Check | Notes |
 |-------|--------|
-| Tool inventory | `registerTool` names in `src/tools/*-tools.ts`, including `scope-tools.ts` and `configuration-tools.ts` |
-| Operations used | Every `path:` literal in non-test `src/**/*.ts` matched by method and path against the spec; 101 match, 1 has no spec counterpart. `src/openapi-coverage.test.ts` repeats the check in CI |
-| Knowledge counts | Files under `knowledge/` and the built server's resource list on 2026-12-13 |
+| MCP and knowledge | The inventory test measures all eight flag combinations through the SDK and loads the bundled knowledge pack. |
+| Operations | `src/openapi-coverage.test.ts` checks the saved spec and the explicit exception. The syntax tree scan resolves local string constants including shorthand `method,`. |
 | OpenAPI | `GET …/api/v1/openapi.json` on 2026-12-03 → `info.version` 1.0.0, 214 ops / 128 paths |
 | Live E2E | Historical OK on sandbox repo `Utveckling MCP` (text→process with FLOW/RACI/CONTROLS/IS_USED_BY) |
 

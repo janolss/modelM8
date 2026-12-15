@@ -155,3 +155,20 @@ describe("a write receives everything the caller meant it to", () => {
     expect(nothing.text).toMatch(/^Nothing was written to 2c8\./);
   });
 });
+
+it("accepts document contents under either name and refuses a bare location", async () => {
+  const { call, client } = await connect();
+  try {
+    for (const args of [{ text: TEXT }, { documentText: TEXT }]) {
+      const result = await call("propose_model_from_document", args);
+      expect(JSON.parse(result.text).proposalId).toBeTruthy();
+    }
+    for (const path of ["/tmp/p.pdf", "~/file", "https://example.org/a", "file:///tmp/x"]) {
+      const result = await call("propose_model_from_document", { text: path });
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain("document contents");
+    }
+  } finally {
+    await client.close();
+  }
+});

@@ -8,6 +8,7 @@ export interface WriteScopePolicy {
   /** Required when unlockMode is confirm_phrase. Not exposed in tool descriptions. */
   unlockPhrase?: string;
   denyRepositoryIds: string[];
+  allowUnknownRepositoryName?: boolean;
   /** Case-insensitive exact name match (trimmed). */
   denyRepositoryNames: string[];
 }
@@ -35,6 +36,7 @@ export class WriteScopeError extends Error {
     | "denied"
     | "already_locked"
     | "unlock_rejected"
+    | "name_unknown"
     | "name_mismatch"
     | "invalid";
 
@@ -205,6 +207,16 @@ export class WriteScope {
       throw new WriteScopeError("denied", `Cannot lock write scope to denied repositoryId ${id}.`);
     }
 
+    if (
+      this.policy.denyRepositoryNames.length &&
+      !args.repositoryName?.trim() &&
+      !this.policy.allowUnknownRepositoryName
+    ) {
+      throw new WriteScopeError(
+        "name_unknown",
+        "name_unknown: Cannot lock with a name deny list until the repository name is known.",
+      );
+    }
     if (args.repositoryName && this.isDeniedName(args.repositoryName)) {
       throw new WriteScopeError(
         "denied",
@@ -445,6 +457,7 @@ export function createWriteScopeFromConfig(config: {
   unlockMode: UnlockMode;
   unlockPhrase?: string;
   denyRepositoryIds: string[];
+  allowUnknownRepositoryName?: boolean;
   denyRepositoryNames: string[];
 }): WriteScope {
   return new WriteScope({
@@ -453,6 +466,7 @@ export function createWriteScopeFromConfig(config: {
     unlockMode: config.unlockMode,
     unlockPhrase: config.unlockPhrase,
     denyRepositoryIds: config.denyRepositoryIds,
+    allowUnknownRepositoryName: config.allowUnknownRepositoryName,
     denyRepositoryNames: config.denyRepositoryNames,
   });
 }

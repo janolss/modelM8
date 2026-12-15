@@ -29,6 +29,12 @@ Ask the agent (or run the tools) in this order:
 
 If steps 1–2 fail: check `TWO_C8_BASE_URL`, API key, Bearer token (if configured), and that the server is running (`GET /health` → `{ "ok": true }`).
 
+## Creating a repository
+
+Use `create_repository` with `name` and at least one entry in `languages`. Even with `defaultContent: false`, setup checks the languages and prepares Beskrivning/Description. With default content enabled inspect `defaultContent.applied`, `failed`, `skipped` and any `reason`.
+
+If setup reports “was created but is not complete”, stop creating. In the MCP error read `structuredContent.repositoryId`, `languages` (null if unreadable), `stage`, `reason` and `defaultContent`. Read back languages and types for that ID, then call `get_write_scope` before continuing. Auto-lock may not have run. If creation returned no readable ID, locate the repository with `list_repositories` first.
+
 ## Naming in the client
 
 Register the server as **modelM8** (or an equivalent display name). Models still live in **2c8** — do not mix up the names in instructions to the agent.

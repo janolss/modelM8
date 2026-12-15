@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking now fails with `name_unknown` if neither 2c8 nor the caller provides a name. Set `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` only to restore the previous fallback. Explicit name and ID denials still apply.
+
+### Workflow and verification changes
+
+- Writes and lists — HTTP and stdio retain 20 proposals for up to 30 minutes per server process. Diagnostics declare removal gates. Type-filtered document lists with unread documents return `complete: false`, `status: "partial"`, `verifiedTotal` and `note` instead of `total`.
+- Reviews — distinguish flow maps and groupings, expose `scopeChecked` and `reachabilityChecked`, bind coverage by model ID, suggest nearby titles, compare against the default language and warn about other model types.
+- Recovery — failed model cleanup and incomplete repository setup return structured identifiers when known. Usage searches report `stoppedBy` on truncation.
+- Document proposals — accept `documentText` as an alias for `text`, reject bare paths and URLs, and guide process selection and source checks in the MCP prompt.
+- Inventory — `npm run docs:counts` measures MCP registrations and OpenAPI matches, including HTTP methods supplied through constants.
+
 ### Fixed
 
 - A practice that describes work in running text, without listed steps, is a process: `process-or-activity` and `document-to-model` say so.

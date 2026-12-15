@@ -233,7 +233,7 @@ function summarise(
 }
 
 /** Shortens details, never rows, until the answer fits. What was shortened is said. */
-function fit<T extends { items: Row[]; shortened: string[] }>(result: T): T {
+function fitInventory<T extends { items: Row[]; shortened: string[] }>(result: T): T {
   const size = () => JSON.stringify(result).length;
   const steps: Array<[string, (row: Row) => void]> = [
     ["field texts cut at 300 characters", (row) => clipFields(row, 300)],
@@ -274,7 +274,9 @@ interface ModelRow {
 
 export interface InventoryResult {
   kind: string;
-  total: number;
+  total?: number;
+  verifiedTotal?: number;
+  status?: "partial";
   /** False when some rows that belong in the list may be missing. */
   complete: boolean;
   items: Row[];
@@ -390,7 +392,7 @@ export class InventoryService {
           },
         ),
       }));
-      return fit({
+      return fitInventory({
         kind: selection.processesOnly ? "processes" : "models",
         total: items.length,
         complete: true as const,
@@ -422,7 +424,7 @@ export class InventoryService {
       await this.addConnections(args.repositoryId, languageId, models, symbols, items);
     }
 
-    return fit({
+    return fitInventory({
       kind: selection.objectType,
       total: items.length,
       complete: true as const,
@@ -568,16 +570,22 @@ export class InventoryService {
     }
     // Which documents have a type cannot be told while some could not be read.
     const complete = !(args.documentType && unread);
-    return fit({
+    const verified = items.length
+      ? `Verifierade träffar: ${items.length}.`
+      : "Inga verifierade träffar.";
+    const unreadCount = unread === 1 ? "Ett dokument" : `${unread} dokument`;
+    return fitInventory({
       kind: "documents",
-      total: items.length,
+      ...(complete
+        ? { total: items.length }
+        : { status: "partial" as const, verifiedTotal: items.length }),
       complete,
       ...(unread
         ? {
             unreadDocuments: unread,
             note: complete
               ? `${unread} document(s) could not be read; their details are unknown.`
-              : `${unread} document(s) could not be read, so this may not be every document of the type. Say so.`,
+              : `${verified} ${unreadCount} kunde inte läsas och kan tillhöra typen.`,
           }
         : {}),
       documentsInRepository: resolved.length,
@@ -587,7 +595,7 @@ export class InventoryService {
         ? {
             documentType: args.documentType,
             matchedType,
-            ...(matchedType
+            ...(matchedType !== false
               ? {}
               : {
                   note: "No document has this type. documentTypes lists the types that exist; choose among them or tell the user.",

@@ -13,7 +13,7 @@ async function fetchRepositoryName(ctx: ToolContext, id: string): Promise<string
       path: "/api/v1/repositories/{repositoryId}",
       pathParams: { repositoryId: id },
     });
-    return typeof repo?.name === "string" ? repo.name : undefined;
+    return typeof repo?.name === "string" ? repo.name.trim() || undefined : undefined;
   } catch {
     return undefined;
   }
@@ -34,6 +34,7 @@ export function writeScopeReport(ctx: Pick<ToolContext, "config" | "writeScope">
       allowWrites: config.allowWrites,
       allowDeletes: config.allowDeletes,
       allowRepositoryDelete: config.allowRepositoryDelete,
+      allowUnknownRepositoryName: config.allowUnknownRepositoryName ?? false,
       requireLockBeforeWrite: config.requireLockBeforeWrite,
       unlockMode: config.unlockMode,
     },
@@ -65,7 +66,7 @@ export function registerScopeTools(server: McpServer, ctx: ToolContext): void {
       description:
         "Lock mutating MCP tools to one repositoryId for this modelM8 process. " +
         "Required before writes when requireLockBeforeWrite is enabled (default). " +
-        "create_repository auto-locks when unlocked. To switch repos, unlock first (operator policy).",
+        "create_repository auto-locks when unlocked. With a name deny list supply repositoryName if lookup fails, otherwise the lock fails with name_unknown unless explicitly overridden. Only the operator should unlock.",
       inputSchema: {
         repositoryId,
         repositoryName: z

@@ -43,6 +43,23 @@ function titleForLang(
   return t || undefined;
 }
 
+/** Bounded Levenshtein distance for title suggestions only. */
+function titleDistance(a: string, b: string) {
+  const x = a.slice(0, 160),
+    y = b.slice(0, 160);
+  const row = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= y.length; j++) {
+      const above = row[j];
+      row[j] = Math.min(above + 1, row[j - 1] + 1, diagonal + Number(x[i - 1] !== y[j - 1]));
+      diagonal = above;
+    }
+  }
+  return row[y.length];
+}
+
 /** Collect candidate titles for coverage matching (default + all languages). */
 export function collectModelTitles(
   model: { title?: string; titles?: Record<string, LocalizedTitle> },
@@ -74,10 +91,11 @@ export function collectModelTitles(
  * Default: any language title (fixes SV expected vs EN default after translation).
  */
 export function modelMatchesExpected(
-  model: { title?: string; titles?: Record<string, LocalizedTitle> },
-  exp: { code?: string; title?: string; titleContains?: string },
+  model: { uuid?: string; title?: string; titles?: Record<string, LocalizedTitle> },
+  exp: { modelId?: string; code?: string; title?: string; titleContains?: string },
   opts?: { languageId?: string; matchAnyLanguage?: boolean },
 ): boolean {
+  if (exp.modelId) return model.uuid === exp.modelId;
   const titles = collectModelTitles(model, opts).map((t) => t.toLowerCase());
   if (titles.length === 0) return false;
   if (exp.code) {
@@ -168,6 +186,9 @@ export class QualityService {
      */
     unchangedTitles?: string[];
   }) {
+    const original =
+      args.compareLanguageId ?? (await this.documents.defaultLanguageId(args.repositoryId));
+    const compareLanguageId = original !== args.languageId ? original : undefined;
     const max = args.maxResults ?? 500;
     const unchanged = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
     const unchangedProperNames: Array<{ uuid: string; title: string }> = [];
@@ -210,8 +231,8 @@ export class QualityService {
         } else if (entry?.translated !== true) {
           // false or omitted → GUI Translation status globe
           reason = "not-marked";
-        } else if (args.compareLanguageId) {
-          const other = titleForLang(s.titles, args.compareLanguageId);
+        } else if (compareLanguageId) {
+          const other = titleForLang(s.titles, compareLanguageId);
           if (other && title === other) {
             // Same string as primary → likely untranslated copy (EN left as EN on SV, etc.)
             reason = SWEDISH_CHARS.test(title)
@@ -247,7 +268,7 @@ export class QualityService {
     return {
       data: {
         languageId: args.languageId,
-        compareLanguageId: args.compareLanguageId,
+        compareLanguageId,
         total: items.length,
         byReason,
         symbols: items,
@@ -856,6 +877,7 @@ export class QualityService {
   async verifyProcessCoverage(args: {
     repositoryId: string;
     expected: Array<{
+      modelId?: string;
       code?: string;
       title?: string;
       titleContains?: string;
@@ -899,9 +921,24 @@ export class QualityService {
     const rows = args.expected.map((exp) => {
       const matches = models.filter((m) => modelMatchesExpected(m, exp, matchOpts));
       const covered = matches.length > 0;
+      const query = (exp.title || exp.titleContains || exp.code)?.trim().toLowerCase();
+      const nearest =
+        !covered && query
+          ? models
+              .flatMap((m) =>
+                collectModelTitles(m, matchOpts).map((title) => ({
+                  modelId: m.uuid,
+                  title,
+                  distance: titleDistance(query, title.toLowerCase()),
+                })),
+              )
+              .sort((a, b) => a.distance - b.distance)
+              .slice(0, 3)
+          : [];
       const reachableOk = !reachable || matches.some((m) => reachable.has(m.uuid));
       return {
         expected: exp,
+        ...(!covered ? { nearest } : {}),
         pass: covered && reachableOk,
         covered,
         reachableFromRoot: reachable ? reachableOk : undefined,
@@ -919,12 +956,13 @@ export class QualityService {
         rows,
         passCount,
         total: rows.length,
+        reachabilityChecked: Boolean(reachable),
         allPass: passCount === rows.length,
         matchAnyLanguage: args.matchAnyLanguage !== false && !args.languageId,
         languageId: args.languageId,
       },
       methodologyNotes: [
-        "Pass expected[] from your process register (code and/or titleContains). Does not parse documents.",
+        "Use expected[].modelId for stable identity, otherwise code, title or titleContains. Check nearest suggestions on misses. Does not parse documents.",
         "By default title/titleContains match ALL language titles (not only default title) — after EN translation SV register rows still match.",
         "Optional languageId pins match to that language; matchAnyLanguage:false + languageId for strict single-lang.",
         "Optional rootModelId checks navigation reachability via get_navigation_tree.",

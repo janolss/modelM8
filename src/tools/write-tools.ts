@@ -3,10 +3,10 @@ import * as z from "zod/v4";
 import { addDefaultContent } from "../domain/default-content.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
-import { completeRepository } from "../domain/repository-setup.js";
+import { completeRepository, listLanguages } from "../domain/repository-setup.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
 import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
-import { runTool } from "../util/tool-result.js";
+import { RecoveryError, runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
 import { strictTools } from "./strict.js";
@@ -127,7 +127,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     {
       description:
         "Create a new 2c8 repository with its languages and the description type Beskrivning/Description " +
-        "for every model and symbol, in one call. Use for sandboxes such as 'Utveckling MCP'. " +
+        "for every model and symbol, in one call. Inspect defaultContent.applied, failed, skipped and reason. On incomplete setup read structuredContent.repositoryId, languages and stage before retrying. Use for sandboxes such as 'Utveckling MCP'. " +
         "When write scope is unlocked and auto-lock is enabled, locks mutating tools to the new repositoryId.",
       inputSchema: {
         name: z.string().min(1),
@@ -190,6 +190,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             `Repository "${args.name}" was created but its id could not be read, so it is not complete.`,
           );
         }
+        let stage = "repositorySetup";
         let setup: Awaited<ReturnType<typeof completeRepository>> & {
           defaultContent?: Awaited<ReturnType<typeof addDefaultContent>>;
         };
@@ -197,6 +198,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
           setup = await ctx.writeScope.whileCreating(createdId, async () => {
             const done = await completeRepository(ctx.client, createdId, args.languages);
             if (args.defaultContent === false) return done;
+            stage = "defaultContent";
             const languages = done.languages.flatMap((language) =>
               language.uuid && language.name
                 ? [
@@ -222,9 +224,25 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             };
           });
         } catch (error) {
-          throw new Error(
-            `Repository "${args.name}" (${createdId}) was created but is not complete: ` +
-              (error instanceof Error ? error.message : String(error)),
+          const reason = error instanceof Error ? error.message : String(error);
+          const languages = await listLanguages(ctx.client, createdId).catch(() => null);
+          throw new RecoveryError(
+            `Repository "${args.name}" (${createdId}) was created but is not complete: ${reason}`,
+            {
+              repositoryId: createdId,
+              languages:
+                languages?.map(({ name, uuid, defaultLanguage }) => ({
+                  name,
+                  uuid,
+                  default: defaultLanguage === true,
+                })) ?? null,
+              stage,
+              reason,
+              defaultContent:
+                stage === "defaultContent"
+                  ? { applied: false, reason }
+                  : { applied: false, skipped: ["setup incomplete"] },
+            },
           );
         }
         let writeScope = ctx.writeScope.snapshot();
@@ -528,7 +546,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "delete_canvas_edge",
     {
       description:
-        "Delete canvas edge(s) by edgeId (corrective edit). Use to remove illegal activity→activity / BO→BO FLOW or wrong relations. edgeId from describe_process outgoing[].edgeId. Does NOT require TWO_C8_ALLOW_DELETES.",
+        "Corrective edit under TWO_C8_ALLOW_WRITES. Delete canvas edge(s) by edgeId (corrective edit). Use to remove illegal activity→activity / BO→BO FLOW or wrong relations. edgeId from describe_process outgoing[].edgeId. Does NOT require TWO_C8_ALLOW_DELETES.",
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -542,7 +560,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "delete_canvas_vertex",
     {
       description:
-        "Remove vertex/vertices from the model canvas (symbol stays in repo). Delete attached edges first if needed. Corrective edit — not the same as delete_model.",
+        "Corrective edit under TWO_C8_ALLOW_WRITES. Remove vertex/vertices from the model canvas (symbol stays in repo). Delete attached edges first if needed. Corrective edit — not the same as delete_model.",
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -649,7 +667,8 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
   server.registerTool(
     "delete_layer",
     {
-      description: "Delete a layer from a model by layerTypeId.",
+      description:
+        "Corrective edit under TWO_C8_ALLOW_WRITES. Delete a layer from a model by layerTypeId.",
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -912,7 +931,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "delete_breakdown",
     {
       description:
-        "Remove a broken-down-from link from a DETAIL model (not the model itself). Requires writes, not ALLOW_DELETES. Get breakdownId via get_breakdowns / get_navigation_tree.",
+        "Corrective edit under TWO_C8_ALLOW_WRITES. Remove a broken-down-from link from a DETAIL model (not the model itself). Requires writes, not ALLOW_DELETES. Get breakdownId via get_breakdowns / get_navigation_tree.",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Detail model that owns the breakdown link"),
@@ -1263,7 +1282,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "confirm_translations",
     {
       description:
-        "Mark existing titles as translated (translated:true) without changing text — symbols, models, and canvas edge labels (Ja/Nej etc.). Clears GUI globes ONLY. Does NOT translate: if secondary text is still English, use update_titles with real target-language strings first. Pass languageId (e.g. Swedish).",
+        "Mark existing titles as translated (translated:true) without changing text — symbols, models, and canvas edge labels (Ja/Nej etc.). Clears GUI globes ONLY. Does NOT translate: if secondary text is still English, use update_titles with real target-language strings first. Pass languageId (e.g. Swedish). Inspect data.identicalTitles among checked titles, null if no comparison was available.",
       inputSchema: {
         repositoryId,
         languageId,

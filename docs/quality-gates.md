@@ -2,6 +2,16 @@
 
 Use these after every model and before closing an area / IMS.
 
+| Source evidence | Build | Review with `review_process_model` |
+|---|---|---|
+| Steps within one process | Activities and business objects (BOs) | Omit `overviewKind` |
+| Handover between processes | Flow map with the same BO UUIDs as the details | `overviewKind: "flow"` and ordered `detailModelIds` |
+| Related areas without a handover | `threeBand` with process IDs in the relevant bands, no BO or FLOW | `overviewKind: "grouping"` and verify breakdowns separately. No detail I/O comparison. |
+
+`layoutMode` controls layout checks. A `threeBand` review without `overviewKind` warns. A grouping with BO or FLOW can fail with `grouping-has-flow`.
+
+For a flow map pass the same ordered `detailModelIds` to `describe_process_map` and `review_process_model`. Check `scopeChecks[].detailModelId` for the comparisons performed, require `scopeChecked: true` and `scopeOk: true`, and inspect `scopeViolations`. Missing or empty IDs yield `scopeChecked: false` and `scopeOk: null`. An explicit flow review without IDs fails.
+
 ## Always after a write
 
 1. `describe_process` or `describe_process_map`  
@@ -13,9 +23,9 @@ Activity performer checks require an explicit RACI_RESPONSIBLE edge between a pe
 
 ## Translations
 
-1. `update_titles` with the secondary language → sets `translated: true`  
-2. Or `confirm_translations(languageId)` for existing text (symbols, models, **edge labels**)  
-3. `list_untranslated_symbols` — should be empty (or only deliberate exceptions)
+1. Use `update_titles` with real target-language text. `confirm_translations` changes flags only. Its `data.identicalTitles` counts unchanged copies among scanned symbols, included model titles and edge labels. A null count means no comparison was available.
+2. Run `list_untranslated_symbols({repositoryId, languageId: secondaryId})`. The repository default is the comparison language unless overridden by `compareLanguageId`. Inspect identical copies and list intentional proper names in `unchangedTitles`.
+3. Check `review_process_model` → `translations` for model titles and edge labels. Check document URLs separately with `verify_document_links` across all languages.
 
 ## Navigation
 
@@ -27,7 +37,7 @@ Activity performer checks require an explicit RACI_RESPONSIBLE edge between a pe
 
 - `verify_handoffs` — same BO UUID on producer and consumer (`handoffs[]`, `contract[]`, and/or `autoDiscover.modelIds`). Title resolve requires an **exact** match (no first-search-hit fallback).  
 - `list_orphan_symbols` — canvas orphans (e.g. `titlePrefix: "ZZ_"`) before close-out  
-- `verify_process_coverage` — process-register rows → models (+ reachability from L0)
+- Q4 — run `verify_process_coverage({repositoryId, expected, rootModelId})`. A row's `modelId` takes precedence over names and survives renames. Otherwise check `matches[].modelType` for ambiguous titles. On misses, `nearest` suggests titles when search text is present. Suggestions never count as matches. Require `data.reachabilityChecked` and `data.rows[].reachableFromRoot`. Without the root, reachability is unchecked even after a separate navigation call.
 
 ## Document links
 
@@ -42,7 +52,7 @@ Activity performer checks require an explicit RACI_RESPONSIBLE edge between a pe
 | Gate | Requirement |
 |---|---|
 | Model | Review OK |
-| Area | Map scopeOk, breakdowns, area handoffs, translations, `verify_document_links` |
+| Area | Flow scope checked and OK or grouping verified, breakdowns, area handoffs, translations, `verify_document_links` |
 | Whole | Navigation tree, coverage, all handoffs, document links, final report |
 
 See also plan template Q1–Q5 in [templates/Create-2c8-IMS-Plan-Template.md](../templates/Create-2c8-IMS-Plan-Template.md).

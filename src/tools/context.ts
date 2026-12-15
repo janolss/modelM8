@@ -7,8 +7,10 @@ import type { ProcessWriter } from "../domain/process-writer.js";
 import type { QualityService } from "../domain/quality.js";
 import type { WriteScope } from "../domain/write-scope.js";
 import type { MethodologyPack } from "../methodology/loader.js";
+import type { ProposalStore } from "./propose-tools.js";
 
 export interface ToolContext {
+  proposals?: ProposalStore;
   client: TwoC8Client;
   pack: MethodologyPack;
   config: AppConfig;
