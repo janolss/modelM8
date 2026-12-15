@@ -98,7 +98,7 @@ describe("title-verb-form", () => {
     ];
     const out = titleFormChecks(pack, titles, "Svenska");
     expect(out.map((c) => c.objectType)).toEqual(["activity", "process"]);
-    expect(out[0]!.rule).toBe("title-verb-form");
-    expect(out[0]!.hint).toMatch(/infinitive/);
+    expect(out[0].rule).toBe("title-verb-form");
+    expect(out[0].hint).toMatch(/infinitive/);
   });
 });

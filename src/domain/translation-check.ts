@@ -93,7 +93,7 @@ export async function checkTranslations(
       { kind: "model", id: args.modelId, titles: args.model.titles },
       ...symbols.map((s, i) => ({
         kind: "symbol" as const,
-        id: symbolIds[i]!,
+        id: symbolIds[i],
         titles: s.titles as Record<string, LocalizedTitle> | undefined,
       })),
       ...(args.canvas.edges ?? []).flatMap((e) =>

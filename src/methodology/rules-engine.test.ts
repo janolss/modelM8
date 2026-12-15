@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { loadMethodologyPack } from "./loader.js";
 import {
   checkBusinessObjectValue,
@@ -188,7 +188,7 @@ describe("method checks work in English and read knowledge/", () => {
   it("takes title limits from knowledge", () => {
     const strict = {
       ...pack,
-      naming: { ...pack.naming!, titleForm: { activity: { target: "2", max: 2 } } },
+      naming: { ...pack.naming, titleForm: { activity: { target: "2", max: 2 } } },
     };
     expect(checkNaming(strict, "activity", "Registrera ny order").rule).toBe("title-length");
     expect(checkNaming(pack, "activity", "Registrera ny order").pass).toBe(true);
@@ -235,7 +235,8 @@ describe("source fidelity", () => {
     expect(SERVER_INSTRUCTIONS).toContain("0e. **Source fidelity");
     // The rule is for models made from documents; a direct request (chat) is its own source.
     expect(SERVER_INSTRUCTIONS).toMatch(/does NOT apply to a direct request from the user/);
-    const part = bundle.parts.find((p) => p.topic === "source-fidelity")!;
+    const part = bundle.parts.find((p) => p.topic === "source-fidelity");
+    assert.isDefined(part);
     expect(part.text).toMatch(/Applies when: Only when a model is made FROM a document/);
     expect(part.text).toMatch(/add the role Projektledare/);
   });

@@ -4,7 +4,7 @@ import { checkTranslations, translationFindings } from "./translation-check.js";
 
 const client = (symbols: Record<string, Record<string, { title: string }>>) =>
   ({
-    request: async (req: { path: string; pathParams?: Record<string, string> }) =>
+    request: async (req: { path: string; pathParams: { symbolId?: string } }) =>
       req.path.endsWith("/languages")
         ? {
             data: [
@@ -12,7 +12,7 @@ const client = (symbols: Record<string, Record<string, { title: string }>>) =>
               { uuid: "sv", name: "Svenska" },
             ],
           }
-        : { titles: symbols[req.pathParams!.symbolId!] },
+        : { titles: symbols[req.pathParams.symbolId ?? ""] },
   }) as unknown as TwoC8Client;
 
 const both = (en: string, sv: string) => ({ en: { title: en }, sv: { title: sv } });
@@ -81,10 +81,11 @@ it("checks every repository language, also beyond the first page", async () => {
     defaultLanguage: id === "en",
   }));
   const paged = {
-    request: async (req: { path: string; query?: { startAt: number } }) =>
-      req.path.endsWith("/languages")
-        ? { data: languages.slice(req.query!.startAt, req.query!.startAt + 2), total: 3 }
-        : { titles: {} },
+    request: async (req: { path: string; query?: { startAt: number } }) => {
+      if (!req.path.endsWith("/languages")) return { titles: {} };
+      const start = req.query?.startAt ?? 0;
+      return { data: languages.slice(start, start + 2), total: 3 };
+    },
   } as unknown as TwoC8Client;
   const check = await checkTranslations(paged, {
     repositoryId: "r",

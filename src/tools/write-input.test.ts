@@ -31,7 +31,7 @@ async function connect(allowWrites = true) {
   await Promise.all([server.connect(a), client.connect(b)]);
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args });
-    const text = (result.content as Array<{ text: string }>)[0]!.text;
+    const text = (result.content as Array<{ text: string }>)[0].text;
     return { isError: result.isError === true, text };
   };
   return { call, writer, client };
@@ -61,7 +61,7 @@ describe("a write receives everything the caller meant it to", () => {
       proposalId: proposed.proposalId,
     });
     expect(applied.isError).toBe(false);
-    const sent = writer.applyProposal.mock.calls[0]![0].proposal;
+    const sent = writer.applyProposal.mock.calls[0][0].proposal;
     expect(sent.activities[0].usedBy).toContain("Cinode CRM");
     expect(sent.activities[0].performers).toContain("Säljare");
   });
@@ -78,7 +78,7 @@ describe("a write receives everything the caller meant it to", () => {
       proposal: proposed,
     });
     expect(applied.isError, applied.text).toBe(false);
-    expect(writer.applyProposal.mock.calls[0]![0].proposal.secondaryOutputs).toEqual([
+    expect(writer.applyProposal.mock.calls[0][0].proposal.secondaryOutputs).toEqual([
       "Mötesanteckningar",
     ]);
   });

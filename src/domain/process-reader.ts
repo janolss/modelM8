@@ -701,13 +701,14 @@ export class ProcessReader {
         .filter((f) => f.language === language)
         .map((f) => ({ title: f.title, objectType: normType(f.objectType) }));
       const checks = titleFormChecks(this.pack(), titles, language);
-      if (!checks.length) continue;
+      const [first] = checks;
+      if (!first) continue;
       out.push({
         id: "title-verb-form",
         severity: "warning",
         category: "naming",
         message: `${checks.length} process or activity title(s) in ${language} do not start with an infinitive verb (noun or imperative): ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
-        suggestion: checks[0]!.hint.replace(/\s+/g, " "),
+        suggestion: first.hint.replace(/\s+/g, " "),
         titles: checks.map((c) => c.title),
       });
     }
@@ -762,7 +763,7 @@ export class ProcessReader {
 
     const suspects = titles.filter((title) => {
       const folded = fold(title);
-      return verbs.has(folded.split(" ")[0]!) || others.has(folded);
+      return verbs.has(folded.split(" ")[0]) || others.has(folded);
     });
     const findings = unread ? [unread] : [];
     if (suspects.length) {

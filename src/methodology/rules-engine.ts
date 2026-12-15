@@ -268,8 +268,8 @@ const ENGLISH_IRREGULAR: Record<string, string> = {
 
 /** 'Assess' → assessed; 'Prepare' → prepared; 'Plan' → planned; 'Verify' → verified; 'Send' → sent. */
 function englishParticiples(verb: string): string[] {
-  const out = [verb + "ed"];
-  if (verb.endsWith("e")) out.push(verb + "d");
+  const out = [`${verb}ed`];
+  if (verb.endsWith("e")) out.push(`${verb}d`);
   if (/[^aeiou]y$/.test(verb)) out.push(`${verb.slice(0, -1)}ied`);
   if (/[^aeiou][aeiou][^aeiouwxy]$/.test(verb)) out.push(`${verb}${verb.slice(-1)}ed`);
   if (ENGLISH_IRREGULAR[verb]) out.push(ENGLISH_IRREGULAR[verb]);
@@ -1088,7 +1088,7 @@ export function foreignTitleLanguage(
   const markers = (def: LanguageDef) =>
     words.filter((w) => (def.functionWords ?? []).includes(w)).length +
     (def.letters
-      ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters!.includes(c)).length
+      ? [...plainTitle(title).toLowerCase()].filter((c) => def.letters?.includes(c)).length
       : 0);
   if (markers(own) > 0) return undefined;
   for (const [key, def] of Object.entries(defs)) {

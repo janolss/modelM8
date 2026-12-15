@@ -165,8 +165,8 @@ function optionTexts(types: DescriptionType[], languageId: string): Map<string, 
       for (const [, key, value] of (title?.refinement ?? "").matchAll(
         /<key-column>([^<]+)<\/key-column>\s*<value-column>([^<]+)<\/value-column>/g,
       )) {
-        const id = key!.trim().toLowerCase();
-        if (!texts.has(id)) texts.set(id, htmlText(value!));
+        const id = key.trim().toLowerCase();
+        if (!texts.has(id)) texts.set(id, htmlText(value));
       }
     }
   }
@@ -259,8 +259,9 @@ function fitInventory<T extends { items: Row[]; shortened: string[] }>(result: T
 }
 
 function clipFields(row: Row, limit: number): void {
-  for (const [name, value] of Object.entries(row.fields ?? {})) {
-    if (value.length > limit) row.fields![name] = `${value.slice(0, limit)}… [shortened]`;
+  if (!row.fields) return;
+  for (const [name, value] of Object.entries(row.fields)) {
+    if (value.length > limit) row.fields[name] = `${value.slice(0, limit)}… [shortened]`;
   }
 }
 
@@ -345,15 +346,14 @@ export class InventoryService {
     for (const item of [...symbols, ...models]) {
       if (item.uuid) names.set(item.uuid.toLowerCase(), titleIn(item.titles as Titles, languageId));
     }
-    const typeNames = new Map(
-      descriptionTypes.map((t) => [t.uuid ?? "", titleIn(t.titles, languageId) || (t.uuid ?? "")]),
-    );
-    const fieldTypes = new Map(
-      descriptionTypes.map((t) => [
-        typeNames.get(t.uuid ?? "")!,
-        { dataType: t.dataType, inputType: t.inputType },
-      ]),
-    );
+    const typeNames = new Map<string, string>();
+    const fieldTypes = new Map<string, { dataType?: string; inputType?: string }>();
+    for (const type of descriptionTypes) {
+      const id = type.uuid ?? "";
+      const name = titleIn(type.titles, languageId) || id;
+      typeNames.set(id, name);
+      fieldTypes.set(name, { dataType: type.dataType, inputType: type.inputType });
+    }
     const fieldsOf = async (path: string, ids: Record<string, string>) => {
       const descriptions = await everyPage<{
         descriptionType?: string;
@@ -460,7 +460,7 @@ export class InventoryService {
       ]),
     );
     await mapWithConcurrency(
-      models.filter((m) => m.uuid),
+      models.filter((m): m is ModelRow & { uuid: string } => Boolean(m.uuid)),
       CONCURRENCY,
       async (model) => {
         const canvas = await this.client.request<{
@@ -468,7 +468,7 @@ export class InventoryService {
           edges?: Array<{ edgeType?: string; fromVertex?: string; toVertex?: string }>;
         }>({
           path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: { repositoryId, modelId: model.uuid! },
+          pathParams: { repositoryId, modelId: model.uuid },
         });
         const modelTitle = titleIn(model.titles, languageId);
         const vertices = new Map(
@@ -497,7 +497,8 @@ export class InventoryService {
       },
     );
     for (const row of items) {
-      const entry = wanted.get(row.id)!;
+      const entry = wanted.get(row.id);
+      if (!entry) continue;
       row.models = [...entry.models].toSorted((a, b) => a.localeCompare(b, "sv"));
       row.connections = [...entry.links.keys()].toSorted().map((key) => entry.links.get(key));
     }
