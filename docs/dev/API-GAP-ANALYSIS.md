@@ -4,7 +4,7 @@ Comparison between the OpenAPI schema from
 `https://your-server.example/mt-backend/api/v1/openapi.json`
 (MT backend REST API) and the MCP tools exposed by **modelM8**.
 
-Historical baseline: MCP inventory dated **2026-12-14** (4.2.0), OpenAPI comparison dated **2026-12-03** (3.0.0, OpenAPI 3.0.1, info.version 1.0.0). The generated main column includes **Unreleased** changes such as `process-or-activity`.
+Historical baseline: MCP inventory dated **2026-12-16** (5.0.0), OpenAPI comparison dated **2026-12-03** (3.0.0, OpenAPI 3.0.1, info.version 1.0.0).
 
 3.0.0 closed the gaps listed in [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) and removed the 2c8 Lite draft flow. The operations modelM8 may call are checked by `src/openapi-coverage.test.ts` against [openapi-operations.txt](openapi-operations.txt).
 

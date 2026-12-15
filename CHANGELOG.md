@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-16
+
 ### Breaking
 
 - With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking now fails with `name_unknown` if neither 2c8 nor the caller provides a name. Set `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` only to restore the previous fallback. Explicit name and ID denials still apply.
@@ -328,7 +330,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v5.0.0...HEAD
+[5.0.0]: https://github.com/janolss/modelM8/compare/v4.2.0...v5.0.0
 [4.2.0]: https://github.com/janolss/modelM8/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/janolss/modelM8/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0
