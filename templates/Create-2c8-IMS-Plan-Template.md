@@ -341,7 +341,7 @@ For a grouping, link each member and verify navigation. The following scope and 
 | **Q1** | Every model | `review_process_model` 0 errors / exception; flow maps with detail IDs, groupings with `overviewKind: "grouping"` |
 | **Q2** | Detail | **Spot-check + risk-based** (new areas, vägval, handoffs). Activity descriptions: if source material exists → filled per `descriptionGuidance`; if no source material → empty (not invented). Full line-by-line only if budgeted. |
 | **Q3** | Area | flow scopeChecked and scopeOk or grouping reviewed; breakdowns; `list_untranslated_symbols` empty; handoffs for the area; **`verify_document_links`** (all languages) `allPass` after area `link_document`; §10.4 checklist |
-| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage({repositoryId, expected, rootModelId})` (check `data.reachabilityChecked`, each row’s `reachableFromRoot`, `matches[].modelType` and any `nearest` suggestions) + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) + `list_orphan_symbols` + `list_untranslated_symbols` |
+| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage({repositoryId, expected, rootModelId})` (add `failingOnly: true` for a long register; check `data.reachabilityChecked`, each row’s `reachableFromRoot`, `matches[].modelType` and any `nearest` suggestions) + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) + `list_orphan_symbols` + `list_untranslated_symbols` |
 | **Q5** | Phase 7 | SOURCE-MAP complete |
 
 ### 10.3 Approved exceptions (log)

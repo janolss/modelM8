@@ -354,7 +354,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-consolidation",
     activities: ["review"],
-    text: `- Consolidation: get_navigation_tree + verify_process_coverage + verify_handoffs (contract / autoDiscover) + verify_document_links (all languages)
+    text: `- Consolidation: get_navigation_tree + verify_process_coverage (failingOnly:true returns only failing rows on a long register) + verify_handoffs (contract / autoDiscover) + verify_document_links (all languages)
 
 `,
   },

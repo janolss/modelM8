@@ -134,6 +134,12 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
           )
           .min(1),
         rootModelId: uuid.optional(),
+        failingOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            "Return only the rows that fail; passCount, total and allPass still count every row. Use for a long register so the answer stays short.",
+          ),
         languageId: uuid
           .optional()
           .describe(

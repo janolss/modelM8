@@ -924,6 +924,11 @@ export class QualityService {
      * and every titles[lang].title. Set false + languageId to pin one language.
      */
     matchAnyLanguage?: boolean;
+    /**
+     * Return only the rows that fail. passCount, total and allPass still cover every row,
+     * so a long register does not fill the caller's context with rows that passed.
+     */
+    failingOnly?: boolean;
   }) {
     const models = await this.listAllModels(args.repositoryId);
     let reachable: Set<string> | undefined;
@@ -1018,7 +1023,15 @@ export class QualityService {
     return fitCoverage({
       data: {
         ...(nearestOmitted ? { nearestOmitted } : {}),
-        rows,
+        rows: args.failingOnly ? rows.filter((r) => !r.pass) : rows,
+        ...(args.failingOnly
+          ? {
+              failingOnly: true,
+              // The models every row matched, so a caller can still tell which models the
+              // register is covered by without the rows that passed.
+              matchedModelIds: [...new Set(rows.flatMap((r) => r.matches.map((m) => m.modelId)))],
+            }
+          : {}),
         passCount,
         total: rows.length,
         reachabilityChecked: Boolean(reachable),

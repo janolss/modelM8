@@ -95,6 +95,21 @@ it("binds by ID across renames and suggests near titles only on misses", async (
   expect(checked.data.reachabilityChecked).toBe(true);
   expect(checked.data.rows.map((row) => row.reachableFromRoot)).toEqual([true, false]);
 });
+it("returns only failing coverage rows on request and still counts every row", async () => {
+  const q = new QualityService({} as never, {} as never, {} as never);
+  vi.spyOn(q, "listAllModels").mockResolvedValue([
+    { uuid: "1", title: "Sale" },
+    { uuid: "2", title: "Order" },
+  ]);
+  const { data } = await q.verifyProcessCoverage({
+    repositoryId: "r",
+    failingOnly: true,
+    expected: [{ title: "Sale" }, { title: "Order" }, { title: "Billing" }],
+  });
+  expect(data.rows.map((row) => row.expected.title)).toEqual(["Billing"]);
+  expect(data).toMatchObject({ passCount: 2, total: 3, allPass: false, failingOnly: true });
+  expect(data.matchedModelIds).toEqual(["1", "2"]);
+});
 it("compares confirmed copies against the default language for symbols, models and edges", async () => {
   const titles = { sv: { title: "Test" }, en: { title: "Test", translated: true } };
   const client = {
