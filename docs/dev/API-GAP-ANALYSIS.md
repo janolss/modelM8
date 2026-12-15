@@ -15,14 +15,14 @@ The saved specification has 214 operations across 128 paths. Run `npm run docs:c
 <!-- counts:start -->
 | Metric | Historical baseline | Main (generated) |
 |---|---:|---:|
-| Registered MCP tools (all gates) | 135 | 135 |
-| Read-only tools | 77 | 77 |
+| Registered MCP tools (all gates) | 135 | 138 |
+| Read-only tools | 77 | 78 |
 | MCP prompts | 5 | 5 |
 | Resources (methodology + diagnostic) | 29 (28 + 1) | 30 (29 + 1) |
 | Knowledge object types / model types / rules | 19 / 14 / 14 | 19 / 14 / 15 |
 | Internal operations (unique method/path pairs) | — | 106 |
 | Static matches in OpenAPI | 101 (GET 50, POST 24, PATCH 13, DELETE 13, PUT 1) | 105 (GET 52, POST 26, PATCH 13, DELETE 13, PUT 1) |
-| Static call sites | — | 179 |
+| Static call sites | — | 181 |
 <!-- counts:end -->
 
 Registered tools are measured through MCP. Internal operations count distinct normalized HTTP method and path pairs found in request objects with literal or locally resolved paths. Static matches are the subset present in the saved specification. Multiple call sites may use the same operation. The scan includes unregistered code and cannot establish runtime reachability or detect every dynamically constructed request. The documented exception below explains the difference.

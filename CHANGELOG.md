@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reviews — distinguish flow maps and groupings, expose `scopeChecked` and `reachabilityChecked`, bind coverage by model ID, suggest nearby titles, compare against the default language and warn about other model types.
 - Recovery — failed model cleanup and incomplete repository setup return structured identifiers when known. Usage searches report `stoppedBy` on truncation.
 - Document proposals — accept `documentText` as an alias for `text`, reject bare paths and URLs, and guide process selection and source checks in the MCP prompt.
+- Duplicates — `find_duplicate_objects` finds roles, applications, document objects and MT document links that share a name in any language. `merge_duplicate_objects` and `merge_duplicate_documents` replace the duplicates by one kept id on every model and symbol.
 - Coverage — `verify_process_coverage` accepts `failingOnly` to return only failing rows while `passCount`, `total` and `allPass` still count every row.
 - Inventory — `npm run docs:counts` measures MCP registrations and OpenAPI matches, including HTTP methods supplied through constants.
 

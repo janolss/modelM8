@@ -43,6 +43,14 @@ If the default language lookup fails, both tools report `data.comparisonUnavaila
 
 For large registers, `nearest` is optional. The server limits title suggestions to at most ten unmatched rows per request and drops suggestions before shortening the list of results. `data.nearestOmitted` counts rows without suggestions because of these limits. If `data.rowsOmitted` is present, repeat the check in smaller batches for the remaining rows. Totals and pass status cover the entire register.
 
+## Duplicates
+
+- **`find_duplicate_objects`** — final check. Reports roles, applications and document objects (`objectTypes` can name others) and MT document links that have the **same name in any language** (case, spacing and a trailing full stop ignored). A pair that matches in Swedish but not in English is reported too. Each group lists the titles per language, where each member is placed, and a suggested object to keep. `ok: false` while any group exists.
+- **`merge_duplicate_objects`** — the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. It refuses before any change if a vertex has breakdowns or a model cannot be read. A model that already showed the kept object now shows it twice.
+- **`merge_duplicate_documents`** — every symbol that has a duplicate MT document gets the kept document instead.
+- `deleteDuplicates: true` deletes the duplicates afterwards when nothing failed; it needs `TWO_C8_ALLOW_DELETES=true`. Without it the duplicates remain, placed nowhere.
+- Check `sharedNames` before merging: a shared name is not proof of the same meaning. Run the check again after merging until `ok: true`.
+
 ## Document links
 
 - **`verify_document_links`** — after mass `link_document` / Q3–Q5: resolved links must be absolute `https://` or `file:///…`  
@@ -57,6 +65,6 @@ For large registers, `nearest` is optional. The server limits title suggestions 
 |---|---|
 | Model | Review OK |
 | Area | Flow scope checked and OK or grouping verified, breakdowns, area handoffs, translations, `verify_document_links` |
-| Whole | Navigation tree, coverage, all handoffs, document links, final report |
+| Whole | Navigation tree, coverage, all handoffs, document links, no duplicates (`find_duplicate_objects` ok), final report |
 
 See also plan template Q1–Q5 in [templates/Create-2c8-IMS-Plan-Template.md](../templates/Create-2c8-IMS-Plan-Template.md).

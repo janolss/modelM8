@@ -157,6 +157,24 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
   );
 
   server.registerTool(
+    "find_duplicate_objects",
+    {
+      description:
+        "Final check: find objects and document links that have the same name. Compares roles, applications and document objects (objectTypes can name others, e.g. BUSINESS_OBJECT) and MT document links, in EVERY language: two objects are a pair when they share a name in any one language (case and spacing ignored). Reports each group with the titles per language, where each member is placed (models, vertices) and a suggested object to keep. Read-only. ok=false while any group exists: merge each group with merge_duplicate_objects / merge_duplicate_documents, then run this again until ok=true. A shared name is not proof of the same meaning: look at sharedNames before merging.",
+      inputSchema: {
+        repositoryId,
+        objectTypes: z
+          .array(z.string())
+          .optional()
+          .describe("Default: role, application, core_document (document object)"),
+        includeObjects: z.boolean().optional().describe("Default true"),
+        includeDocumentLinks: z.boolean().optional().describe("Default true: MT document links"),
+      },
+    },
+    async (args) => runTool(() => ctx.duplicates.findDuplicateObjects(args)),
+  );
+
+  server.registerTool(
     "verify_document_links",
     {
       description:

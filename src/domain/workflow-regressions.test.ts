@@ -14,6 +14,7 @@ function services(request: (args: { path: string; method?: string }) => Promise<
   return {
     reader,
     quality: new QualityService(client, reader, new DocumentsService(client)),
+    duplicates: {} as never,
     writer: new ProcessWriter(client, loadMethodologyPack()),
   };
 }

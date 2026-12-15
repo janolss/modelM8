@@ -250,7 +250,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-25",
     activities: ["review"],
-    text: `25. Quality gates (large builds): **verify_handoffs** (contract[] and/or autoDiscover.modelIds) for shared BO UUIDs; **list_orphan_symbols** (e.g. titlePrefix ZZ_) before area close; **get_navigation_tree** for L0→… and missing upward links (prefer over get_breakdowns on overviews); **verify_process_coverage** with rootModelId for reachability and expected[].modelId when known. Check data.reachabilityChecked and nearest suggestions for unmatched register rows (matches **all** language titles by default — SV expected still hits after EN translation); **verify_document_links** after mass link_document / Q3–Q5 (checks **all** repo languages by default — absolute https/file:/// only); **create_document_type** / **create_description_type** / **create_document_root** before mass link_document when types/roots are empty or a shared DOC_BASE_URL/SOURCE_DIR folder exists.
+    text: `25. Quality gates (large builds): **verify_handoffs** (contract[] and/or autoDiscover.modelIds) for shared BO UUIDs; **list_orphan_symbols** (e.g. titlePrefix ZZ_) before area close; **get_navigation_tree** for L0→… and missing upward links (prefer over get_breakdowns on overviews); **verify_process_coverage** with rootModelId for reachability and expected[].modelId when known. Check data.reachabilityChecked and nearest suggestions for unmatched register rows (matches **all** language titles by default — SV expected still hits after EN translation); **verify_document_links** after mass link_document / Q3–Q5 (checks **all** repo languages by default — absolute https/file:/// only); **find_duplicate_objects** as a final check (roles, applications, document objects and document links that share a name in ANY language) and **merge_duplicate_objects** / **merge_duplicate_documents** to replace each duplicate by one kept id on every model and symbol, then run the check again until ok; **create_document_type** / **create_description_type** / **create_document_root** before mass link_document when types/roots are empty or a shared DOC_BASE_URL/SOURCE_DIR folder exists.
 `,
   },
   {
@@ -348,7 +348,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-close-area",
     activities: ["review"],
-    text: `- Close an area: review_process_model → list_untranslated_symbols → list_orphan_symbols → link_breakdown → verify_handoffs(contract|autoDiscover) → verify_document_links (omit languageId = all langs) → update STATE
+    text: `- Close an area: review_process_model → list_untranslated_symbols → list_orphan_symbols → link_breakdown → verify_handoffs(contract|autoDiscover) → verify_document_links (omit languageId = all langs) → find_duplicate_objects (merge, then check again) → update STATE
 `,
   },
   {

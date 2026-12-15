@@ -4,21 +4,21 @@
       "allowWrites": false,
       "allowDeletes": false,
       "allowRepositoryDelete": false,
-      "tools": 77,
+      "tools": 78,
       "removals": []
     },
     {
       "allowWrites": false,
       "allowDeletes": false,
       "allowRepositoryDelete": true,
-      "tools": 77,
+      "tools": 78,
       "removals": []
     },
     {
       "allowWrites": false,
       "allowDeletes": true,
       "allowRepositoryDelete": false,
-      "tools": 89,
+      "tools": 90,
       "removals": [
         "delete_description_type",
         "delete_document_root",
@@ -35,7 +35,7 @@
       "allowWrites": false,
       "allowDeletes": true,
       "allowRepositoryDelete": true,
-      "tools": 90,
+      "tools": 91,
       "removals": [
         "delete_description_type",
         "delete_document_root",
@@ -53,7 +53,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": false,
-      "tools": 125,
+      "tools": 128,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -65,7 +65,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": true,
-      "tools": 125,
+      "tools": 128,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -77,7 +77,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": false,
-      "tools": 134,
+      "tools": 137,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -98,7 +98,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": true,
-      "tools": 135,
+      "tools": 138,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -123,10 +123,10 @@
   "rules": 15,
   "objectTypes": 19,
   "modelTypes": 14,
-  "registeredTools": 135,
+  "registeredTools": 138,
   "internalOperations": 106,
   "staticMatches": 105,
-  "callSites": 179,
+  "callSites": 181,
   "methods": {
     "GET": 52,
     "POST": 26,
