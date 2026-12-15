@@ -1282,7 +1282,7 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "confirm_translations",
     {
       description:
-        "Mark existing titles as translated (translated:true) without changing text — symbols, models, and canvas edge labels (Ja/Nej etc.). Clears GUI globes ONLY. Does NOT translate: if secondary text is still English, use update_titles with real target-language strings first. Pass languageId (e.g. Swedish). Inspect data.identicalTitles among checked titles, null if no comparison was available.",
+        "Mark existing titles as translated (translated:true) without changing text — symbols, models, and canvas edge labels (Ja/Nej etc.). Clears GUI globes ONLY. Does NOT translate: if secondary text is still English, use update_titles with real target-language strings first. Pass languageId (e.g. Swedish). Inspect data.identicalTitles among checked titles, null if no comparison was available. A failed default-language lookup sets data.comparisonUnavailable and does not prevent confirmation.",
       inputSchema: {
         repositoryId,
         languageId,

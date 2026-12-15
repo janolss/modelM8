@@ -9,7 +9,7 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
     "list_untranslated_symbols",
     {
       description:
-        "List symbols missing or not marked translated for a languageId. Reasons: missing, not-marked (globe), same-as-compare (identical to compareLanguageId — needs real update_titles, not confirm_translations alone), same-as-compare-with-swedish-chars. Secondary languages are compared to the repository default unless compareLanguageId is supplied.",
+        "List symbols missing or not marked translated for a languageId. Reasons: missing, not-marked (globe), same-as-compare (identical to compareLanguageId — needs real update_titles, not confirm_translations alone), same-as-compare-with-swedish-chars. Secondary languages are compared to the repository default unless compareLanguageId is supplied. If comparisonUnavailable is true, only titles and confirmation flags were checked.",
       inputSchema: {
         repositoryId,
         languageId: uuid.describe("Language to check (e.g. secondary / Swedish)"),
@@ -120,7 +120,7 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
     "verify_process_coverage",
     {
       description:
-        "Bind expected rows by modelId when known, otherwise code / title / titleContains. Inspect nearest titles on misses and data.reachabilityChecked (requires rootModelId). Title matching defaults to ALL language titles (not only default) — after EN translation SV register rows still match. Optional languageId pins one language; matchAnyLanguage:false + languageId for strict. Optional rootModelId checks reachability via get_navigation_tree. Agent supplies expected[] from the register — tool does not parse documents.",
+        "Bind expected rows by modelId when known, otherwise code / title / titleContains. Suggestions are optional. Inspect nearestOmitted and rowsOmitted, retry omitted rows in smaller batches. Check data.reachabilityChecked (requires rootModelId). Title matching defaults to ALL language titles (not only default) — after EN translation SV register rows still match. Optional languageId pins one language; matchAnyLanguage:false + languageId for strict. Optional rootModelId checks reachability via get_navigation_tree. Agent supplies expected[] from the register — tool does not parse documents.",
       inputSchema: {
         repositoryId,
         expected: z

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Scope checks exclude independent threeBand core peers. Coverage preserves totals on large registers and bounds work on title suggestions.
+- Translation checks honor declared names containing Swedish letters. If the default language is unavailable, title and flag operations still work and report the missing comparison.
 - A practice that describes work in running text, without listed steps, is a process: `process-or-activity` and `document-to-model` say so.
 
 ### Added

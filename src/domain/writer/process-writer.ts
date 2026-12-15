@@ -817,7 +817,7 @@ export class ProcessWriter {
       error?: string;
       skipped?: string;
     }> = [];
-    const original = await this.defaultLanguageId(args.repositoryId);
+    const original = await this.defaultLanguageId(args.repositoryId).catch(() => undefined);
     const compareLanguageId = original !== args.languageId ? original : undefined;
     let identicalTitles = 0;
     function countCopy(titles?: Record<string, { title?: string }>) {
@@ -1084,6 +1084,7 @@ export class ProcessWriter {
         languageId: args.languageId,
         confirmed,
         compareLanguageId,
+        ...(!original ? { comparisonUnavailable: true } : {}),
         identicalTitles: compareLanguageId ? identicalTitles : null,
         alreadyTrue: already,
         failed,

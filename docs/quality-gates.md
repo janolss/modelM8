@@ -10,7 +10,7 @@ Use these after every model and before closing an area / IMS.
 
 `layoutMode` controls layout checks. A `threeBand` review without `overviewKind` warns. A grouping with BO or FLOW can fail with `grouping-has-flow`.
 
-For a flow map pass the same ordered `detailModelIds` to `describe_process_map` and `review_process_model`. Check `scopeChecks[].detailModelId` for the comparisons performed, require `scopeChecked: true` and `scopeOk: true`, and inspect `scopeViolations`. Missing or empty IDs yield `scopeChecked: false` and `scopeOk: null`. An explicit flow review without IDs fails.
+For a mixed `threeBand` map include only processes connected to the FLOW spine in the scope comparison. Check independent core peers through their breakdowns. For a flow map pass the same ordered `detailModelIds` to `describe_process_map` and `review_process_model`. Check `scopeChecks[].detailModelId` for the comparisons performed, require `scopeChecked: true` and `scopeOk: true`, and inspect `scopeViolations`. Missing or empty IDs yield `scopeChecked: false` and `scopeOk: null`. An explicit flow review without IDs fails.
 
 ## Always after a write
 
@@ -27,6 +27,8 @@ Activity performer checks require an explicit RACI_RESPONSIBLE edge between a pe
 2. Run `list_untranslated_symbols({repositoryId, languageId: secondaryId})`. The repository default is the comparison language unless overridden by `compareLanguageId`. Inspect identical copies and list intentional proper names in `unchangedTitles`.
 3. Check `review_process_model` → `translations` for model titles and edge labels. Check document URLs separately with `verify_document_links` across all languages.
 
+If the default language lookup fails, both tools report `data.comparisonUnavailable: true`. Missing titles and confirmation flags can still be checked. Confirmation still updates flags but returns `identicalTitles: null`. Retry the comparison with an explicit `compareLanguageId` in `list_untranslated_symbols` before signing off.
+
 ## Navigation
 
 - `link_breakdown` immediately after creating a detail/overview under a parent  
@@ -38,6 +40,8 @@ Activity performer checks require an explicit RACI_RESPONSIBLE edge between a pe
 - `verify_handoffs` — same BO UUID on producer and consumer (`handoffs[]`, `contract[]`, and/or `autoDiscover.modelIds`). Title resolve requires an **exact** match (no first-search-hit fallback).  
 - `list_orphan_symbols` — canvas orphans (e.g. `titlePrefix: "ZZ_"`) before close-out  
 - Q4 — run `verify_process_coverage({repositoryId, expected, rootModelId})`. A row's `modelId` takes precedence over names and survives renames. Otherwise check `matches[].modelType` for ambiguous titles. On misses, `nearest` suggests titles when search text is present. Suggestions never count as matches. Require `data.reachabilityChecked` and `data.rows[].reachableFromRoot`. Without the root, reachability is unchecked even after a separate navigation call.
+
+For large registers, `nearest` is optional. The server limits title suggestions to at most ten unmatched rows per request and drops suggestions before shortening the list of results. `data.nearestOmitted` counts rows without suggestions because of these limits. If `data.rowsOmitted` is present, repeat the check in smaller batches for the remaining rows. Totals and pass status cover the entire register.
 
 ## Document links
 

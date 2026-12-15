@@ -961,6 +961,11 @@ export class ProcessReader {
     let scopeChecks: Array<Record<string, unknown>> = [];
     if (args.detailModelIds?.length) {
       const detailModelIds = args.detailModelIds;
+      // threeBand can place independent core peers beside the FLOW spine.
+      // Keep them in the description, but never consume a detail ID for them.
+      // A one-sided FLOW connection still requires validation.
+      const linked = mainProcesses.filter((p) => p.inputs?.length || p.outputs?.length);
+      const scoped = linked.length && !inferPeerRows ? linked : mainProcesses;
       if (inferPeerRows) {
         // Match each chevron to its own detail (Y then X order) — not linear handoff chain
         const orderedPeers = mainProcesses.toSorted(
@@ -1028,7 +1033,7 @@ export class ProcessReader {
           });
         }
       } else {
-        const orderedProcesses = mainProcesses.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
+        const orderedProcesses = scoped.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
         const chainForValidation: Array<{
           kind: "businessObject" | "process";
           title: string;
@@ -1037,12 +1042,13 @@ export class ProcessReader {
         }> = [];
         for (const s of spine) {
           if (PROCESS_OBJECT_TYPES.has(normType(s.objectType))) {
-            const idx = orderedProcesses.findIndex((p) => p.vertexId === s.vertexId);
+            const idx = orderedProcesses.indexOf(s);
+            if (idx < 0) continue;
             chainForValidation.push({
               kind: "process",
               title: s.title ?? "",
               symbolId: s.symbolId,
-              detailModelId: idx >= 0 ? args.detailModelIds[idx] : undefined,
+              detailModelId: detailModelIds[idx],
             });
           } else {
             chainForValidation.push({
@@ -1060,8 +1066,8 @@ export class ProcessReader {
         scopeViolations = validation.errors;
       }
       const compared = scopeChecks.filter((c) => c.detailModelId).length;
-      if (!compared || compared !== detailModelIds.length || compared !== mainProcesses.length)
-        scopeViolations.push("Provide one detailModelId per process on the map.");
+      if (!compared || compared !== detailModelIds.length || compared !== scoped.length)
+        scopeViolations.push("Provide one detailModelId per process on FLOW.");
       if (scopeViolations.length) {
         summaryLines.push("SCOPE-AVVIKELSER:");
         for (const e of scopeViolations) {
