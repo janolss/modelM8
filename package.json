@@ -1,6 +1,6 @@
 {
   "name": "modelm8",
-  "version": "4.2.0",
+  "version": "5.0.0",
   "description": "modelM8 — methodology-driven MCP server for consuming and creating 2c8 process models",
   "type": "module",
   "main": "dist/index.js",
@@ -26,7 +26,8 @@
     "test:watch": "vitest",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "ci": "npm run typecheck && npm run lint && npm run test"
+    "ci": "npm run typecheck && npm run lint && npm run test",
+    "docs:counts": "node --import tsx scripts/docs-counts.mjs"
   },
   "repository": {
     "type": "git",
@@ -63,6 +64,7 @@
     "@types/hyphen": "^1.14.0",
     "@types/node": "^26.6.12",
     "@types/pdf-parse": "^1.1.5",
+    "rolldown": "^1.5.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"

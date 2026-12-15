@@ -76,7 +76,7 @@ type Page<T> = { data?: T[] } | T[];
 
 const rows = <T>(page: Page<T>): T[] => (Array.isArray(page) ? page : (page.data ?? []));
 
-async function listLanguages(client: TwoC8Client, repositoryId: string) {
+export async function listLanguages(client: TwoC8Client, repositoryId: string) {
   return rows(
     await client.request<Page<Language>>({
       path: "/api/v1/repositories/{repositoryId}/languages",

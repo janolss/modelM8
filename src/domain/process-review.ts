@@ -1077,7 +1077,7 @@ export function reviewProcessCanvas(args: {
           height: other.height ?? 50,
         };
         for (let k = 0; k < pts.length - 1; k++) {
-          if (segmentCrossesBox(pts[k]!, pts[k + 1]!, box)) {
+          if (segmentCrossesBox(pts[k], pts[k + 1], box)) {
             through.add(other.uuid);
             break;
           }
@@ -1174,7 +1174,7 @@ export function reviewProcessCanvas(args: {
             const ta = (sa.uuid ? stepById.get(sa.uuid) : undefined)?.title ?? vertexTitle(sa);
             const tb = (sb.uuid ? stepById.get(sb.uuid) : undefined)?.title ?? vertexTitle(sb);
             const distance = Math.abs(midX(act) - (midX(sa) + midX(sb)) / 2);
-            const key = [sa.uuid!, sb.uuid!].toSorted().join("|");
+            const key = [sa.uuid, sb.uuid].toSorted().join("|");
             if (distance < (satellitePairs.get(key)?.distance ?? Number.POSITIVE_INFINITY)) {
               satellitePairs.set(key, {
                 distance,
@@ -1186,7 +1186,7 @@ export function reviewProcessCanvas(args: {
                   suggestion:
                     "Place the primary role centered under the activity; put applications to the RIGHT of the role (not stacked on the label).",
                   titles: [a.title ?? "", ta, tb],
-                  vertexIds: [a.vertexId, sa.uuid!, sb.uuid!],
+                  vertexIds: [a.vertexId, sa.uuid, sb.uuid],
                 },
               });
             }

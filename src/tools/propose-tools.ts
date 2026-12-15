@@ -112,17 +112,26 @@ export const proposalSchema = z.strictObject({
   nextSuggestedTools: z.array(z.string()).optional(),
 });
 
-/** Proposals this process has made, so that apply need not have them typed out again. */
-const MAX_KEPT_PROPOSALS = 20;
-
-export function registerProposeTools(server: McpServer, ctx: ToolContext): void {
-  const kept = new Map<string, ModelProposal>();
-  const keep = (proposal: ModelProposal) => {
+export class ProposalStore {
+  private entries = new Map<string, { proposal: ModelProposal; expires: number }>();
+  keep(proposal: ModelProposal) {
     const proposalId = randomUUID();
-    kept.set(proposalId, proposal);
-    if (kept.size > MAX_KEPT_PROPOSALS) kept.delete(kept.keys().next().value!);
+    this.entries.set(proposalId, { proposal, expires: Date.now() + 30 * 60_000 });
+    if (this.entries.size > 20) {
+      const oldest = this.entries.keys().next();
+      if (!oldest.done) this.entries.delete(oldest.value);
+    }
     return { proposalId, ...proposal };
-  };
+  }
+  get(id: string) {
+    const entry = this.entries.get(id);
+    if (entry && entry.expires > Date.now()) return entry.proposal;
+    this.entries.delete(id);
+    return undefined;
+  }
+}
+export function registerProposeTools(server: McpServer, ctx: ToolContext): void {
+  const kept = ctx.proposals ?? new ProposalStore();
   server.registerTool(
     "propose_model_from_text",
     {
@@ -141,7 +150,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
     },
     async ({ text, modelType, language }) =>
       runTool(async () =>
-        keep(proposeModelFromText(ctx.pack, text, modelType ?? "process", language)),
+        kept.keep(proposeModelFromText(ctx.pack, text, modelType ?? "process", language)),
       ),
   );
 
@@ -149,14 +158,29 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
     "propose_model_from_document",
     {
       description:
-        "Document-to-model: extract a candidate process from document text/URL metadata (no writes).",
+        "Propose one detail flow from extracted document contents in text or documentText. A URL or path alone is rejected. sourceUrl is metadata.",
       inputSchema: {
-        text: z.string().min(1).describe("Document body or extracted text"),
+        text: z.string().optional().describe("Document body or extracted text"),
+        documentText: z.string().optional().describe("Alias for text"),
         title: z.string().optional(),
         sourceUrl: z.string().optional(),
       },
     },
-    async (args) => runTool(async () => keep(proposeModelFromDocument(ctx.pack, args))),
+    async ({ text, documentText, ...args }) =>
+      runTool(async () => {
+        if (text !== undefined && documentText !== undefined && text !== documentText)
+          throw new Error("Send the same document content in text or documentText.");
+        const content = (text ?? documentText)?.trim();
+        if (
+          !content ||
+          (content.length <= 2048 &&
+            /^(?:\/|~|https?:\/\/|file:\/\/|[a-z]:[\\/])\S*$/i.test(content))
+        )
+          throw new Error(
+            "Provide the document contents in text or documentText. Extract the text first if you have a path or URL.",
+          );
+        return kept.keep(proposeModelFromDocument(ctx.pack, { ...args, text: content }));
+      }),
   );
 
   server.registerTool(
@@ -209,7 +233,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       "apply_model_proposal",
       {
         description:
-          "Apply a proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Pass proposalId from propose_model_from_text/document — do not type the proposal out again; to change it, propose again with corrected text. Send proposal only for one you built by hand. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. reuseHints { title→symbolId } reuses CATALOG symbols (avoids ZZ_ orphans).",
+          "Apply a proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Pass proposalId from propose_model_from_text/document — do not type the proposal out again; to change it, propose again with corrected text. Supply exactly one of proposalId (last 20, up to 30 minutes per server process) or the full reviewed proposal. On failed rollback inspect structuredContent.createdModelId before retrying. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. reuseHints { title→symbolId } reuses CATALOG symbols (avoids ZZ_ orphans).",
         inputSchema: {
           repositoryId,
           languageId,
@@ -235,7 +259,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
             : (args.proposal as ModelProposal);
           if (!source) {
             throw new Error(
-              `${NOTHING_WRITTEN} Unknown proposalId. Call propose_model_from_text again and use the new id.`,
+              `${NOTHING_WRITTEN} Unknown proposalId. It may have expired, been evicted or the server restarted. Propose again or send the full proposal as proposal instead of proposalId.`,
             );
           }
           const proposal = normalizeProposal(

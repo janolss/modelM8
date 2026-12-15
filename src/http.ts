@@ -5,6 +5,7 @@ import type { AppConfig } from "./config.js";
 import { isNonLoopbackBindHost } from "./domain/document-fetch-guard.js";
 import { createWriteScopeFromConfig } from "./domain/write-scope.js";
 import { createServer } from "./server.js";
+import { ProposalStore } from "./tools/propose-tools.js";
 
 function unauthorized(res: Response): void {
   res.status(401).json({
@@ -28,9 +29,10 @@ function assertHttpAuth(req: Request, config: AppConfig, res: Response): boolean
   return true;
 }
 
-export async function startHttpServer(config: AppConfig): Promise<void> {
+export async function startHttpServer(config: AppConfig) {
   const app = createMcpExpressApp({ host: config.host });
   // One WriteScope for the process — createServer() is called per HTTP request.
+  const proposals = new ProposalStore();
   const writeScope = createWriteScopeFromConfig(config);
 
   if (isNonLoopbackBindHost(config.host) && !config.httpAuthToken) {
@@ -49,7 +51,7 @@ export async function startHttpServer(config: AppConfig): Promise<void> {
     if (!assertHttpAuth(req, config, res)) {
       return;
     }
-    const server = createServer(config, { writeScope });
+    const server = createServer(config, { writeScope, proposals });
     try {
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
@@ -97,7 +99,7 @@ export async function startHttpServer(config: AppConfig): Promise<void> {
     res.json({ ok: true });
   });
 
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<import("node:http").Server>((resolve, reject) => {
     const httpServer = app.listen(config.port, config.host, (error?: Error) => {
       if (error) {
         reject(error);
@@ -106,7 +108,7 @@ export async function startHttpServer(config: AppConfig): Promise<void> {
       console.error(
         `modelM8 (HTTP) listening on http://${config.host}:${config.port}/mcp (writes=${config.allowWrites}, deletes=${config.allowDeletes}, requireLock=${config.requireLockBeforeWrite}, unlockMode=${config.unlockMode}, httpAuth=${config.httpAuthToken ? "bearer" : "off"})`,
       );
-      resolve();
+      resolve(httpServer);
     });
     httpServer.on("error", reject);
   });

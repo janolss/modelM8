@@ -47,6 +47,12 @@ import {
 import { withCorrections } from "./review-corrections.js";
 import { checkTranslations, translationFindings } from "./translation-check.js";
 
+function processWarning(type: unknown) {
+  return typeof type === "string" && type && !isProcessLike(type)
+    ? { warning: `This is a ${type} model, not a process. Use describe_model.` }
+    : {};
+}
+
 /** How many models a usage search scans, by default and at most. */
 export const USAGE_SCAN_BUDGET = 300;
 const USAGE_SCAN_CONCURRENCY = 6;
@@ -465,6 +471,7 @@ export class ProcessReader {
     }
 
     return {
+      ...processWarning(overview.modelType),
       overview: {
         uuid: overview.uuid,
         title: modelTitle,
@@ -555,7 +562,24 @@ export class ProcessReader {
       layoutMode,
     });
 
-    let scopeFindings: Array<Record<string, unknown>> = [];
+    const scopeFindings: Array<Record<string, unknown>> = [];
+    if (layoutMode === "threeBand" && !args.overviewKind) {
+      scopeFindings.push({
+        id: "overview-kind-missing",
+        severity: "warning",
+        category: "methodology",
+        message:
+          "Choose overviewKind flow with detailModelIds for handovers or grouping without BO and FLOW.",
+      });
+    }
+    if (args.overviewKind === "flow" && !args.detailModelIds?.length) {
+      scopeFindings.push({
+        id: "flow-details-missing",
+        severity: "error",
+        category: "methodology",
+        message: "A flow map requires ordered detailModelIds to verify its scope.",
+      });
+    }
     if (args.overviewKind && modelKind !== "process-map") {
       scopeFindings.push({
         id: "overview-kind-not-an-overview",
@@ -598,16 +622,18 @@ export class ProcessReader {
           layoutMode === "peerRows" || layoutMode === "parallelTracks" || layoutMode === "auto",
       });
       const violations = (map.scopeViolations as string[]) ?? [];
-      scopeFindings = violations.map((message) => ({
-        id: "overview-scope-mismatch",
-        severity: "error",
-        category: "methodology",
-        message,
-        suggestion:
-          layoutMode === "peerRows"
-            ? "Each chevron must match its own detail scope — use create_process_map({ layout: { mode: 'peerRows' }, detailModelIds })."
-            : "Fix detail I/O handoffs or rebuild with create_process_map(detailModelIds).",
-      }));
+      scopeFindings.push(
+        ...violations.map((message) => ({
+          id: "overview-scope-mismatch",
+          severity: "error",
+          category: "methodology",
+          message,
+          suggestion:
+            layoutMode === "peerRows"
+              ? "Each chevron must match its own detail scope — use create_process_map({ layout: { mode: 'peerRows' }, detailModelIds })."
+              : "Fix detail I/O handoffs or rebuild with create_process_map(detailModelIds).",
+        })),
+      );
     }
 
     const { findings, correctionTools } = withCorrections<Record<string, unknown>>([
@@ -675,13 +701,14 @@ export class ProcessReader {
         .filter((f) => f.language === language)
         .map((f) => ({ title: f.title, objectType: normType(f.objectType) }));
       const checks = titleFormChecks(this.pack(), titles, language);
-      if (!checks.length) continue;
+      const [first] = checks;
+      if (!first) continue;
       out.push({
         id: "title-verb-form",
         severity: "warning",
         category: "naming",
         message: `${checks.length} process or activity title(s) in ${language} do not start with an infinitive verb (noun or imperative): ${checks.map((c) => `"${c.title}"`).join(", ")}.`,
-        suggestion: checks[0]!.hint.replace(/\s+/g, " "),
+        suggestion: first.hint.replace(/\s+/g, " "),
         titles: checks.map((c) => c.title),
       });
     }
@@ -736,7 +763,7 @@ export class ProcessReader {
 
     const suspects = titles.filter((title) => {
       const folded = fold(title);
-      return verbs.has(folded.split(" ")[0]!) || others.has(folded);
+      return verbs.has(folded.split(" ")[0]) || others.has(folded);
     });
     const findings = unread ? [unread] : [];
     if (suspects.length) {
@@ -935,6 +962,11 @@ export class ProcessReader {
     let scopeChecks: Array<Record<string, unknown>> = [];
     if (args.detailModelIds?.length) {
       const detailModelIds = args.detailModelIds;
+      // threeBand can place independent core peers beside the FLOW spine.
+      // Keep them in the description, but never consume a detail ID for them.
+      // A one-sided FLOW connection still requires validation.
+      const linked = mainProcesses.filter((p) => p.inputs?.length || p.outputs?.length);
+      const scoped = linked.length && !inferPeerRows ? linked : mainProcesses;
       if (inferPeerRows) {
         // Match each chevron to its own detail (Y then X order) — not linear handoff chain
         const orderedPeers = mainProcesses.toSorted(
@@ -1002,7 +1034,7 @@ export class ProcessReader {
           });
         }
       } else {
-        const orderedProcesses = mainProcesses.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
+        const orderedProcesses = scoped.toSorted((a, b) => (a.x ?? 0) - (b.x ?? 0));
         const chainForValidation: Array<{
           kind: "businessObject" | "process";
           title: string;
@@ -1011,12 +1043,13 @@ export class ProcessReader {
         }> = [];
         for (const s of spine) {
           if (PROCESS_OBJECT_TYPES.has(normType(s.objectType))) {
-            const idx = orderedProcesses.findIndex((p) => p.vertexId === s.vertexId);
+            const idx = orderedProcesses.indexOf(s);
+            if (idx < 0) continue;
             chainForValidation.push({
               kind: "process",
               title: s.title ?? "",
               symbolId: s.symbolId,
-              detailModelId: idx >= 0 ? args.detailModelIds[idx] : undefined,
+              detailModelId: detailModelIds[idx],
             });
           } else {
             chainForValidation.push({
@@ -1033,6 +1066,9 @@ export class ProcessReader {
         scopeChecks = validation.checks;
         scopeViolations = validation.errors;
       }
+      const compared = scopeChecks.filter((c) => c.detailModelId).length;
+      if (!compared || compared !== detailModelIds.length || compared !== scoped.length)
+        scopeViolations.push("Provide one detailModelId per process on FLOW.");
       if (scopeViolations.length) {
         summaryLines.push("SCOPE-AVVIKELSER:");
         for (const e of scopeViolations) {
@@ -1048,6 +1084,7 @@ export class ProcessReader {
     }
 
     return {
+      ...processWarning(overview.modelType),
       kind: "process-map",
       overview: {
         uuid: overview.uuid,
@@ -1073,12 +1110,13 @@ export class ProcessReader {
       breakdowns,
       scopeChecks,
       scopeViolations,
-      scopeOk: scopeViolations.length === 0,
+      scopeChecked: scopeChecks.some((c) => c.detailModelId),
+      scopeOk: scopeChecks.some((c) => c.detailModelId) ? scopeViolations.length === 0 : null,
       summaryText: summaryLines.join("\n"),
       steps,
       methodologyNotes: [
-        "Process map: process chevrons + business objects on FLOW (not activities).",
-        "SCOPE: each process on the map must have the same input/output BOs as its detail model.",
+        "Flow maps have process chevrons and BOs on FLOW. Groupings have neither BOs nor FLOW.",
+        "FLOW SCOPE: each process on the flow spine must have the same input/output BOs as its detail model.",
         "Pass detailModelIds (left→right) to verify scope; or use create_process_map(detailModelIds) to build correctly.",
         "Peer streams without shared BO: create_process_map({ layout: { mode: 'peerRows' }, detailModelIds }) — not sideLoops.",
         "Prefer describe_process_map for overviews; describe_process for activity-level models.",
@@ -2095,6 +2133,9 @@ export class ProcessReader {
       // Only when it mattered: beside a smaller count it reads as models that were left out.
       ...(truncated ? { maxModels } : {}),
       truncated,
+      ...(truncated
+        ? { stoppedBy: stoppedEarly ? "maxUsages" : overBudget ? "budget" : "unreadModels" }
+        : {}),
       modelScanComplete: models.complete && !truncated,
       usages,
       methodologyNotes: [

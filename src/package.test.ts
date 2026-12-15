@@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { expect, it } from "vitest";
 import { validateJaineCompatibility } from "../scripts/jaine-compatibility.mjs";
 import { writeZip } from "../scripts/zip-writer.mjs";
+import { removalGates } from "./mcp/diagnostic-capability.js";
 import { checkPackagedWrites, packagedLaunch } from "./test-support/packaged-write-check.js";
 
 const archive = process.env.MODELM8_PACKAGE_ARCHIVE;
@@ -210,6 +211,7 @@ it.skipIf(!archive)(
           uri: "modelm8://diagnostics/capabilities",
           mimeType: "application/json",
         });
+        expect(diagnostics.contents[0]._meta?.["modelm8/removalGates"]).toEqual(removalGates);
         const capability = JSON.parse(diagnostics.contents[0].text as string);
         expect(capability).toEqual({
           schemaVersion: 1,

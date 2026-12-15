@@ -164,7 +164,7 @@ describe("a list is complete or it fails", () => {
       documentType: "instruktioner",
     });
     expect(none).toMatchObject({
-      total: 0,
+      verifiedTotal: 0,
       documentTypes: { Policy: 1, Avtal: 1, Mall: 1 },
     });
   });
@@ -177,7 +177,7 @@ describe("a list is complete or it fails", () => {
 
   it("finds a document by any of its types, also when the type is the kind asked for", async () => {
     const result = await service().list({ repositoryId: REPO, kind: "mallar" });
-    expect(result).toMatchObject({ kind: "documents", total: 1 });
+    expect(result).toMatchObject({ kind: "documents", status: "partial", verifiedTotal: 1 });
     expect(result.items[0]).toMatchObject({
       documentTypes: ["Avtal", "Mall"],
       fields: { group: "All users" },
@@ -207,7 +207,12 @@ describe("a list is complete or it fails", () => {
       kind: "dokument",
       documentType: "instruktioner",
     });
-    expect(none).toMatchObject({ total: 0, complete: false, unreadDocuments: 1 });
+    expect(none).toMatchObject({ verifiedTotal: 0, complete: false, unreadDocuments: 1 });
+    expect(none).not.toHaveProperty("total");
+    expect(none).toMatchObject({
+      status: "partial",
+      note: "Inga verifierade träffar. Ett dokument kunde inte läsas och kan tillhöra typen.",
+    });
     expect(none.matchedType).toBeUndefined();
     const all = await service().list({ repositoryId: REPO, kind: "dokument" });
     expect(all).toMatchObject({ complete: true, documentTypes: { "(unknown type)": 1 } });

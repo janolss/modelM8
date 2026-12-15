@@ -18,17 +18,17 @@ MCP prompt: `document_to_process_model`
 
 ## Steps
 
-1. `get_methodology` — `process`, `activity` (`descriptionGuidance`), `documents-on-process`, `document-roots`, `naming`, `reuse-first`
+1. Start with `get_methodology(topic="document-to-model")`. Read every source to the end. Use `process-or-activity` to identify separate processes even in prose. Record the source location and model kind for each. Reconcile differences with the register. Consult `get_methodology` — `process`, `activity` (`descriptionGuidance`), `documents-on-process`, `document-roots`, `naming`, `reuse-first`
 2. If source documents share a base URL/folder: `list_document_roots` → propose/create a root with `create_document_root` (`key` + `value`)
-3. `propose_model_from_document` (or `propose_model_from_text` if the text is already cleaned)
+3. Call `propose_model_from_document` once per detail flow. Supply document contents in `text` (alias `documentText`, also the prompt argument). A bare path or URL is rejected. Extract the text first. `sourceUrl` is metadata.
 4. Present the proposal; rewrite status-like BOs into value/artefact titles
 5. `search_symbols` + `validate_against_methodology`
-6. `apply_model_proposal` — `businessObjectCount > 0`
+6. After approval, pass [the proposal ID](../getting-started.md#proposal-lifetime) to `apply_model_proposal` and check `data.businessObjectCount > 0`. Inspect [recovery details](../troubleshooting.md#modelling) before retrying.
 7. `link_document` where possible (`documentRootKey` + `relativePath` + `titles` for **all** languages → same full absolute URL on each; or absolute `languages.*.content` per language; symbol link `{ id, source: mt.documents }`). Remind user to match roots in 2c8 UI after mass create. Then `verify_document_links` without `languageId`.
 8. `describe_process` + **`review_process_model`** → fix → repeat
 9. Activity descriptions from the source: `update_symbol_description` — purpose/why/considerations that **complement** the canvas; do not repeat RACI/documents/BOs. Not in the source → do not write. See `activity.descriptionGuidance`.
 10. `update_titles` / `confirm_translations` for the secondary language
-11. `link_breakdown` if the model has an overview parent
+11. Choose [flow or grouping](../quality-gates.md) from the handovers in the sources. Link each child with `link_breakdown`. Finish every applied proposal with `review_process_model` and a source check. Inspect `activity-looks-like-process` even with `ok: true`. If `model-titles-unchecked` appears, repeat the comparison when titles are readable.
 
 ## Definition of done
 

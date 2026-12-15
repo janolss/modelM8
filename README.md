@@ -55,7 +55,7 @@ origin server may already have applied the change. Verify the backend state befo
 |----------|---------|-------------|
 | `TWO_C8_BASE_URL` | *(required)* | MT backend |
 | `TWO_C8_API_KEY` | *(required)* | `x-api-key` |
-| `TWO_C8_ALLOW_WRITES` | `false` | Write tools |
+| `TWO_C8_ALLOW_WRITES` | `false` | Write tools including canvas, layer and breakdown removals (see [registration table](docs/getting-started.md#write-and-delete-tools)) |
 | `TWO_C8_ALLOW_DELETES` | `false` | Delete tools (`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`) |
 | `TWO_C8_ALLOW_REPOSITORY_DELETE` | `false` | Also registers `delete_repository` (needs `TWO_C8_ALLOW_DELETES` too) |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | `true` | Require `lock_write_repository` (or auto-lock) before mutating repo calls |
@@ -63,7 +63,8 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_WRITE_UNLOCK_MODE` | `confirm_phrase` | `confirm_phrase` \| `restart` \| `open` |
 | `TWO_C8_WRITE_UNLOCK_PHRASE` | *(empty)* | Operator phrase for unlock when mode is `confirm_phrase` |
 | `TWO_C8_WRITE_DENY_REPOSITORY_IDS` | *(empty)* | Comma-separated UUIDs that can never be written |
-| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Comma-separated repo names that can never be locked/created |
+| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Deny these names at creation and locking. Locking uses the API name or, if unavailable, the supplied name. Prefer ID denials for known targets. |
+| `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME` | `false` | With a name deny list, allow locking when neither source supplies a name. Otherwise fail with `name_unknown`. |
 | `MODELM8_ENV` | `development` | `development` loads working-directory `.env`; the bundled launcher forces `production` and ignores it |
 | `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` (`.env.example` sets `http`) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
@@ -106,7 +107,7 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - TypeScript MCP (`@modelcontextprotocol/sdk`), HTTP + stdio  
 - Domain tools (consume, propose/apply, quality gates) + analysis  
 - Resources `methodology://…`, prompts, server instructions  
-- Writes gated by `TWO_C8_ALLOW_WRITES`; deletes by `TWO_C8_ALLOW_DELETES`
+- Set both `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` to false for read-only use. Writes alone include four corrective removals.
 - Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — by default, writes and deletes require a lock to one target repo per process; `create_repository` only when unlocked. Setting `TWO_C8_WRITE_REQUIRE_LOCK=false` permits unlocked mutations, except `delete_repository`, which always requires a lock.
 
 The packaged MCP STDIO tests exercise one description update against a synthetic loopback
@@ -120,8 +121,10 @@ npm run dev:http
 npm run typecheck
 npm run lint            # Biome
 npm run test            # build + Vitest
-npm run ci              # typecheck + lint + test (same as PR CI)
+npm run ci              # typecheck + lint + test (ci job)
 ```
+
+`npm run ci` runs the same checks as the `ci` job. [Platform packaging and JAIne checks](docs/getting-started.md#local-macos-arm64-linux-x86_64-and-windows-x64-packages) run in separate jobs.
 
 API coverage: [docs/dev/API-GAP-ANALYSIS.md](docs/dev/API-GAP-ANALYSIS.md)  
 Known issues with the 2c8 API: [docs/known-issues-2c8-api.md](docs/known-issues-2c8-api.md)  

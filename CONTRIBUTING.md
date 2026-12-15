@@ -21,7 +21,7 @@ npm run ci             # typecheck + lint + test
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | Biome |
 | `npm run test` | Vitest |
-| `npm run ci` | Same as PR CI |
+| `npm run ci` | Same checks as the `ci` job. [Platform packaging and JAIne checks](docs/getting-started.md#local-macos-arm64-linux-x86_64-and-windows-x64-packages) run separately. |
 
 Do not commit `.env`, credentials, or customer/process content under local folders such as `TechSeed-IMS/` or `Inera/`.
 
@@ -39,11 +39,13 @@ CI must pass before merge.
 
 Destructive or mutating MCP tools are gated:
 
-- `TWO_C8_ALLOW_WRITES=true` — create/update tools
+- `TWO_C8_ALLOW_WRITES=true` — create/update tools plus `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` and `delete_breakdown` as corrective edits
 - `TWO_C8_ALLOW_DELETES=true` — irreversible delete tools, independently of the write gate
 - `TWO_C8_ALLOW_REPOSITORY_DELETE=true` — additionally registers `delete_repository` when deletes are enabled; it requires an explicit lock and exact name confirmation
 - By default, lock the intended repository with `lock_write_repository` before mutations; `create_repository` is only allowed while unlocked and normally auto-locks the new repository.
 - Writes go directly to the target repository, not a 2c8 Lite draft. Remove obsolete `TWO_C8_WRITE_MODE` settings: `draft` fails at startup; `direct` is accepted only for compatibility.
+
+For read-only use, disable both main gates. Check the [registration table](docs/getting-started.md#write-and-delete-tools). Run `npm run docs:counts` after changing registrations, knowledge files or backend calls and review the generated changes.
 
 Use a sandbox repository for write tests. Do not enable deletes in shared environments.
 

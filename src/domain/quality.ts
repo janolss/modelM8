@@ -12,6 +12,7 @@ import type {
 } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { pickTitle } from "../util/titles.js";
+import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
 import { classifyResolvedDocumentLink, expandRelativeLinkAgainstRoots } from "./document-paths.js";
 import type { DocumentsService } from "./documents.js";
 import type { ProcessReader } from "./process-reader.js";
@@ -41,6 +42,50 @@ function titleForLang(
 ): string | undefined {
   const t = titles?.[languageId]?.title?.trim();
   return t || undefined;
+}
+
+/** Bounded Levenshtein distance for title suggestions only. */
+function titleDistance(a: string, b: string) {
+  const x = a.slice(0, 160),
+    y = b.slice(0, 160);
+  const row = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= y.length; j++) {
+      const above = row[j];
+      row[j] = Math.min(above + 1, row[j - 1] + 1, diagonal + Number(x[i - 1] !== y[j - 1]));
+      diagonal = above;
+    }
+  }
+  return row[y.length];
+}
+
+/** Keep optional suggestions from displacing coverage evidence in the MCP payload. */
+function fitCoverage<
+  T extends {
+    data: { rows: Array<{ nearest?: unknown[] }>; nearestOmitted?: number; rowsOmitted?: number };
+  },
+>(result: T): T {
+  const { data } = result;
+  if (JSON.stringify(result).length <= MAX_JSON_RESULT_CHARS) return result;
+  for (const row of data.rows) {
+    if (row.nearest?.length) data.nearestOmitted = (data.nearestOmitted ?? 0) + 1;
+    delete row.nearest;
+  }
+  if (JSON.stringify(result).length <= MAX_JSON_RESULT_CHARS) return result;
+  // Reserve space for the omission count before adding whole rows.
+  const rows = data.rows;
+  data.rows = [];
+  data.rowsOmitted = rows.length;
+  let remaining = MAX_JSON_RESULT_CHARS - JSON.stringify(result).length;
+  for (const row of rows) {
+    remaining -= JSON.stringify(row).length + 1;
+    if (remaining < 0) break;
+    data.rows.push(row);
+    data.rowsOmitted--;
+  }
+  return result;
 }
 
 /** Collect candidate titles for coverage matching (default + all languages). */
@@ -74,10 +119,11 @@ export function collectModelTitles(
  * Default: any language title (fixes SV expected vs EN default after translation).
  */
 export function modelMatchesExpected(
-  model: { title?: string; titles?: Record<string, LocalizedTitle> },
-  exp: { code?: string; title?: string; titleContains?: string },
+  model: { uuid?: string; title?: string; titles?: Record<string, LocalizedTitle> },
+  exp: { modelId?: string; code?: string; title?: string; titleContains?: string },
   opts?: { languageId?: string; matchAnyLanguage?: boolean },
 ): boolean {
+  if (exp.modelId) return model.uuid === exp.modelId;
   const titles = collectModelTitles(model, opts).map((t) => t.toLowerCase());
   if (titles.length === 0) return false;
   if (exp.code) {
@@ -168,6 +214,10 @@ export class QualityService {
      */
     unchangedTitles?: string[];
   }) {
+    const original =
+      args.compareLanguageId ??
+      (await this.documents.defaultLanguageId(args.repositoryId).catch(() => undefined));
+    const compareLanguageId = original !== args.languageId ? original : undefined;
     const max = args.maxResults ?? 500;
     const unchanged = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
     const unchangedProperNames: Array<{ uuid: string; title: string }> = [];
@@ -210,8 +260,8 @@ export class QualityService {
         } else if (entry?.translated !== true) {
           // false or omitted → GUI Translation status globe
           reason = "not-marked";
-        } else if (args.compareLanguageId) {
-          const other = titleForLang(s.titles, args.compareLanguageId);
+        } else if (compareLanguageId) {
+          const other = titleForLang(s.titles, compareLanguageId);
           if (other && title === other) {
             // Same string as primary → likely untranslated copy (EN left as EN on SV, etc.)
             reason = SWEDISH_CHARS.test(title)
@@ -219,7 +269,7 @@ export class QualityService {
               : "same-as-compare";
           }
         }
-        if (reason === "same-as-compare" && title && unchanged.has(title.toLowerCase())) {
+        if (reason?.startsWith("same-as-compare") && title && unchanged.has(title.toLowerCase())) {
           unchangedProperNames.push({ uuid: s.uuid, title });
           reason = undefined;
         }
@@ -247,7 +297,8 @@ export class QualityService {
     return {
       data: {
         languageId: args.languageId,
-        compareLanguageId: args.compareLanguageId,
+        compareLanguageId,
+        ...(!original ? { comparisonUnavailable: true } : {}),
         total: items.length,
         byReason,
         symbols: items,
@@ -856,6 +907,7 @@ export class QualityService {
   async verifyProcessCoverage(args: {
     repositoryId: string;
     expected: Array<{
+      modelId?: string;
       code?: string;
       title?: string;
       titleContains?: string;
@@ -872,6 +924,11 @@ export class QualityService {
      * and every titles[lang].title. Set false + languageId to pin one language.
      */
     matchAnyLanguage?: boolean;
+    /**
+     * Return only the rows that fail. passCount, total and allPass still cover every row,
+     * so a long register does not fill the caller's context with rows that passed.
+     */
+    failingOnly?: boolean;
   }) {
     const models = await this.listAllModels(args.repositoryId);
     let reachable: Set<string> | undefined;
@@ -896,12 +953,61 @@ export class QualityService {
       matchAnyLanguage: args.matchAnyLanguage,
     };
 
+    // Resolve common exact-title and UUID lookups once per register.
+    const byId = new Map(models.map((model) => [model.uuid, model]));
+    const byTitle = new Map<string, typeof models>();
+    const candidates = models.flatMap((model) =>
+      collectModelTitles(model, matchOpts).map((title) => ({
+        modelId: model.uuid,
+        title,
+        folded: title.toLowerCase(),
+      })),
+    );
+    for (const { modelId, folded } of candidates) {
+      const model = byId.get(modelId);
+      if (!model) continue;
+      const bucket = byTitle.get(folded) ?? [];
+      if (bucket.at(-1) !== model) bucket.push(model);
+      byTitle.set(folded, bucket);
+    }
+    // Exact coverage is mandatory. Limit fuzzy work across the whole request,
+    // keeping each suggestion based on the full candidate set.
+    const maxSuggestionRows = 10;
+    const comparisonBudget = 1000;
+    let suggestionRows = Math.max(
+      1,
+      Math.min(maxSuggestionRows, Math.floor(comparisonBudget / candidates.length)),
+    );
+    let nearestOmitted = 0;
     const rows = args.expected.map((exp) => {
-      const matches = models.filter((m) => modelMatchesExpected(m, exp, matchOpts));
+      const bound = exp.modelId ? byId.get(exp.modelId) : undefined;
+      const matches = exp.modelId
+        ? bound
+          ? [bound]
+          : []
+        : exp.title && !exp.code && !exp.titleContains
+          ? (byTitle.get(exp.title.toLowerCase()) ?? [])
+          : models.filter((m) => modelMatchesExpected(m, exp, matchOpts));
       const covered = matches.length > 0;
+      const query = (exp.title || exp.titleContains || exp.code)?.trim().toLowerCase();
+      let nearest: Array<{ modelId: string; title: string; distance: number }> | undefined;
+      if (!covered && query && candidates.length) {
+        if (suggestionRows > 0) {
+          suggestionRows--;
+          nearest = candidates
+            .map(({ modelId, title, folded }) => ({
+              modelId,
+              title,
+              distance: titleDistance(query, folded),
+            }))
+            .sort((a, b) => a.distance - b.distance)
+            .slice(0, 3);
+        } else nearestOmitted++;
+      }
       const reachableOk = !reachable || matches.some((m) => reachable.has(m.uuid));
       return {
         expected: exp,
+        ...(nearest ? { nearest } : {}),
         pass: covered && reachableOk,
         covered,
         reachableFromRoot: reachable ? reachableOk : undefined,
@@ -914,23 +1020,33 @@ export class QualityService {
     });
 
     const passCount = rows.filter((r) => r.pass).length;
-    return {
+    return fitCoverage({
       data: {
-        rows,
+        ...(nearestOmitted ? { nearestOmitted } : {}),
+        rows: args.failingOnly ? rows.filter((r) => !r.pass) : rows,
+        ...(args.failingOnly
+          ? {
+              failingOnly: true,
+              // The models every row matched, so a caller can still tell which models the
+              // register is covered by without the rows that passed.
+              matchedModelIds: [...new Set(rows.flatMap((r) => r.matches.map((m) => m.modelId)))],
+            }
+          : {}),
         passCount,
         total: rows.length,
+        reachabilityChecked: Boolean(reachable),
         allPass: passCount === rows.length,
         matchAnyLanguage: args.matchAnyLanguage !== false && !args.languageId,
         languageId: args.languageId,
       },
       methodologyNotes: [
-        "Pass expected[] from your process register (code and/or titleContains). Does not parse documents.",
+        "Use expected[].modelId for stable identity, otherwise code, title or titleContains. Optional nearest suggestions are bounded. Check nearestOmitted and rowsOmitted. Retry a smaller batch for omitted rows. Does not parse documents.",
         "By default title/titleContains match ALL language titles (not only default title) — after EN translation SV register rows still match.",
         "Optional languageId pins match to that language; matchAnyLanguage:false + languageId for strict single-lang.",
         "Optional rootModelId checks navigation reachability via get_navigation_tree.",
       ],
       nextSuggestedTools: ["get_navigation_tree", "find_models", "link_breakdown"],
-    };
+    });
   }
 
   /**

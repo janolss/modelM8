@@ -17,10 +17,16 @@ MCP prompt: `consume_process`
 ## Steps
 
 1. (Optional) `get_methodology(topic: "process")`
-2. `find_models` if you only have a title — otherwise continue with `modelId`
+2. For title lookup use `find_models` and check ID and `modelType`. Filter by `PROCESS_MODEL` or `SWIMLANE_MODEL` for a single type. For other types use `describe_model`. Both process description tools put a warning first on a non-process model and still return the description.
 3. **`describe_process`** — primary answer (`summaryText`, activities, decisions)
 4. As needed: `get_breakdowns` (on **detail**), `get_navigation_tree`, `get_process_flow`, `resolve_symbols`
 5. Roles: `describe_role` / `describe_role_introduction` — separate RACI from HR intro
+
+## Lists and counts
+
+Use `list_repository_items({repositoryId, kind: "processer"})` for a process inventory. Searches return pages or matches. Before drawing conclusions check `complete`, `unreadDocuments` and `shortened`. All rows may be present while some details are unreadable or shortened.
+
+With a document type filter and unread documents, expect `complete: false`, `status: "partial"`, `verifiedTotal` and `note` instead of `total`. Report uncertainty even with zero verified matches. For example, “Inga verifierade träffar. Ett dokument kunde inte läsas och kan tillhöra typen.”
 
 ## Definition of done
 

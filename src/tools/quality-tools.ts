@@ -9,7 +9,7 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
     "list_untranslated_symbols",
     {
       description:
-        "List symbols missing or not marked translated for a languageId. Reasons: missing, not-marked (globe), same-as-compare (identical to compareLanguageId — needs real update_titles, not confirm_translations alone), same-as-compare-with-swedish-chars. Pass compareLanguageId (=primary) for Q6 fidelity.",
+        "List symbols missing or not marked translated for a languageId. Reasons: missing, not-marked (globe), same-as-compare (identical to compareLanguageId — needs real update_titles, not confirm_translations alone), same-as-compare-with-swedish-chars. Secondary languages are compared to the repository default unless compareLanguageId is supplied. If comparisonUnavailable is true, only titles and confirmation flags were checked.",
       inputSchema: {
         repositoryId,
         languageId: uuid.describe("Language to check (e.g. secondary / Swedish)"),
@@ -120,12 +120,13 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
     "verify_process_coverage",
     {
       description:
-        "Map expected process register rows (code / title / titleContains) to models. Title matching defaults to ALL language titles (not only default) — after EN translation SV register rows still match. Optional languageId pins one language; matchAnyLanguage:false + languageId for strict. Optional rootModelId checks reachability via get_navigation_tree. Agent supplies expected[] from the register — tool does not parse documents.",
+        "Bind expected rows by modelId when known, otherwise code / title / titleContains. Suggestions are optional. Inspect nearestOmitted and rowsOmitted, retry omitted rows in smaller batches. Check data.reachabilityChecked (requires rootModelId). Title matching defaults to ALL language titles (not only default) — after EN translation SV register rows still match. Optional languageId pins one language; matchAnyLanguage:false + languageId for strict. Optional rootModelId checks reachability via get_navigation_tree. Agent supplies expected[] from the register — tool does not parse documents.",
       inputSchema: {
         repositoryId,
         expected: z
           .array(
             z.object({
+              modelId: uuid.optional(),
               code: z.string().optional(),
               title: z.string().optional(),
               titleContains: z.string().optional(),
@@ -133,6 +134,12 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
           )
           .min(1),
         rootModelId: uuid.optional(),
+        failingOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            "Return only the rows that fail; passCount, total and allPass still count every row. Use for a long register so the answer stays short.",
+          ),
         languageId: uuid
           .optional()
           .describe(
@@ -147,6 +154,24 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
       },
     },
     async (args) => runTool(() => ctx.quality.verifyProcessCoverage(args)),
+  );
+
+  server.registerTool(
+    "find_duplicate_objects",
+    {
+      description:
+        "Final check: find objects and document links that have the same name. Compares roles, applications and document objects (objectTypes can name others, e.g. BUSINESS_OBJECT) and MT document links, in EVERY language: two objects are a pair when they share a name in any one language (case and spacing ignored). Reports each group with the titles per language, where each member is placed (models, vertices) and a suggested object to keep. Read-only. ok=false while any group exists: merge each group with merge_duplicate_objects / merge_duplicate_documents, then run this again until ok=true. A shared name is not proof of the same meaning: look at sharedNames before merging.",
+      inputSchema: {
+        repositoryId,
+        objectTypes: z
+          .array(z.string())
+          .optional()
+          .describe("Default: role, application, core_document (document object)"),
+        includeObjects: z.boolean().optional().describe("Default true"),
+        includeDocumentLinks: z.boolean().optional().describe("Default true: MT document links"),
+      },
+    },
+    async (args) => runTool(() => ctx.duplicates.findDuplicateObjects(args)),
   );
 
   server.registerTool(

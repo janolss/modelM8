@@ -18,7 +18,8 @@ All content belongs to a **repository** in 2c8. Create with `create_repository` 
 - `list_languages` returns a UUID per language (not only `sv_SE`/`en_GB`).
 - The default language often omits the `translated` field.
 - Other languages: `translated: true` = confirmed translation (globe off in UI); `false` = not translated (globe on).
-- `update_titles` sets `translated: true`. Bulk confirm without new text: `confirm_translations` (includes edge labels).
+- `update_titles` sets `translated: true`. `confirm_translations` only marks existing text, including edge labels. Inspect `data.identicalTitles` for copies among checked titles.
+- `list_untranslated_symbols` on a secondary language compares to the repository default automatically. Use `unchangedTitles` only for intentional proper names. See [quality gates](quality-gates.md#translations).
 
 ## Writes go to the target repository
 
@@ -32,8 +33,13 @@ Before creating a symbol: `search_symbols` in the **same** repo. Reuse the UUID 
 
 ## Process vs process map
 
-- **Detail process:** activities + business objects on FLOW, RACI per activity.
-- **Overview / process map:** process chevrons + business objects (no activities). I/O must be the same symbols as in the detail models.
+| Source evidence | Build | Review with `review_process_model` |
+|---|---|---|
+| Steps within one process | Activities and business objects (BOs) | Omit `overviewKind` |
+| Handover between processes | Flow map with the same BO UUIDs as the details | `overviewKind: "flow"` and ordered `detailModelIds` |
+| Related areas without a handover | `threeBand` with process IDs in the relevant bands, no BO or FLOW | `overviewKind: "grouping"` and verify breakdowns separately. No detail I/O comparison. |
+
+`layoutMode` controls layout checks. A `threeBand` review without `overviewKind` warns. A grouping with BO or FLOW can fail with `grouping-has-flow`.
 
 ## Branching (vägval)
 

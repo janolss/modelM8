@@ -46,7 +46,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "list_repository_items",
     {
       description:
-        "The whole list of one kind of thing in the repository, in one call: roles, applications, requirements (krav) or any other object type, process models, or linked documents. Use it for every question that lists, counts or selects among them; never answer such a question from search_symbols, find_models or search_documents, which return pages or matches. It is complete or it fails. Objects come with every description field they have, their connections in all models and a summary of the fields, so select among the rows by what is there; say which field you used and how many rows lack it, and say so if no field answers the question.",
+        "The whole list of one kind of thing in the repository, in one call: roles, applications, requirements (krav) or any other object type, process models, or linked documents. Use it for every question that lists, counts or selects among them; never answer such a question from search_symbols, find_models or search_documents, which return pages or matches. Check complete, unreadDocuments and shortened. With a type filter and unread documents, status=partial gives verifiedTotal and note instead of total. Objects come with every description field they have, their connections in all models and a summary of the fields, so select among the rows by what is there; say which field you used and how many rows lack it, and say so if no field answers the question.",
       inputSchema: {
         repositoryId,
         kind: z
@@ -165,7 +165,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "review_process_model",
     {
       description:
-        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch) + translations (titles missing or identical across repository languages). Call after apply_model_proposal / create_process_map before considering the work done. Optional detailModelIds for overview scope checks. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings. overviewKind=flow|grouping states what an overview is (get_methodology overview-kinds).",
+        "Post-create QA for a model: 2c8 methodology (activity/process BO in/out, performers, no join/gateway, no role fan-out, compound 'A och B' performer titles, orphan performer vertices without RACI, role→CONTROLS) + visual layout (overlap, spine alignment, spacing, FLOW left-in/right-out, edge crossings, multi-I/O stacking, satellite overlap, vägval side-branch) + translations (titles missing or identical across repository languages). Call after apply_model_proposal / create_process_map before considering the work done. Flow requires ordered detailModelIds. For grouping verify breakdowns separately. A threeBand review warns without overviewKind. layoutMode=peerRows|parallelTracks|threeBand softens cross-row / L0 band findings. overviewKind=flow|grouping states what an overview is (get_methodology overview-kinds).",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Model UUID to review"),
@@ -202,7 +202,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "describe_process_map",
     {
       description:
-        "Describe a process map / overview: process chevrons + BOs on FLOW, side loops, breakdowns. Pass detailModelIds (left→right) to return scopeViolations when overview I/O ≠ detail I/O.",
+        "Describe an overview. For flow maps pass ordered detailModelIds to compare I/O. Without comparisons scopeChecked=false and scopeOk=null. Groupings have no BO or FLOW. For other model types heed the warning and use describe_model.",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Overview model UUID"),
@@ -221,7 +221,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "get_detail_process_scope",
     {
       description:
-        "Canonical inputs/outputs (with symbolIds) of a detail process model. REQUIRED before building an overview: the map must reuse these same BOs for that process — never invent different overview I/O.",
+        "Canonical inputs/outputs (with symbolIds) of a detail process model. REQUIRED before building a flow map: the map must reuse these same BOs for that process — never invent different overview I/O.",
       inputSchema: {
         repositoryId,
         modelId: uuid.describe("Detail process model UUID"),
@@ -289,7 +289,7 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
     "find_symbol_usage",
     {
       description:
-        "Where is this symbol used? Scans models of every type for a role/object (symbolId or titleQuery) and lists activities it is RACI-responsible for. Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. Default and hard max maxModels=300.",
+        "Where is this symbol used? Scans models of every type for a role/object (symbolId or titleQuery) and lists activities it is RACI-responsible for. Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. Default and hard max maxModels=300. On truncation inspect stoppedBy (budget, maxUsages, unreadModels) and modelScanComplete.",
       inputSchema: {
         repositoryId,
         symbolId: uuid.optional(),

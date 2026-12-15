@@ -53,11 +53,24 @@ export function jsonResult(data: unknown): CallToolResult {
   };
 }
 
+/** Safe recovery fields only. Never serialize arbitrary backend errors. */
+export class RecoveryError extends Error {
+  constructor(
+    message: string,
+    readonly recovery: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+  get createdModelId() {
+    return this.recovery.createdModelId;
+  }
+}
 export function errorResult(error: unknown): CallToolResult {
   const raw = error instanceof Error ? error.message : String(error);
   const message = withControlPointBoundsHint(raw, "generic");
   return {
     isError: true,
+    ...(error instanceof RecoveryError ? { structuredContent: error.recovery } : {}),
     content: [{ type: "text", text: message }],
   };
 }

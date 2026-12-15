@@ -31,7 +31,7 @@ async function connect(allowWrites = true) {
   await Promise.all([server.connect(a), client.connect(b)]);
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args });
-    const text = (result.content as Array<{ text: string }>)[0]!.text;
+    const text = (result.content as Array<{ text: string }>)[0].text;
     return { isError: result.isError === true, text };
   };
   return { call, writer, client };
@@ -61,7 +61,7 @@ describe("a write receives everything the caller meant it to", () => {
       proposalId: proposed.proposalId,
     });
     expect(applied.isError).toBe(false);
-    const sent = writer.applyProposal.mock.calls[0]![0].proposal;
+    const sent = writer.applyProposal.mock.calls[0][0].proposal;
     expect(sent.activities[0].usedBy).toContain("Cinode CRM");
     expect(sent.activities[0].performers).toContain("Säljare");
   });
@@ -78,7 +78,7 @@ describe("a write receives everything the caller meant it to", () => {
       proposal: proposed,
     });
     expect(applied.isError, applied.text).toBe(false);
-    expect(writer.applyProposal.mock.calls[0]![0].proposal.secondaryOutputs).toEqual([
+    expect(writer.applyProposal.mock.calls[0][0].proposal.secondaryOutputs).toEqual([
       "Mötesanteckningar",
     ]);
   });
@@ -154,4 +154,21 @@ describe("a write receives everything the caller meant it to", () => {
     expect(nothing.isError).toBe(true);
     expect(nothing.text).toMatch(/^Nothing was written to 2c8\./);
   });
+});
+
+it("accepts document contents under either name and refuses a bare location", async () => {
+  const { call, client } = await connect();
+  try {
+    for (const args of [{ text: TEXT }, { documentText: TEXT }]) {
+      const result = await call("propose_model_from_document", args);
+      expect(JSON.parse(result.text).proposalId).toBeTruthy();
+    }
+    for (const path of ["/tmp/p.pdf", "~/file", "https://example.org/a", "file:///tmp/x"]) {
+      const result = await call("propose_model_from_document", { text: path });
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain("document contents");
+    }
+  } finally {
+    await client.close();
+  }
 });

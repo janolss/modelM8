@@ -414,7 +414,7 @@ describe("standalone used-by lines", () => {
       "Output: Orderunderlag",
     ].join("\n");
     const p = proposeModelFromText(pack, text, "process");
-    const a = p.activities[0]!;
+    const a = p.activities[0];
     expect(a.usedByTypes?.Orderblankett).toBe("core_document");
     expect(a.usedByTypes?.Ordersystem).toBe("application");
   });
@@ -478,7 +478,7 @@ describe("inline document keys", () => {
         `Aktivitet: Granska order — ansvarig: Säljchef — ${key}: Granskningsunderlag`,
         "Output: Ut",
       ].join("\n");
-      const a = proposeModelFromText(pack, text, "process").activities[0]!;
+      const a = proposeModelFromText(pack, text, "process").activities[0];
       expect(a.usedByTypes?.Granskningsunderlag, key).toBe("core_document");
     }
   });

@@ -45,6 +45,8 @@ export const CORRECTIONS: Record<string, string[]> = {
   "overview-scope-mismatch": [...REWIRE, ...REMOVE],
   "grouping-has-flow": REMOVE,
   "overview-kind-not-an-overview": [],
+  "overview-kind-missing": [],
+  "flow-details-missing": [],
   "untranslated-title": ["update_titles"],
   "title-verb-form": ["update_titles"],
   // Whether it is a process of its own is a judgement about the sources, not an edit.

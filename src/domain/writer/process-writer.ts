@@ -16,6 +16,7 @@ import { withControlPointBoundsHint } from "../../util/canvas-layout-hints.js";
 import { mapWithConcurrency } from "../../util/concurrency.js";
 import { applySoftBreaks, stripSoftBreaks } from "../../util/soft-breaks.js";
 import { pickTitle } from "../../util/titles.js";
+import { RecoveryError } from "../../util/tool-result.js";
 import { ProcessReader } from "../process-reader.js";
 import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { layoutBottomSatellites } from "../satellite-layout.js";
@@ -816,6 +817,14 @@ export class ProcessWriter {
       error?: string;
       skipped?: string;
     }> = [];
+    const original = await this.defaultLanguageId(args.repositoryId).catch(() => undefined);
+    const compareLanguageId = original !== args.languageId ? original : undefined;
+    let identicalTitles = 0;
+    function countCopy(titles?: Record<string, { title?: string }>) {
+      const title = titles?.[args.languageId]?.title?.trim();
+      if (compareLanguageId && title && title === titles?.[compareLanguageId]?.title?.trim())
+        identicalTitles++;
+    }
     let confirmedSymbols = 0;
 
     let startAt = 0;
@@ -843,6 +852,7 @@ export class ProcessWriter {
       for (const s of batch) {
         if (!s.uuid) continue;
         if (confirmedSymbols >= max) break;
+        countCopy(s.titles);
         const entry = s.titles?.[args.languageId];
         if (!entry?.title?.trim()) {
           updated.push({
@@ -920,6 +930,7 @@ export class ProcessWriter {
         if (batch.length === 0) break;
         for (const m of batch) {
           if (!m.uuid) continue;
+          countCopy(m.titles);
           const entry = m.titles?.[args.languageId];
           if (!entry?.title?.trim()) continue;
           if (entry.translated === true) continue;
@@ -1009,6 +1020,7 @@ export class ProcessWriter {
             const patchEdges: Array<Record<string, unknown>> = [];
             for (const e of canvas.edges ?? []) {
               if (!e.uuid || !e.labels) continue;
+              countCopy(e.labels);
               const entry = e.labels[args.languageId];
               if (!entry?.title?.trim()) continue;
               if (entry.translated === true) {
@@ -1071,6 +1083,9 @@ export class ProcessWriter {
       data: {
         languageId: args.languageId,
         confirmed,
+        compareLanguageId,
+        ...(!original ? { comparisonUnavailable: true } : {}),
+        identicalTitles: compareLanguageId ? identicalTitles : null,
         alreadyTrue: already,
         failed,
         edges: {
@@ -1616,12 +1631,7 @@ export class ProcessWriter {
           ],
         });
       } catch (err) {
-        const note = await this.rollbackCreatedModel({
-          repositoryId: args.repositoryId,
-          modelId,
-        });
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`${msg}${note ? ` (${note})` : ""}`);
+        return this.rollbackCreatedModel(args.repositoryId, modelId, err);
       }
     }
 
@@ -1668,12 +1678,7 @@ export class ProcessWriter {
         });
       } catch (err) {
         if (createdThisCall) {
-          const note = await this.rollbackCreatedModel({
-            repositoryId: args.repositoryId,
-            modelId,
-          });
-          const msg = err instanceof Error ? err.message : String(err);
-          throw new Error(`${msg}${note ? ` (${note})` : ""}`);
+          return this.rollbackCreatedModel(args.repositoryId, modelId, err);
         }
         throw err;
       }
@@ -1783,12 +1788,7 @@ export class ProcessWriter {
       });
     } catch (err) {
       if (createdThisCall) {
-        const note = await this.rollbackCreatedModel({
-          repositoryId: args.repositoryId,
-          modelId,
-        });
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`${msg}${note ? ` (${note})` : ""}`);
+        return this.rollbackCreatedModel(args.repositoryId, modelId, err);
       }
       throw err;
     }
@@ -4280,19 +4280,25 @@ export class ProcessWriter {
   }
 
   /** Best-effort delete of a model we just created when later steps fail. */
-  private async rollbackCreatedModel(args: {
-    repositoryId: string;
-    modelId: string;
-  }): Promise<string | undefined> {
-    const deleteRepoId = args.repositoryId;
+  private async rollbackCreatedModel(
+    repositoryId: string,
+    modelId: string,
+    cause: unknown,
+  ): Promise<never> {
+    const message = cause instanceof Error ? cause.message : String(cause);
     try {
-      await this.deleteModel({ repositoryId: deleteRepoId, modelId: args.modelId });
-      return `Rolled back empty model ${args.modelId} after failed populate (repo=${deleteRepoId}).`;
-    } catch (err) {
-      return `Failed to roll back model ${args.modelId} (repo=${deleteRepoId}): ${
-        err instanceof Error ? err.message : String(err)
-      }`;
+      await this.deleteModel({ repositoryId, modelId });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new RecoveryError(
+        `${message} (Failed to roll back model ${modelId} (repo=${repositoryId}): ${reason})`,
+        { createdModelId: modelId },
+      );
     }
+    throw new Error(
+      `${message} (Rolled back model ${modelId} after failed populate (repo=${repositoryId}).)`,
+      { cause },
+    );
   }
 
   async applyProposal(args: {
@@ -4358,12 +4364,7 @@ export class ProcessWriter {
       });
     } catch (err) {
       if (createdThisCall) {
-        const note = await this.rollbackCreatedModel({
-          repositoryId: args.repositoryId,
-          modelId,
-        });
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`${msg}${note ? ` (${note})` : ""}`);
+        return this.rollbackCreatedModel(args.repositoryId, modelId, err);
       }
       // Existing modelId: API has no transaction — surface partial progress for recovery.
       const msg = err instanceof Error ? err.message : String(err);

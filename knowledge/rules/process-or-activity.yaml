@@ -30,7 +30,8 @@ guidance:
   - >
     Find the processes first, one source at a time, each read to its end. Then group them: a flow
     map only where the sources show a handover, otherwise a grouped overview. A process register
-    says which areas exist, not how many processes a source describes.
+    is support, not the truth: a process the sources describe is kept also when the register
+    does not list it, and the difference is reported.
   - >
     "Raise the level" (business-objects) is about a routine step inside one process. It never
     folds a part that has its own steps into an activity.

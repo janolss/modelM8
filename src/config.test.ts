@@ -25,6 +25,7 @@ function withBaseEnv() {
   delete process.env.TWO_C8_WRITE_UNLOCK_PHRASE;
   delete process.env.TWO_C8_WRITE_DENY_REPOSITORY_IDS;
   delete process.env.TWO_C8_WRITE_DENY_REPOSITORY_NAMES;
+  delete process.env.TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME;
   delete process.env.MCP_TRANSPORT;
   delete process.env.PORT;
   delete process.env.HOST;

@@ -62,7 +62,7 @@ A phase is **complete** only when its Evidence rows are filled. Do not start the
 |---|---|
 | Status | incomplete / complete / waiting_client |
 | Pilot model IDs | |
-| `review_process_model` with detailModelIds (overview) | |
+| `review_process_model` with overviewKind and ordered detailModelIds for flow only | |
 | Source-fidelity checklist done | yes / no (see Quality) |
 | Client OK (user) | |
 

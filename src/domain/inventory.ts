@@ -165,8 +165,8 @@ function optionTexts(types: DescriptionType[], languageId: string): Map<string, 
       for (const [, key, value] of (title?.refinement ?? "").matchAll(
         /<key-column>([^<]+)<\/key-column>\s*<value-column>([^<]+)<\/value-column>/g,
       )) {
-        const id = key!.trim().toLowerCase();
-        if (!texts.has(id)) texts.set(id, htmlText(value!));
+        const id = key.trim().toLowerCase();
+        if (!texts.has(id)) texts.set(id, htmlText(value));
       }
     }
   }
@@ -233,7 +233,7 @@ function summarise(
 }
 
 /** Shortens details, never rows, until the answer fits. What was shortened is said. */
-function fit<T extends { items: Row[]; shortened: string[] }>(result: T): T {
+function fitInventory<T extends { items: Row[]; shortened: string[] }>(result: T): T {
   const size = () => JSON.stringify(result).length;
   const steps: Array<[string, (row: Row) => void]> = [
     ["field texts cut at 300 characters", (row) => clipFields(row, 300)],
@@ -259,8 +259,9 @@ function fit<T extends { items: Row[]; shortened: string[] }>(result: T): T {
 }
 
 function clipFields(row: Row, limit: number): void {
-  for (const [name, value] of Object.entries(row.fields ?? {})) {
-    if (value.length > limit) row.fields![name] = `${value.slice(0, limit)}… [shortened]`;
+  if (!row.fields) return;
+  for (const [name, value] of Object.entries(row.fields)) {
+    if (value.length > limit) row.fields[name] = `${value.slice(0, limit)}… [shortened]`;
   }
 }
 
@@ -274,7 +275,9 @@ interface ModelRow {
 
 export interface InventoryResult {
   kind: string;
-  total: number;
+  total?: number;
+  verifiedTotal?: number;
+  status?: "partial";
   /** False when some rows that belong in the list may be missing. */
   complete: boolean;
   items: Row[];
@@ -343,15 +346,14 @@ export class InventoryService {
     for (const item of [...symbols, ...models]) {
       if (item.uuid) names.set(item.uuid.toLowerCase(), titleIn(item.titles as Titles, languageId));
     }
-    const typeNames = new Map(
-      descriptionTypes.map((t) => [t.uuid ?? "", titleIn(t.titles, languageId) || (t.uuid ?? "")]),
-    );
-    const fieldTypes = new Map(
-      descriptionTypes.map((t) => [
-        typeNames.get(t.uuid ?? "")!,
-        { dataType: t.dataType, inputType: t.inputType },
-      ]),
-    );
+    const typeNames = new Map<string, string>();
+    const fieldTypes = new Map<string, { dataType?: string; inputType?: string }>();
+    for (const type of descriptionTypes) {
+      const id = type.uuid ?? "";
+      const name = titleIn(type.titles, languageId) || id;
+      typeNames.set(id, name);
+      fieldTypes.set(name, { dataType: type.dataType, inputType: type.inputType });
+    }
     const fieldsOf = async (path: string, ids: Record<string, string>) => {
       const descriptions = await everyPage<{
         descriptionType?: string;
@@ -390,7 +392,7 @@ export class InventoryService {
           },
         ),
       }));
-      return fit({
+      return fitInventory({
         kind: selection.processesOnly ? "processes" : "models",
         total: items.length,
         complete: true as const,
@@ -422,7 +424,7 @@ export class InventoryService {
       await this.addConnections(args.repositoryId, languageId, models, symbols, items);
     }
 
-    return fit({
+    return fitInventory({
       kind: selection.objectType,
       total: items.length,
       complete: true as const,
@@ -458,7 +460,7 @@ export class InventoryService {
       ]),
     );
     await mapWithConcurrency(
-      models.filter((m) => m.uuid),
+      models.filter((m): m is ModelRow & { uuid: string } => Boolean(m.uuid)),
       CONCURRENCY,
       async (model) => {
         const canvas = await this.client.request<{
@@ -466,7 +468,7 @@ export class InventoryService {
           edges?: Array<{ edgeType?: string; fromVertex?: string; toVertex?: string }>;
         }>({
           path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: { repositoryId, modelId: model.uuid! },
+          pathParams: { repositoryId, modelId: model.uuid },
         });
         const modelTitle = titleIn(model.titles, languageId);
         const vertices = new Map(
@@ -495,7 +497,8 @@ export class InventoryService {
       },
     );
     for (const row of items) {
-      const entry = wanted.get(row.id)!;
+      const entry = wanted.get(row.id);
+      if (!entry) continue;
       row.models = [...entry.models].toSorted((a, b) => a.localeCompare(b, "sv"));
       row.connections = [...entry.links.keys()].toSorted().map((key) => entry.links.get(key));
     }
@@ -568,16 +571,22 @@ export class InventoryService {
     }
     // Which documents have a type cannot be told while some could not be read.
     const complete = !(args.documentType && unread);
-    return fit({
+    const verified = items.length
+      ? `Verifierade träffar: ${items.length}.`
+      : "Inga verifierade träffar.";
+    const unreadCount = unread === 1 ? "Ett dokument" : `${unread} dokument`;
+    return fitInventory({
       kind: "documents",
-      total: items.length,
+      ...(complete
+        ? { total: items.length }
+        : { status: "partial" as const, verifiedTotal: items.length }),
       complete,
       ...(unread
         ? {
             unreadDocuments: unread,
             note: complete
               ? `${unread} document(s) could not be read; their details are unknown.`
-              : `${unread} document(s) could not be read, so this may not be every document of the type. Say so.`,
+              : `${verified} ${unreadCount} kunde inte läsas och kan tillhöra typen.`,
           }
         : {}),
       documentsInRepository: resolved.length,
@@ -587,7 +596,7 @@ export class InventoryService {
         ? {
             documentType: args.documentType,
             matchedType,
-            ...(matchedType
+            ...(matchedType !== false
               ? {}
               : {
                   note: "No document has this type. documentTypes lists the types that exist; choose among them or tell the user.",

@@ -30,6 +30,7 @@ export interface AppConfig {
   /** Operator phrase for unlockMode=confirm_phrase. Not shown in tool schemas. */
   unlockPhrase?: string;
   denyRepositoryIds: string[];
+  allowUnknownRepositoryName?: boolean;
   denyRepositoryNames: string[];
 }
 
@@ -138,6 +139,10 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     unlockMode,
     unlockPhrase,
     denyRepositoryIds,
+    allowUnknownRepositoryName: parseBool(
+      process.env.TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME,
+      false,
+    ),
     denyRepositoryNames,
   };
 }

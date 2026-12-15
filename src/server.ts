@@ -3,6 +3,7 @@ import { TwoC8Client } from "./api/twoc8-client.js";
 import type { AppConfig } from "./config.js";
 import { ConfigurationService } from "./domain/configuration.js";
 import { DocumentsService } from "./domain/documents.js";
+import { DuplicateService } from "./domain/duplicates.js";
 import { ProcessReader } from "./domain/process-reader.js";
 import { ProcessWriter } from "./domain/process-writer.js";
 import { QualityService } from "./domain/quality.js";
@@ -19,9 +20,11 @@ import { loadMethodologyPack } from "./methodology/loader.js";
 import { getPackageMetadata } from "./package-metadata.js";
 import type { ToolContext } from "./tools/context.js";
 import { registerAllTools } from "./tools/index.js";
+import type { ProposalStore } from "./tools/propose-tools.js";
 
 export interface CreateServerOptions {
   /** Process-wide write scope. Required for HTTP so lock survives across requests. */
+  proposals?: ProposalStore;
   writeScope?: WriteScope;
 }
 
@@ -52,9 +55,11 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
   const documents = new DocumentsService(client);
   const configuration = new ConfigurationService(client);
   const quality = new QualityService(client, reader, documents);
+  const duplicates = new DuplicateService(client, quality, documents);
   const writer = config.allowWrites || config.allowDeletes ? new ProcessWriter(client, pack) : null;
 
   const ctx: ToolContext = {
+    proposals: options.proposals,
     client,
     pack,
     config,
@@ -63,6 +68,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
     documents,
     configuration,
     quality,
+    duplicates,
     writeScope,
   };
 

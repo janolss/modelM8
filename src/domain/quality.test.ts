@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TwoC8Client } from "../api/twoc8-client.js";
 import { collectModelTitles, modelMatchesExpected, QualityService } from "./quality.js";
 
 /** Mirrors verify_handoffs title resolution (exact match only; no first-hit fallback). */
@@ -107,10 +108,9 @@ describe("list_untranslated_symbols unchangedTitles", () => {
       },
     },
   ];
-  // biome-ignore lint/suspicious/noExplicitAny: a minimal stand-in for the 2c8 client
   const service = new QualityService({
     request: async () => ({ data: symbols, total: symbols.length }),
-  } as any);
+  } as unknown as TwoC8Client);
 
   it("lists an identical product name as untranslated unless the caller says it is unchanged", async () => {
     const before = await service.listUntranslatedSymbols({

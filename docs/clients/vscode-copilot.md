@@ -31,6 +31,8 @@ node /absolute/path/to/modelM8/dist/index.js
 
 Set environment variables (`TWO_C8_BASE_URL`, `TWO_C8_API_KEY`, `MCP_TRANSPORT=stdio`, …) in the client’s MCP config. Standalone development also loads `.env` from the process working directory; the example sets HTTP, so the explicit stdio setting overrides it. The bundled production launcher ignores `.env`.
 
+Both transports support [proposal IDs](../getting-started.md#proposal-lifetime) within one server process.
+
 ## Tips
 
 - Start with **read tools** before enabling `TWO_C8_ALLOW_WRITES=true` in production.

@@ -75,7 +75,7 @@ If confirmation is missing: **one** consolidated question. Languages must be set
 3. **Reuse-first** only within the target repo. Never copy UUIDs across repos.
 4. Never change the source documents.
 5. No duplicates — `find_models` / `search_symbols` before creating. Failed model: **repair** the existing model (`move_canvas_vertices`, `delete_canvas_edge`, `update_canvas_edges`, …). Do **not** create a second model with the same title. Use `ZZ_UTGÅR – …` only when repair is inappropriate; record both IDs in STATE (deletion requires `TWO_C8_ALLOW_DELETES`).
-6. No model is done without `review_process_model`. For overviews, review **with** `detailModelIds`. **Green review ≠ source fidelity** — see §10.4.
+6. No model is done without `review_process_model`. For flow maps include `overviewKind: "flow"` and `detailModelIds`. For groupings use `overviewKind: "grouping"` and check breakdowns. **Green review ≠ source fidelity** — see §10.4.
 7. **Handoff = same UUID**, never “similar title”.
 8. **Vägval draws the choice; the activity does the work.** Pattern: `activity → BO → or → next activity`. Never Join/gateway. Call `resolve_branching_object_type`.
 9. Process-wide documents on the **process symbol**, not fan-out onto every activity.
@@ -143,7 +143,7 @@ Map `{{SOURCE_DIR}}`: document hierarchy (policy → directive → practice → 
 
 ### 5.2 Process register
 
-Table from `{{PROCESS_REGISTER}}`: code, title, category (management/core/support), owner, governing practice. This becomes `expected[]` for `verify_process_coverage`.
+Table from `{{PROCESS_REGISTER}}`: code, title, category (management/core/support), owner, governing practice. Read each source through with `get_methodology(document-to-model)` and `process-or-activity`. Record source locations and model kinds, including processes in prose, and reconcile differences with the register. Build `expected[]` from the reconciled list and add each known `modelId`.
 
 ### 5.3 Governing documents
 
@@ -239,6 +239,10 @@ Create/reuse UUID before detail cards are locked. Verify later with `verify_hand
 
 ### Phase 2 — Create repo `{{REPO_NAME}}`
 
+Use `create_repository` with `name` and at least one entry in `languages`. Even with `defaultContent: false`, setup checks the languages and prepares Beskrivning/Description. With default content enabled inspect `defaultContent.applied`, `failed`, `skipped` and any `reason`.
+
+If setup reports “was created but is not complete”, stop creating. In the MCP error read `structuredContent.repositoryId`, `languages` (null if unreadable), `stage`, `reason` and `defaultContent`. Read back languages and types for that ID, then call `get_write_scope` before continuing. Auto-lock may not have run. If creation returned no readable ID, locate the repository with `list_repositories` first.
+
 1. `list_repositories` — does the name already exist? (repos often cannot be deleted).
 2. `create_repository` with languages (primary default + secondary), while write scope is unlocked. Check `get_write_scope` and, if auto-lock is disabled or did not occur, `lock_write_repository` to the new repository before further writes.
 3. `list_languages`, `list_description_types`, `list_document_types`, `list_document_roots`.
@@ -309,7 +313,15 @@ Layout fix: `move_canvas_vertices` (reortho default); symbol swap: `retarget_ver
 
 ### 9.2 Overview map
 
-**Order is mandatory:** L2 details → `get_detail_process_scope` each → then L1.
+| Source evidence | Build | Review with `review_process_model` |
+|---|---|---|
+| Steps within one process | Activities and business objects (BOs) | Omit `overviewKind` |
+| Handover between processes | Flow map with the same BO UUIDs as the details | `overviewKind: "flow"` and ordered `detailModelIds` |
+| Related areas without a handover | `threeBand` with process IDs in the relevant bands, no BO or FLOW | `overviewKind: "grouping"` and verify breakdowns separately. No detail I/O comparison. |
+
+`layoutMode` controls layout checks. A `threeBand` review without `overviewKind` warns. A grouping with BO or FLOW can fail with `grouping-has-flow`.
+
+For a grouping, link each member and verify navigation. The following scope and bridge checks apply to flow maps only. Build details and read their scopes before constructing the flow map.
 
 1. `find_models` — if an overview with the same title exists, **repair it**; do not create another.
 2. All details done + scope fetched and stored in STATE.
@@ -317,7 +329,7 @@ Layout fix: `move_canvas_vertices` (reortho default); symbol swap: `retarget_ver
 4. Fix handoffs in details first — no overview-only BOs.
 5. Prefer `create_process_map({ detailModelIds })` when scopes share UUIDs. Peers with **distinct** inputs → `create_process_map({ layout: { mode: "peerRows" }, detailModelIds })`. Manual rows only if peerRows fails — log TOOL-FRICTION when `MCP_DEBUG=Yes`.
 5b. **L0 first choice:** `create_process_map({ layout: { mode: "threeBand", coreDetailModelIds: [linear shared-BO details], coreProcessIds: [peer L1 areas], managementProcessIds, supportProcessIds } })`. Document STATE BESLUT if only a short L2 handoff stays on FLOW and peers use `coreProcessIds`.
-6. `describe_process_map(detailModelIds)` → `scopeOk`; `validate_process_map_bridges` when scopes exist; `review_process_model` **with** `detailModelIds` and `layoutMode: "peerRows"` when applicable (review without details is insufficient); L0 review with `layoutMode: "threeBand"`; `get_navigation_tree` / breakdowns on details.
+6. `describe_process_map(detailModelIds)` → `scopeOk`; `validate_process_map_bridges` when scopes exist; `review_process_model` **with** `overviewKind: "flow"`, `detailModelIds` and `layoutMode: "peerRows"` when applicable (review without details is insufficient); L0 review with `layoutMode: "threeBand"`; `get_navigation_tree` / breakdowns on details.
 6b. `verify_process_coverage`: expected titles match **all** language titles by default (no secondary-language workaround needed after translation).
 
 ---
@@ -326,10 +338,10 @@ Layout fix: `move_canvas_vertices` (reortho default); symbol swap: `retarget_ver
 
 | Gate | When | Requirement |
 |---|---|---|
-| **Q1** | Every model | `review_process_model` 0 errors / exception; overviews **with** `detailModelIds` |
+| **Q1** | Every model | `review_process_model` 0 errors / exception; flow maps with detail IDs, groupings with `overviewKind: "grouping"` |
 | **Q2** | Detail | **Spot-check + risk-based** (new areas, vägval, handoffs). Activity descriptions: if source material exists → filled per `descriptionGuidance`; if no source material → empty (not invented). Full line-by-line only if budgeted. |
-| **Q3** | Area | scopeOk; breakdowns; `list_untranslated_symbols` empty; handoffs for the area; **`verify_document_links`** (all languages) `allPass` after area `link_document`; §10.4 checklist |
-| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage` + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) + `list_orphan_symbols` + `list_untranslated_symbols` |
+| **Q3** | Area | flow scopeChecked and scopeOk or grouping reviewed; breakdowns; `list_untranslated_symbols` empty; handoffs for the area; **`verify_document_links`** (all languages) `allPass` after area `link_document`; §10.4 checklist |
+| **Q4** | Phase 7 | `get_navigation_tree` + `verify_process_coverage({repositoryId, expected, rootModelId})` (add `failingOnly: true` for a long register; check `data.reachabilityChecked`, each row’s `reachableFromRoot`, `matches[].modelType` and any `nearest` suggestions) + `verify_handoffs` (all of 6.4) + **`verify_document_links`** (whole repo, all languages) + `list_orphan_symbols` + `list_untranslated_symbols` + **`find_duplicate_objects`** `ok: true` (merge each group with `merge_duplicate_objects` / `merge_duplicate_documents`, then check again) |
 | **Q5** | Phase 7 | SOURCE-MAP complete |
 
 ### 10.3 Approved exceptions (log)

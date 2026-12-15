@@ -37,7 +37,7 @@ but `draft` or another value prevents startup.
 | `TWO_C8_ALLOW_WRITES` | `true` to create/change models |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | Default `true` — call `lock_write_repository` before writes |
 | `TWO_C8_ALLOW_DELETES` | Leave `false` unless you truly need the delete tools |
-| `TWO_C8_ALLOW_REPOSITORY_DELETE` | Leave `false`; `true` adds `delete_repository` |
+| `TWO_C8_ALLOW_REPOSITORY_DELETE` | Leave `false`; requires `TWO_C8_ALLOW_DELETES=true` too, a lock and exact name confirmation for `delete_repository` |
 | `MODELM8_ENV` | `development` loads `.env`; the bundled launcher forces `production` and ignores it |
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
@@ -48,6 +48,33 @@ but `draft` or another value prevents startup.
 Without `KNOWLEDGE_DIR`, modelM8 loads the `knowledge` directory bundled with the application,
 not a `knowledge` directory in the current working directory. Set `KNOWLEDGE_DIR` explicitly
 to use a different pack.
+
+## Write and delete tools
+
+These tables and workflow changes describe **Unreleased** builds. For read-only access disable both writes and deletes. The table shows registration, independent of the current lock.
+
+<!-- counts:start -->
+| TWO_C8_ALLOW_WRITES | TWO_C8_ALLOW_DELETES | TWO_C8_ALLOW_REPOSITORY_DELETE | Tools | Registered removals |
+|---|---|---|---:|---|
+| off | off | off | 78 | None |
+| off | off | on | 78 | None |
+| off | on | off | 90 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
+| off | on | on | 91 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
+| on | off | off | 128 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
+| on | off | on | 128 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
+| on | on | off | 137 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
+| on | on | on | 138 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
+<!-- counts:end -->
+
+The four removals available with writes alone are corrective edits. Removing a vertex leaves the symbol in the repository. Deleting a repository requires both delete flags, a lock on the target and its exact name. The diagnostic resource lists these rules in `contents[0]._meta["modelm8/removalGates"]`. It does not disclose which flags are enabled.
+
+With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking uses the name fetched from 2c8 or the caller's `repositoryName` if unavailable. If both are missing, the lock fails with `name_unknown`. The compatibility override `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` allows an unknown name. Use `TWO_C8_WRITE_DENY_REPOSITORY_IDS` for known protected targets because caller-supplied names cannot be verified during an outage.
+
+## Proposal lifetime
+
+Both stdio and HTTP accept the `proposalId` returned by `propose_model_from_text` or `propose_model_from_document` in `apply_model_proposal`. The process retains the latest 20 proposals for up to 30 minutes from creation. Restarting clears them. Send exactly one of `proposalId` and the complete reviewed `proposal` object, plus `repositoryId` and `languageId`. For an unknown ID, propose again or supply the complete object.
+
+HTTP clients connected to one process share its proposal store and write lock. Keep proposal IDs private, use a bearer token, and run separate processes for independent operators. With multiple instances route both calls to the same process.
 
 ## Migrating to 2.0.0
 
@@ -126,7 +153,7 @@ test locally with `npm test -- src/doctor-backend.test.ts`.
 Both STDIO and HTTP advertise the read-only JSON resource
 `modelm8://diagnostics/capabilities` through `resources/list`. Reading it does not call
 2c8, test authentication, expose configuration values, or change state. For schema version 1
-the response contains:
+the response includes the following fields. Unreleased builds add a flag-to-tool map to the resource content metadata as described [above](#write-and-delete-tools). The version 1 JSON stays compatible with strict clients. A plus sign between flags means both are required.
 
 ```json
 {

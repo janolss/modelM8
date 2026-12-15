@@ -30,7 +30,7 @@ Key lessons from deliveries:
 - Translate and set `translated: true` early (`update_titles` / `confirm_translations`, including edge labels)  
 - `link_breakdown` immediately after each non-root model  
 - `get_navigation_tree` + `verify_handoffs` + `verify_process_coverage` + `verify_document_links` in final checks  
-- First area overview is often **manual**; `create_process_map` when scopes share UUIDs  
+- Choose grouping without BO or FLOW for related areas without handovers. For flow maps use ordered detail IDs. See [review criteria](../quality-gates.md).
 
 ## Definition of done
 
@@ -40,7 +40,7 @@ Per template sections 1 and 12: coverage, navigation, review, traceability, gap 
 
 | Symptom | Action |
 |---|---|
-| L0 three-band triggers review errors | Approved exception for management/support without FLOW — see the template |
+| L0 three-band triggers review errors | Set overviewKind and layoutMode threeBand, then inspect remaining findings |
 | `get_breakdowns(L0)` empty | Use `get_navigation_tree` |
 | Globes left on Yes/No | `confirm_translations` (edge labels) |
 | Doc visible but not clickable | `verify_document_links` → recreate full absolute URL; then UI-match to document root |

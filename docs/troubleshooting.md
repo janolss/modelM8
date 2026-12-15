@@ -13,7 +13,8 @@
 | Document names or links fail with `Write blocked` in an older build | Update modelM8; resolving documents is read-only and no longer requires a write-scope lock |
 | Write blocked: the 2c8 Lite draft repository is not a write target | modelM8 3.0.0 never writes drafts; lock the target repository and write there |
 | Server stops with `TWO_C8_WRITE_MODE=draft was removed` | Remove `TWO_C8_WRITE_MODE` from the environment |
-| Cannot create_repository while write scope is locked | Unlock first (`unlock_write_repository` per policy), then create |
+| Cannot create_repository while write scope is locked | Operator unlock only. Default `confirm_phrase` with no configured phrase requires a process restart. |
+| Lock rejected with `name_unknown` | Name deny list active and neither API nor caller supplied a name. Verify the target and provide its name. See [lock settings](getting-started.md#write-and-delete-tools). |
 | Write blocked: repositoryId … outside write scope | Wrong repo — use `get_write_scope`; do not invent other UUIDs |
 
 ## Empty HTTP 200
@@ -58,14 +59,14 @@ Many PATCH responses return an empty body. modelM8 treats that as `{ ok: true }`
 | Error | Action |
 |---|---|
 | gateway / join | `resolve_branching_object_type` → `or`; never Join |
-| `businessObjectCount = 0` / apply hard-fail | Alternate BO ↔ activity; fix proposal and re-apply. Apply **throws** when no BOs were placed (not soft `ok: false`). |
-| Apply fail on **existing** `modelId` | No auto-rollback — error includes partial placed titles. Inspect canvas; delete orphans; fix chain; re-apply. New models created in the same call still roll back on failure. |
+| `businessObjectCount = 0` / apply hard-fail | Alternate BO ↔ activity; inspect recovery information before re-applying. Apply **throws** when no BOs were placed (not soft `ok: false`). |
+| Apply fail on **existing** `modelId` | No auto-rollback — error includes partial placed titles. Inspect canvas; delete orphans; fix chain; re-apply. New models get best-effort cleanup. On `Failed to roll back`, inspect `structuredContent.createdModelId`, its canvas and remaining symbols before retrying. Use `find_models` if the outcome is unknown. An existing modelId appends. |
 | `move_canvas_vertices` fallback incomplete | Combined PATCH failed; delete→recreate did not restore all edges. Error lists `missing` edge metadata — recreate with `create_canvas_edge`, then `review_process_model`. |
 | `retarget_vertex_symbol` incomplete | Vertex already swapped; some edges missing. Use `missing` in the error + `create_canvas_edge`. |
 | `verify_handoffs` no exact title | Pass `symbolId` or an **exact** BO title — first search hit is never used. |
 | `verify_handoffs` autoDiscover truncated | Max 20 `modelIds` — use `contract[]` for larger sets. |
 | Huge MCP tool response / truncated JSON | Narrow query / lower `maxResults` (cap 500); `jsonResult` truncates ~400k chars. |
-| `find_symbol_usage` truncated | `maxModels` is 300 by default and at most; a truncated scan below that means `maxModels` or `maxUsages` was set lower. |
+| `find_symbol_usage` truncated | `maxModels` is 300 by default and at most; inspect `stoppedBy` for `budget`, `maxUsages` or `unreadModels` (listing ended early). Read `methodologyNotes`, `truncated` and `modelScanComplete`. With incomplete coverage report “no usage found in the scanned part” only. |
 | 400 after moving symbols (`Control point end must lie within the to-vertex bounds`) | Use `move_canvas_vertices` only — it patches **vertices + attached edges together**. Do not `update_canvas_edges` before/after a separate move; that chicken-and-egg fails validation. |
 
 ## Developer docs

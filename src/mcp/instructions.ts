@@ -39,7 +39,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-0f",
     activities: ["explore"],
-    text: `0f. **Lists are complete:** For any question that lists, counts or selects objects, process models or linked documents ("which roles are there", "all policies", "all requirements for ISO 9001"), call **list_repository_items** once; never answer from a search tool, which returns matches or one page. Select among its rows by the fields, connections and types it sends — repositories define their own. Say which field you used and how many rows lack it. If nothing in the data answers, say that and name the fields there are.
+    text: `0f. **Check list completeness:** For any question that lists, counts or selects objects, process models or linked documents ("which roles are there", "all policies", "all requirements for ISO 9001"), call **list_repository_items** once; never answer from a search tool, which returns matches or one page. Check complete, unreadDocuments and shortened first. For partial type-filtered lists report verifiedTotal and note, never infer absence. Select among its rows by the fields, connections and types it sends — repositories define their own. Say which field you used and how many rows lack it. If nothing in the data answers, say that and name the fields there are.
 `,
   },
   {
@@ -51,7 +51,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-0d",
     activities: ["review"],
-    text: `0d. **Green review ≠ done:** For overviews, review_process_model must include detailModelIds. Still verify source fidelity (steps, activity-specific RACI, vägval, documents) before calling work complete.
+    text: `0d. **Green review ≠ done:** For a flow map, review_process_model requires overviewKind flow and ordered detailModelIds. For a grouped overview use overviewKind grouping without BO or FLOW and verify breakdowns. Still verify source fidelity (steps, activity-specific RACI, vägval, documents) before calling work complete.
 `,
   },
   {
@@ -111,7 +111,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-5d",
     activities: ["overview"],
-    text: `5d. Peer overviews without a shared handoff BO: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand (bands: get_methodology main-process-map); review with layoutMode "threeBand".
+    text: `5d. For independent FLOW rows, each with its own inputs and outputs: create_process_map({ layout: { mode: "peerRows" }, detailModelIds }) — one FLOW row per detail. Do not invent overview-only bridge BOs. review_process_model(..., layoutMode: "peerRows"). L0: prefer layout.mode threeBand (bands: get_methodology main-process-map); review with layoutMode "threeBand" and the overviewKind chosen in 5e.
 `,
   },
   {
@@ -159,14 +159,14 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-13",
     activities: ["design", "overview"],
-    text: `13. Process maps / overviews: use process chevrons + business objects on FLOW (not activities). Prefer create_process_map(detailModelIds) + breakdowns. Reuse process symbol UUIDs. Side loops stack under a state BO (never left of it). Peer variants (sales/delivery types) use parallelTracks — not sideLoops and not a false linear chain. L0 three-band: create_process_map(layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds }) — management/support/coreProcessIds chevrons without FLOW.
+    text: `13. Flow maps only: use process chevrons + business objects on FLOW (not activities). Prefer create_process_map(detailModelIds) + breakdowns. Reuse process symbol UUIDs. Side loops stack under a state BO (never left of it). Peer variants (sales/delivery types) use parallelTracks — not sideLoops and not a false linear chain. L0 three-band: create_process_map(layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds }) — management/support/coreProcessIds chevrons without FLOW.
 `,
   },
   {
     id: "policy-14",
     activities: ["design", "overview"],
-    text: `14. OVERVIEW SCOPE (critical — do not invent I/O):
-    - A process on the overview MUST have the same input(s) and output(s) as its breakdown detail model (same symbol UUIDs).
+    text: `14. FLOW MAP SCOPE (critical — do not invent I/O):
+    - A process on the flow spine MUST have the same input(s) and output(s) as its breakdown detail model (same symbol UUIDs).
     - Workflow: get_detail_process_scope for each detail → create_process_map({ detailModelIds: [...] }) so the server derives the BO chain. Never invent overview-only business objects.
     - Handoff BO between A and B = A's detail OUTPUT ∩ B's detail INPUT. If they do not share a BO, fix the details first — do not paper over on the map. Peers without shared BO → **peerRows** (not parallelTracks/linear).
     - L0 threeBand: which band a process belongs in → get_methodology main-process-map (kärna = leads to the customer, ledning = governs and follows up, stöd = internal receiver). coreDetailModelIds = only details that share handoffs; **coreProcessIds** = peer L1/areas in the core band without FLOW; managementProcessIds/supportProcessIds without FLOW (append with modelId + band ids, omit chain). L1 peerRows without L0-upward is an approved exception when documented in STATE.
@@ -208,7 +208,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-19",
     activities: ["writeControl"],
-    text: `19. delete_model / delete_symbol / delete_mt_document exist only when TWO_C8_ALLOW_DELETES=true — irreversible. delete_canvas_vertex is canvas-only (symbol remains) and needs writes only. Failed apply/create_process_map rolls back empty model shells automatically.
+    text: `19. delete_model / delete_symbol / delete_mt_document exist only when TWO_C8_ALLOW_DELETES=true — irreversible. Writes alone allow delete_canvas_edge, delete_canvas_vertex (symbol remains), delete_layer and delete_breakdown. Cleanup of new models is best effort. If rollback fails inspect structuredContent.createdModelId, the canvas and remaining symbols before retrying.
 `,
   },
   {
@@ -226,7 +226,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-21",
     activities: ["model", "review"],
-    text: `21. Translations: use **update_titles** with items[] to batch all symbols in ONE call (target languageId, or titles map for multi-lang). Sets title + rawTitle and translated=true (GUI Translation status globe OFF). Prefer real target-language text when the symbol is created (SV+EN in same batch). Canvas edge labels (Ja/Nej): apply already stamps translated:true on non-default langs; to change text use **update_titles** items[{ modelId, edgeId, title }] (edgeId from describe_process). **confirm_translations only flips flags** (symbols, models, edges) — it does NOT translate; never use it as a substitute for update_titles with actual SV/EN text. **review_process_model** reports titles on the model that are missing or identical across languages: write each language with update_titles and review again; only real proper names go in its unchangedTitles. Before closing an area: **list_untranslated_symbols(languageId=secondary, compareLanguageId=primary)** — treat same-as-compare as failing Q6 (spot-check titles look like the target language). Do not recreate symbols; do not N× single update_titles.
+    text: `21. Translations: use **update_titles** with items[] to batch all symbols in ONE call (target languageId, or titles map for multi-lang). Sets title + rawTitle and translated=true (GUI Translation status globe OFF). Prefer real target-language text when the symbol is created (SV+EN in same batch). Canvas edge labels (Ja/Nej): apply already stamps translated:true on non-default langs; to change text use **update_titles** items[{ modelId, edgeId, title }] (edgeId from describe_process). **confirm_translations only flips flags** (symbols, models, edges) — it does NOT translate; never use it as a substitute for update_titles with actual SV/EN text. **review_process_model** reports titles on the model that are missing or identical across languages: write each language with update_titles and review again; only real proper names go in its unchangedTitles. Before closing an area: **list_untranslated_symbols(languageId=secondary)** compares with the repository default. Check confirm_translations data.identicalTitles — treat same-as-compare as failing Q6 (spot-check titles look like the target language). Do not recreate symbols; do not N× single update_titles.
 `,
   },
   {
@@ -250,7 +250,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "policy-25",
     activities: ["review"],
-    text: `25. Quality gates (large builds): **verify_handoffs** (contract[] and/or autoDiscover.modelIds) for shared BO UUIDs; **list_orphan_symbols** (e.g. titlePrefix ZZ_) before area close; **get_navigation_tree** for L0→… and missing upward links (prefer over get_breakdowns on overviews); **verify_process_coverage** for process-register rows → models (matches **all** language titles by default — SV expected still hits after EN translation); **verify_document_links** after mass link_document / Q3–Q5 (checks **all** repo languages by default — absolute https/file:/// only); **create_document_type** / **create_description_type** / **create_document_root** before mass link_document when types/roots are empty or a shared DOC_BASE_URL/SOURCE_DIR folder exists.
+    text: `25. Quality gates (large builds): **verify_handoffs** (contract[] and/or autoDiscover.modelIds) for shared BO UUIDs; **list_orphan_symbols** (e.g. titlePrefix ZZ_) before area close; **get_navigation_tree** for L0→… and missing upward links (prefer over get_breakdowns on overviews); **verify_process_coverage** with rootModelId for reachability and expected[].modelId when known. Check data.reachabilityChecked and nearest suggestions for unmatched register rows (matches **all** language titles by default — SV expected still hits after EN translation); **verify_document_links** after mass link_document / Q3–Q5 (checks **all** repo languages by default — absolute https/file:/// only); **find_duplicate_objects** as a final check (roles, applications, document objects and document links that share a name in ANY language) and **merge_duplicate_objects** / **merge_duplicate_documents** to replace each duplicate by one kept id on every model and symbol, then run the check again until ok; **create_document_type** / **create_description_type** / **create_document_root** before mass link_document when types/roots are empty or a shared DOC_BASE_URL/SOURCE_DIR folder exists.
 `,
   },
   {
@@ -293,7 +293,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-text-to-model",
     activities: ["model"],
-    text: `- Text-to-model: list_repositories → list_languages → propose_model_from_text (prefixed Activity:/Output: wins over narrative) → fix BO namingChecks → search_symbols in **target repo only** → apply_model_proposal → apply **throws** if businessObjectCount would be 0 — fix chain and re-apply → describe_process → **review_process_model** → fix with delete_canvas_edge / move_canvas_vertices / update_canvas_edges / set_step_io → re-review until ok
+    text: `- Text-to-model: list_repositories → list_languages → propose_model_from_text (prefixed Activity:/Output: wins over narrative) → fix BO namingChecks → search_symbols in **target repo only** → apply_model_proposal with proposalId → check data.businessObjectCount. On failure inspect recovery details before retrying → describe_process → **review_process_model** → fix with delete_canvas_edge / move_canvas_vertices / update_canvas_edges / set_step_io → re-review until ok
 `,
   },
   {
@@ -312,7 +312,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-process-map",
     activities: ["overview"],
-    text: `- Process map: get_methodology process-map → get_detail_process_scope → create_process_map({ detailModelIds }) → describe_process_map(detailModelIds) → **review_process_model(detailModelIds)** before done
+    text: `- Flow map only: get_methodology process-map → get_detail_process_scope → create_process_map({ detailModelIds }) → describe_process_map(detailModelIds) → **review_process_model(overviewKind=flow, detailModelIds)** before done
 `,
   },
   {
@@ -324,7 +324,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-document-to-model",
     activities: ["model", "documents"],
-    text: `- Document-to-model: get_methodology(document-to-model) first (source kinds, text format, rules in reading order) → list_document_roots → create_document_root (→ file:///…/) → propose → apply → **link_document(documentRootKey, relativePath, title, languageId, titles:{…})** — set content/URL for **all** languages in one call (titles map). Remind user to match roots in 2c8 UI afterward. Never bare relative links; never use API prefix as root binding.
+    text: `- Document-to-model: get_methodology(document-to-model) first → read each source to the end and decide process count with process-or-activity → record source locations and model kinds → list_document_roots → create_document_root (→ file:///…/) → propose per detail flow using document contents → apply → review_process_model and verify against source → **link_document(documentRootKey, relativePath, title, languageId, titles:{…})** — set content/URL for **all** languages in one call (titles map). Remind user to match roots in 2c8 UI afterward. Never bare relative links; never use API prefix as root binding.
 `,
   },
   {
@@ -336,7 +336,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-new-repository",
     activities: ["model"],
-    text: `- New sandbox repo: create_repository → list_languages → create_document_type / create_description_type(title+languageId; server adds rich-text+connectedTo) → create_document_root (DOC_BASE_URL or SOURCE_DIR) → text-to-model
+    text: `- New sandbox repo: create_repository(name, languages) → check defaultContent and get_write_scope. If setup failed read structuredContent.repositoryId and inspect before continuing. → list_languages → create_document_type / create_description_type(title+languageId; server adds rich-text+connectedTo) → create_document_root (DOC_BASE_URL or SOURCE_DIR) → text-to-model
 `,
   },
   {
@@ -348,13 +348,13 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-close-area",
     activities: ["review"],
-    text: `- Close an area: review_process_model → list_untranslated_symbols → list_orphan_symbols → link_breakdown → verify_handoffs(contract|autoDiscover) → verify_document_links (omit languageId = all langs) → update STATE
+    text: `- Close an area: review_process_model → list_untranslated_symbols → list_orphan_symbols → link_breakdown → verify_handoffs(contract|autoDiscover) → verify_document_links (omit languageId = all langs) → find_duplicate_objects (merge, then check again) → update STATE
 `,
   },
   {
     id: "workflow-consolidation",
     activities: ["review"],
-    text: `- Consolidation: get_navigation_tree + verify_process_coverage + verify_handoffs (contract / autoDiscover) + verify_document_links (all languages)
+    text: `- Consolidation: get_navigation_tree + verify_process_coverage (failingOnly:true returns only failing rows on a long register) + verify_handoffs (contract / autoDiscover) + verify_document_links (all languages)
 
 `,
   },

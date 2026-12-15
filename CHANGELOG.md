@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-16
+
+### Breaking
+
+- With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking now fails with `name_unknown` if neither 2c8 nor the caller provides a name. Set `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` only to restore the previous fallback. Explicit name and ID denials still apply.
+
+### Workflow and verification changes
+
+- Writes and lists — HTTP and stdio retain 20 proposals for up to 30 minutes per server process. Diagnostics declare removal gates. Type-filtered document lists with unread documents return `complete: false`, `status: "partial"`, `verifiedTotal` and `note` instead of `total`.
+- Reviews — distinguish flow maps and groupings, expose `scopeChecked` and `reachabilityChecked`, bind coverage by model ID, suggest nearby titles, compare against the default language and warn about other model types.
+- Recovery — failed model cleanup and incomplete repository setup return structured identifiers when known. Usage searches report `stoppedBy` on truncation.
+- Document proposals — accept `documentText` as an alias for `text`, reject bare paths and URLs, and guide process selection and source checks in the MCP prompt.
+- Duplicates — `find_duplicate_objects` finds roles, applications, document objects and MT document links that share a name in any language. `merge_duplicate_objects` and `merge_duplicate_documents` replace the duplicates by one kept id on every model and symbol.
+- Coverage — `verify_process_coverage` accepts `failingOnly` to return only failing rows while `passCount`, `total` and `allPass` still count every row.
+- Inventory — `npm run docs:counts` measures MCP registrations and OpenAPI matches, including HTTP methods supplied through constants.
+
 ### Fixed
 
+- Scope checks exclude independent threeBand core peers. Coverage preserves totals on large registers and bounds work on title suggestions.
+- Translation checks honor declared names containing Swedish letters. If the default language is unavailable, title and flag operations still work and report the missing comparison.
 - A practice that describes work in running text, without listed steps, is a process: `process-or-activity` and `document-to-model` say so.
 
 ### Added
@@ -312,7 +330,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial curated 2c8 MT API MCP tools (stdio + Streamable HTTP)
 - Methodology pack and domain tools for process consume/create
 
-[Unreleased]: https://github.com/janolss/modelM8/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/janolss/modelM8/compare/v5.0.0...HEAD
+[5.0.0]: https://github.com/janolss/modelM8/compare/v4.2.0...v5.0.0
 [4.2.0]: https://github.com/janolss/modelM8/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/janolss/modelM8/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/janolss/modelM8/compare/v3.0.0...v4.0.0

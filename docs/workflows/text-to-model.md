@@ -23,7 +23,7 @@ MCP prompt: `text_to_process_model`
 3. Fix `namingChecks` for business objects
 4. Branching: `resolve_branching_object_type` → `or` (never gateway/join)
 5. `search_symbols` in the target repo — reuse UUIDs
-6. `apply_model_proposal` — hard-fails if no business objects were placed; fix chain and re-apply
+6. Send [the proposal ID](../getting-started.md#proposal-lifetime) to `apply_model_proposal`. Check `data.businessObjectCount`. Zero BOs cause an error. Cleanup is best effort. If it fails, inspect `structuredContent.createdModelId`, canvas and symbols before retrying. An existing modelId appends. Use `find_models` for unknown outcomes.
 7. `describe_process`
 8. Gaps: `set_activity_performer`, `set_step_io`, `create_canvas_edge` (Yes/No)
 9. **`review_process_model`** → fix → repeat until OK

@@ -14,7 +14,7 @@ function scope(overrides: Partial<ConstructorParameters<typeof WriteScope>[0]> =
     unlockMode: "confirm_phrase",
     unlockPhrase: "UNLOCK-TEST",
     denyRepositoryIds: ["denied-id"],
-    denyRepositoryNames: ["Inera IMS"],
+    denyRepositoryNames: [],
     ...overrides,
   });
 }
@@ -40,7 +40,7 @@ describe("WriteScope", () => {
   });
 
   it("refuses lock to denied id or name", () => {
-    const s = scope();
+    const s = scope({ denyRepositoryNames: ["Inera IMS"] });
     expect(() => s.lock({ repositoryId: "denied-id" })).toThrow(/denied/);
     expect(() => s.lock({ repositoryId: "repo-x", repositoryName: "Inera IMS" })).toThrow(/denied/);
   });
