@@ -63,8 +63,8 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_WRITE_UNLOCK_MODE` | `confirm_phrase` | `confirm_phrase` \| `restart` \| `open` |
 | `TWO_C8_WRITE_UNLOCK_PHRASE` | *(empty)* | Operator phrase for unlock when mode is `confirm_phrase` |
 | `TWO_C8_WRITE_DENY_REPOSITORY_IDS` | *(empty)* | Comma-separated UUIDs that can never be written |
-| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Deny these names at creation and locking. Locking uses the API name or, if unavailable, the supplied name. Prefer ID denials for known targets. |
-| `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME` | `false` | With a name deny list, allow locking when neither source supplies a name. Otherwise fail with `name_unknown`. |
+| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Deny these names at creation and locking. Locking needs the name from 2c8; a name the caller supplies is checked but never stands in for it. Prefer ID denials for known targets. |
+| `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME` | `false` | With a name deny list, allow locking when 2c8 gives no name, using the caller's name if any. Otherwise fail with `name_unknown`. |
 | `MODELM8_ENV` | `development` | `development` loads working-directory `.env`; the bundled launcher forces `production` and ignores it |
 | `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` (`.env.example` sets `http`) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
