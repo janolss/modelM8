@@ -8,7 +8,10 @@
 | HTTP `401 Unauthorized` on `/mcp` | `MCP_HTTP_AUTH_TOKEN` is set — send `Authorization: Bearer <token>` from the client |
 | `list_repositories` fails | Check `TWO_C8_BASE_URL`, API key, network |
 | Write tools missing | `TWO_C8_ALLOW_WRITES=true` and restart |
-| Security warning about non-loopback HOST | Set `MCP_HTTP_AUTH_TOKEN` or bind `HOST=127.0.0.1` |
+| Security warning about non-loopback HOST | Set `MCP_HTTP_AUTH_TOKEN` and `MCP_HTTP_ALLOWED_HOSTS`, or bind `HOST=127.0.0.1` |
+| HTTP `403 Invalid Host` on `/mcp` | The client's `Host` name is not in `MCP_HTTP_ALLOWED_HOSTS` (or, without the list, not a localhost name on a loopback `HOST`). Add the name the client uses |
+| HTTP `413` on `/mcp` | The request body is larger than `MCP_HTTP_MAX_BODY_BYTES` (default 2 MB). Raise it or send less text |
+| A tool call hangs or ends with `timed out after … ms` | 2c8 did not answer within `TWO_C8_REQUEST_TIMEOUT_MS` (default 60 s). Reads can be repeated. A timed-out **write** has an unknown outcome: check the model or symbol before retrying |
 | Write blocked: write scope is unlocked | Call `lock_write_repository` (or `create_repository` when unlocked) then retry |
 | Document names or links fail with `Write blocked` in an older build | Update modelM8; resolving documents is read-only and no longer requires a write-scope lock |
 | Write blocked: the 2c8 Lite draft repository is not a write target | modelM8 3.0.0 never writes drafts; lock the target repository and write there |

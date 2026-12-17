@@ -69,6 +69,9 @@ origin server may already have applied the change. Verify the backend state befo
 | `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` (`.env.example` sets `http`) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
 | `MCP_HTTP_AUTH_TOKEN` | *(empty)* | When set, `POST /mcp` requires `Authorization: Bearer …` |
+| `MCP_HTTP_ALLOWED_HOSTS` | *(empty)* | Comma-separated `Host` names accepted on `/mcp`. Set it whenever `HOST` is beyond loopback (DNS rebinding); empty on loopback accepts localhost names only |
+| `MCP_HTTP_MAX_BODY_BYTES` | `2000000` | Largest JSON body on `POST /mcp` (1000–50000000) |
+| `TWO_C8_REQUEST_TIMEOUT_MS` | `60000` | Limit for one 2c8 request including its response (1000–3600000); a timed-out write has an unknown outcome |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
 | `MODELM8_DEBUG_LOG` | *(empty)* | Opt-in 2c8 request log file; can contain sensitive URLs and repository content |
 
@@ -83,13 +86,14 @@ Health: `GET /health` → `{ "ok": true }`
 
 Base image: `node:26-alpine`. CI builds and pushes to GHCR on `v*` tags (e.g. `v1.2.0`).
 
-`POST /mcp` has no auth unless `MCP_HTTP_AUTH_TOKEN` is set. The image defaults to `HOST=127.0.0.1`; for port publishing set `HOST=0.0.0.0` **and** a Bearer token (and/or a reverse proxy) — do not expose an open `/mcp` on untrusted networks.
+`POST /mcp` has no auth unless `MCP_HTTP_AUTH_TOKEN` is set. The image defaults to `HOST=127.0.0.1`; for port publishing set `HOST=0.0.0.0` **and** a Bearer token (and/or a reverse proxy) — do not expose an open `/mcp` on untrusted networks. Also set `MCP_HTTP_ALLOWED_HOSTS` to the names clients connect with: beyond loopback, without it, any `Host` header is accepted (DNS rebinding). `/health` stays reachable on any host name for container health checks.
 
 ```bash
 docker build -t modelm8 .
 docker run --rm -p 3000:3000 \
   -e HOST=0.0.0.0 \
   -e MCP_HTTP_AUTH_TOKEN=change-me \
+  -e MCP_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1 \
   -e TWO_C8_BASE_URL=https://host/mt-backend \
   -e TWO_C8_API_KEY=... \
   -e TWO_C8_ALLOW_WRITES=false \

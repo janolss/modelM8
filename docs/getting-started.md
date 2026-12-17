@@ -41,7 +41,10 @@ but `draft` or another value prevents startup.
 | `MODELM8_ENV` | `development` loads `.env`; the bundled launcher forces `production` and ignores it |
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
-| `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
+| `MCP_HTTP_ALLOWED_HOSTS` | Optional. Comma-separated `Host` names accepted on `/mcp`. **Set this** too if you bind `HOST` beyond loopback; otherwise any `Host` header is accepted (DNS rebinding) |
+| `MCP_HTTP_MAX_BODY_BYTES` | Optional. Largest JSON body on `POST /mcp`, default 2000000 bytes. Large `documentText` over HTTP needs room here |
+| `TWO_C8_REQUEST_TIMEOUT_MS` | Optional. Limit for one 2c8 request, default 60000 ms. A write that times out has an unknown outcome: check before retrying |
+| `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads, in addition to the repository's document roots in 2c8 (whoever can edit those decides what can be read; see [Security](../SECURITY.md#deployment-notes)) |
 | `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
 | `MODELM8_DEBUG_LOG` | Optional. File for 2c8 request/response debug logs. It can contain sensitive URLs and repository data; see [Security](../SECURITY.md#deployment-notes). |
 
@@ -313,13 +316,14 @@ distribution plan.
 
 ### Docker (optional)
 
-`POST /mcp` has **no auth unless** `MCP_HTTP_AUTH_TOKEN` is set. Default `HOST` is loopback. Set `HOST=0.0.0.0` only when you need port publishing, and always set a token (and/or a reverse proxy) on untrusted networks. The server logs a security warning if you bind beyond loopback without a token.
+`POST /mcp` has **no auth unless** `MCP_HTTP_AUTH_TOKEN` is set. Default `HOST` is loopback. Set `HOST=0.0.0.0` only when you need port publishing, and always set a token (and/or a reverse proxy) on untrusted networks, plus `MCP_HTTP_ALLOWED_HOSTS` with the names clients use (otherwise any `Host` header is accepted and DNS rebinding can reach `/mcp`). The server logs a security warning for a missing token or Host list beyond loopback.
 
 ```bash
 docker build -t modelm8 .   # base: node:26-alpine
 docker run --rm -p 3000:3000 \
   -e HOST=0.0.0.0 \
   -e MCP_HTTP_AUTH_TOKEN=change-me \
+  -e MCP_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1 \
   -e TWO_C8_BASE_URL=https://host/mt-backend \
   -e TWO_C8_API_KEY=... \
   -e TWO_C8_ALLOW_WRITES=true \
