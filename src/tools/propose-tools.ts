@@ -11,7 +11,13 @@ import {
 } from "../domain/proposals.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
-import { languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
+import {
+  languageId,
+  MAX_TEXT_CHARS,
+  permissionGroupHeader,
+  repositoryId,
+  uuid,
+} from "./schemas.js";
 import { strictTools } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
@@ -138,7 +144,7 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       description:
         'Text-to-model → FLOW + RACI/CONTROLS/IS_USED_BY + vägval branches. FIRST read get_methodology(document-to-model): it describes the text format (Process:/Input:/Aktivitet: … — ansvarig: … — används: …/Mall:/Styrdokument:/Output:/Vägval:) and the rules the checks apply. Prefixed lines in document order: Activity: then Output:/Business object: (flushed immediately — never reordered). Vägval:/Ja:/Nej: (Nej = real activity, not Output:). Free prose skipped in prefix mode. On alternation fail: repairHints + suggestedPrefixedText. Exclusive choice objectType is "or" — resolve_branching_object_type first. NEVER gateway or join.',
       inputSchema: {
-        text: z.string().min(1),
+        text: z.string().min(1).max(MAX_TEXT_CHARS),
         modelType: z.string().optional().describe("Defaults to process"),
         language: z
           .string()
@@ -160,8 +166,8 @@ export function registerProposeTools(server: McpServer, ctx: ToolContext): void 
       description:
         "Propose one detail flow from extracted document contents in text or documentText. A URL or path alone is rejected. sourceUrl is metadata.",
       inputSchema: {
-        text: z.string().optional().describe("Document body or extracted text"),
-        documentText: z.string().optional().describe("Alias for text"),
+        text: z.string().max(MAX_TEXT_CHARS).optional().describe("Document body or extracted text"),
+        documentText: z.string().max(MAX_TEXT_CHARS).optional().describe("Alias for text"),
         title: z.string().optional(),
         sourceUrl: z.string().optional(),
       },

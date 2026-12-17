@@ -4,7 +4,13 @@ import { InventoryService } from "../domain/inventory.js";
 import { USAGE_SCAN_BUDGET } from "../domain/process-reader.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
-import { MAX_RESOLVE_SYMBOL_IDS, pagination, repositoryId, uuid } from "./schemas.js";
+import {
+  MAX_DOCUMENT_CHARS,
+  MAX_RESOLVE_SYMBOL_IDS,
+  pagination,
+  repositoryId,
+  uuid,
+} from "./schemas.js";
 
 export function registerConsumeTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
@@ -407,7 +413,15 @@ export function registerConsumeTools(server: McpServer, ctx: ToolContext): void 
         documentKeys: z.array(z.string()).optional(),
         sourceId: z.string().optional(),
         languageId: uuid.optional(),
-        maxChars: z.number().optional(),
+        maxChars: z
+          .number()
+          .int()
+          .positive()
+          .max(MAX_DOCUMENT_CHARS)
+          .optional()
+          .describe(
+            `Characters of text per document, default 12000, at most ${MAX_DOCUMENT_CHARS}`,
+          ),
       },
     },
     async (args) => runTool(() => ctx.documents.getDocumentContent(args)),

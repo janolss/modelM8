@@ -5,6 +5,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Agent } from "undici";
+import { isPathInside } from "../util/path-inside.js";
 
 /** Cap download size before PDF/text parse (bytes). */
 export const DOCUMENT_FETCH_MAX_BYTES = 5_000_000;
@@ -19,15 +20,7 @@ export function isPathInsideRoots(filePath: string, allowedRoots: readonly strin
   if (!filePath || allowedRoots.length === 0) {
     return false;
   }
-  const resolved = path.resolve(filePath);
-  for (const root of allowedRoots) {
-    if (!root?.trim()) continue;
-    const rootResolved = path.resolve(root.trim());
-    if (resolved === rootResolved || resolved.startsWith(`${rootResolved}${path.sep}`)) {
-      return true;
-    }
-  }
-  return false;
+  return allowedRoots.some((root) => Boolean(root?.trim()) && isPathInside(filePath, root.trim()));
 }
 
 /** Convert file:// document-root values to filesystem paths for allowlisting. */

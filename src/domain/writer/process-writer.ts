@@ -1,5 +1,5 @@
 import { pageBatches } from "../../api/paginate.js";
-import type { TwoC8Client } from "../../api/twoc8-client.js";
+import { isClientError, type TwoC8Client } from "../../api/twoc8-client.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
   classifyUsedBy,
@@ -5367,8 +5367,10 @@ export class ProcessWriter {
         query: { projection: "SIMPLE" },
       })) as { objectType?: string };
       return symbol.objectType;
-    } catch {
-      return undefined;
+    } catch (error) {
+      // Only a 4xx falls back to the default type; any other failure stops the write.
+      if (isClientError(error)) return undefined;
+      throw error;
     }
   }
 
@@ -5384,8 +5386,9 @@ export class ProcessWriter {
         query: { projection: "ALL" },
       })) as { titles?: Record<string, { title?: string }> };
       return pickTitle(symbol.titles as never, languageId) ?? pickTitle(symbol.titles as never);
-    } catch {
-      return undefined;
+    } catch (error) {
+      if (isClientError(error)) return undefined;
+      throw error;
     }
   }
 

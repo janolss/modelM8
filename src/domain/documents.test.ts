@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TwoC8Client } from "../api/twoc8-client.js";
-import { DocumentsService } from "./documents.js";
+import { DocumentsService, pdfText } from "./documents.js";
 import { assertClientWriteScope, WriteScope } from "./write-scope.js";
 
 function mockClient(handler: (opts: Record<string, unknown>) => unknown): TwoC8Client {
@@ -13,6 +17,7 @@ describe("DocumentsService", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.doUnmock("pdf-parse");
   });
 
@@ -148,6 +153,47 @@ describe("DocumentsService", () => {
     expect((result.documents as Array<Record<string, unknown>>)[0]).not.toHaveProperty(
       "contentTrust",
     );
+  });
+
+  it("reads only regular files up to the document size limit", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "modelm8-read-"));
+    writeFileSync(path.join(root, "small.txt"), "small text");
+    writeFileSync(path.join(root, "big.txt"), Buffer.alloc(5_000_001, 97));
+    mkdirSync(path.join(root, "folder.txt"));
+    vi.stubEnv("TWO_C8_DOCUMENT_READ_ROOTS", root);
+    const names = ["small.txt", "big.txt", "folder.txt"];
+    const client = mockClient((opts) =>
+      String(opts.path).endsWith("/documents/resolve")
+        ? names.map((name, index) => ({
+            documentId: { id: String(index) },
+            link: pathToFileURL(path.join(root, name)).href,
+          }))
+        : { data: [] },
+    );
+    const result = await new DocumentsService(client).getDocumentContent({
+      repositoryId: "repo",
+      documentKeys: ["key"],
+      languageId: "lang",
+    });
+    const documents = result.documents as Array<Record<string, unknown>>;
+    expect(documents[0]).toMatchObject({ content: "small text" });
+    expect(documents[1].content).toBeUndefined();
+    expect(documents[1].contentNote).toMatch(/larger than 5000000 bytes/);
+    expect(documents[2].contentNote).toMatch(/not a regular file/);
+  });
+
+  it("stops a PDF parse that takes too long", async () => {
+    const destroy = vi.fn(async () => undefined);
+    vi.doMock("pdf-parse", () => ({
+      PDFParse: class {
+        getText() {
+          return new Promise(() => undefined);
+        }
+        destroy = destroy;
+      },
+    }));
+    await expect(pdfText(Buffer.from("x"), 20)).rejects.toThrow(/longer than 20 ms/);
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 
   it("does not expose HTTP PDF parser error details", async () => {
