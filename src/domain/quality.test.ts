@@ -1,3 +1,7 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import { collectModelTitles, modelMatchesExpected, QualityService } from "./quality.js";
@@ -192,5 +196,44 @@ describe("verify_handoffs IO failures", () => {
       pass: false,
       ioCheckError: "scope unavailable",
     });
+  });
+});
+
+describe("verify_document_links checkFileExists", () => {
+  it("checks files only under the read roots and lists the rest unchecked", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "modelm8-roots-"));
+    writeFileSync(path.join(root, "present.pdf"), "x");
+    const rootUrl = pathToFileURL(`${root}/`).href;
+    const links: Record<string, string> = {
+      present: `${rootUrl}present.pdf`,
+      missing: `${rootUrl}missing.pdf`,
+      outside: "file:///etc/hosts",
+      climb: `${rootUrl}../outside.pdf`,
+    };
+    const documents = {
+      listRoots: async () => ({ roots: [{ key: "docs", value: rootUrl }] }),
+      listLanguageIds: async () => ["sv"],
+      resolveDocuments: async ({ documentKeys }: { documentKeys: string[] }) => ({
+        documents: documentKeys.map((id) => ({ id, link: links[id] })),
+      }),
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: focused service double
+    const service = new QualityService({} as any, {} as any, documents as any);
+    const result = await service.verifyDocumentLinks({
+      repositoryId: "repo",
+      documentIds: Object.keys(links),
+      checkFileExists: true,
+    });
+    expect(result.data.findings).toEqual([
+      expect.objectContaining({ documentId: "missing", code: "file-not-found" }),
+    ]);
+    expect(result.data.outsideAllowedRoots?.map((o) => o.documentId)).toEqual(["outside", "climb"]);
+    expect(result.methodologyNotes.join(" ")).toContain("2 outside them");
+
+    const unchecked = await service.verifyDocumentLinks({
+      repositoryId: "repo",
+      documentIds: ["outside"],
+    });
+    expect(unchecked.data).not.toHaveProperty("outsideAllowedRoots");
   });
 });

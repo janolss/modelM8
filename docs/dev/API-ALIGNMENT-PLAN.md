@@ -54,7 +54,7 @@ Exit: every row answered, or the operation is marked "not built" with the reason
 | Document types / roots / description types | `PATCH` is partial (200, empty body). `DELETE` gives 200 (types), 204 (roots, description types), 404 on a second call. A document type **in use is deleted anyway**; the documents simply lose it. The only per-document trace is `mt.docTypes` with type *titles*, not ids. | Delete reads the item first, so a missing one fails cleanly. No usage check for document types (titles are not reliable); the tool description and result say what happens. |
 | Canvas vertices | `fields` trims the answer (e.g. `uuid,x,y`). `filter` matches nothing useful and `filterFields=title`, `sortBy=title` and `projection=SIMPLE` are rejected. | `list_canvas_vertices` offers `fields` and paging only. |
 
-## Phase 1 — remove the draft flow (breaking, 3.0.0)
+## Phase 1 — remove the draft flow (breaking, 3.0.0) — done in modelM8 3.0.0
 
 ### modelM8 code
 

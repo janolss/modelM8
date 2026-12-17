@@ -1,15 +1,18 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { addDefaultContent } from "../domain/default-content.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { completeRepository, listLanguages } from "../domain/repository-setup.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
-import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
+import {
+  extractCreatedRepositoryId,
+  normalizeRepositoryId,
+  WriteScopeError,
+} from "../domain/write-scope.js";
 import { RecoveryError, runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
-import { strictTools } from "./strict.js";
+import { strictTools, type ToolRegistrar } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
 /** Title given beside a full body: it fills the language the body does not name. */
@@ -74,7 +77,7 @@ async function resolveConfigurationTemplate(ctx: ToolContext, given: string): Pr
   );
 }
 
-export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
+export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
   const server = strictTools(mcp);
   if (!ctx.writer) {
     return;
@@ -257,7 +260,10 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             `Write scope auto-locked to ${createdId} (${args.name}). ` +
               "Mutating tools reject other repositoryIds until unlock/restart.",
           );
-        } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
+        } else if (
+          writeScope.locked &&
+          writeScope.repositoryId !== normalizeRepositoryId(createdId)
+        ) {
           notes.push(
             `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
               "Unlock before using the new repo for writes.",
@@ -370,13 +376,17 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "merge_duplicate_objects",
     {
       description:
-        "Merge objects with the same name (from find_duplicate_objects): the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. Refuses before any change when a vertex has breakdowns or a model cannot be read. Titles of the duplicates are not copied. deleteDuplicates:true also deletes them afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). Not transactional: run again after a failure.",
+        "Merge objects with the same name (from find_duplicate_objects): the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. Refuses before any change when a vertex has breakdowns or a model cannot be read. Titles of the duplicates are not copied. deleteDuplicates:true also deletes them afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). dryRun:true changes nothing and lists what would change. Not transactional: the answer always lists replaced, skipped and failed steps; run again after a failure (a vertex that changed since the scan is skipped).",
       inputSchema: {
         repositoryId,
         keepSymbolId: uuid.describe("The symbol that stays"),
         duplicateSymbolIds: z.array(uuid).min(1).describe("The symbols that are replaced"),
         languageId,
         deleteDuplicates: z.boolean().optional().describe("Default false"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("Default false: true lists the vertices and documents that would change"),
       },
     },
     async (args) =>
@@ -392,12 +402,16 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "merge_duplicate_documents",
     {
       description:
-        "Merge MT document links with the same name (from find_duplicate_objects): every symbol that has a duplicate document gets the kept document instead. The kept document's link is not changed. deleteDuplicates:true also deletes the duplicates afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true).",
+        "Merge MT document links with the same name (from find_duplicate_objects): every symbol that has a duplicate document gets the kept document instead. The kept document's link is not changed. deleteDuplicates:true also deletes the duplicates afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). dryRun:true changes nothing and lists what would change.",
       inputSchema: {
         repositoryId,
         keepDocumentId: uuid.describe("The MT document that stays"),
         duplicateDocumentIds: z.array(uuid).min(1).describe("The MT documents that are replaced"),
         deleteDuplicates: z.boolean().optional().describe("Default false"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("Default false: true lists the symbols that would change"),
       },
     },
     async (args) =>

@@ -44,7 +44,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       req.url ===
       `/mt-backend/api/v1/repositories/${repositoryId}/languages?startAt=0&maxResults=200`
     ) {
-      res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }] }));
+      // Like 2c8, which always gives the total.
+      res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }], total: 1 }));
     } else if (req.url === `${modelPath}/canvas`) {
       if (canvasMode === "failure") {
         res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable", apiKey }));
@@ -226,7 +227,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         `/mt-backend/api/v1/repositories/${repositoryId}/models?startAt=0&maxResults=100&projection=ALL`,
       ]).toContain(request.url);
     }
-    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);
+    // Four reviews plus the failing one, whose 503 is retried twice (TWO_C8_REQUEST_RETRIES).
+    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(7);
     expect(requests.filter((request) => request.url === configPath)).toHaveLength(4);
   } finally {
     try {

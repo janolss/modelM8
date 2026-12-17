@@ -53,7 +53,8 @@ origin server may already have applied the change. Verify the backend state befo
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TWO_C8_BASE_URL` | *(required)* | MT backend |
+| `TWO_C8_BASE_URL` | *(required)* | MT backend, `https://`. Plain `http://` only for localhost |
+| `TWO_C8_ALLOW_INSECURE_BASE_URL` | `false` | `true` allows `http://` to another host; the API key then travels unencrypted |
 | `TWO_C8_API_KEY` | *(required)* | `x-api-key` |
 | `TWO_C8_ALLOW_WRITES` | `false` | Write tools including canvas, layer and breakdown removals (see [registration table](docs/getting-started.md#write-and-delete-tools)) |
 | `TWO_C8_ALLOW_DELETES` | `false` | Delete tools (`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`) |
@@ -63,13 +64,19 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_WRITE_UNLOCK_MODE` | `confirm_phrase` | `confirm_phrase` \| `restart` \| `open` |
 | `TWO_C8_WRITE_UNLOCK_PHRASE` | *(empty)* | Operator phrase for unlock when mode is `confirm_phrase` |
 | `TWO_C8_WRITE_DENY_REPOSITORY_IDS` | *(empty)* | Comma-separated UUIDs that can never be written |
-| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Deny these names at creation and locking. Locking uses the API name or, if unavailable, the supplied name. Prefer ID denials for known targets. |
-| `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME` | `false` | With a name deny list, allow locking when neither source supplies a name. Otherwise fail with `name_unknown`. |
+| `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` | *(empty)* | Deny these names at creation and locking. Locking needs the name from 2c8; a name the caller supplies is checked but never stands in for it. Prefer ID denials for known targets. |
+| `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME` | `false` | With a name deny list, allow locking when 2c8 gives no name, using the caller's name if any. Otherwise fail with `name_unknown`. |
 | `MODELM8_ENV` | `development` | `development` loads working-directory `.env`; the bundled launcher forces `production` and ignores it |
 | `MCP_TRANSPORT` | `stdio` | `stdio` \| `http` (`.env.example` sets `http`) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP |
 | `MCP_HTTP_AUTH_TOKEN` | *(empty)* | When set, `POST /mcp` requires `Authorization: Bearer …` |
+| `MCP_HTTP_ALLOWED_HOSTS` | *(empty)* | Comma-separated `Host` names accepted on `/mcp`. Set it whenever `HOST` is beyond loopback (DNS rebinding); empty on loopback accepts localhost names only |
+| `MCP_HTTP_MAX_BODY_BYTES` | `2000000` | Largest JSON body on `POST /mcp` (1000–50000000) |
+| `TWO_C8_REQUEST_TIMEOUT_MS` | `60000` | Limit for one 2c8 request including its response (1000–3600000); a timed-out write has an unknown outcome |
+| `TWO_C8_REQUEST_RETRIES` | `2` | Retries (0–5) after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never retried |
+| `TWO_C8_MAX_CONCURRENT_REQUESTS` | `8` | Most requests (1–64) sent to 2c8 at the same time by this process, shared by every tool call and HTTP client |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
+| `KNOWLEDGE_DIR` | *(bundled)* | Directory of a custom methodology knowledge pack; must exist, or startup fails |
 | `MODELM8_DEBUG_LOG` | *(empty)* | Opt-in 2c8 request log file; can contain sensitive URLs and repository content |
 
 ```bash
@@ -81,15 +88,16 @@ Health: `GET /health` → `{ "ok": true }`
 
 ### Docker
 
-Base image: `node:26-alpine`. CI builds and pushes to GHCR on `v*` tags (e.g. `v1.2.0`).
+Base image: `node:26-alpine`. CI builds and pushes to GHCR on `v*` tags (e.g. `v5.1.0`).
 
-`POST /mcp` has no auth unless `MCP_HTTP_AUTH_TOKEN` is set. The image defaults to `HOST=127.0.0.1`; for port publishing set `HOST=0.0.0.0` **and** a Bearer token (and/or a reverse proxy) — do not expose an open `/mcp` on untrusted networks.
+`POST /mcp` has no auth unless `MCP_HTTP_AUTH_TOKEN` is set. The image defaults to `HOST=127.0.0.1`; for port publishing set `HOST=0.0.0.0` **and** a Bearer token (and/or a reverse proxy) — do not expose an open `/mcp` on untrusted networks. Also set `MCP_HTTP_ALLOWED_HOSTS` to the names clients connect with: beyond loopback, without it, any `Host` header is accepted (DNS rebinding). `/health` stays reachable on any host name for container health checks.
 
 ```bash
 docker build -t modelm8 .
 docker run --rm -p 3000:3000 \
   -e HOST=0.0.0.0 \
   -e MCP_HTTP_AUTH_TOKEN=change-me \
+  -e MCP_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1 \
   -e TWO_C8_BASE_URL=https://host/mt-backend \
   -e TWO_C8_API_KEY=... \
   -e TWO_C8_ALLOW_WRITES=false \
@@ -99,7 +107,7 @@ docker run --rm -p 3000:3000 \
 GHCR (after a tag push):
 
 ```bash
-docker pull ghcr.io/<owner>/modelm8:1.2.0
+docker pull ghcr.io/<owner>/modelm8:<version>   # e.g. 5.1.0
 ```
 
 ## Features
@@ -107,7 +115,7 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - TypeScript MCP (`@modelcontextprotocol/sdk`), HTTP + stdio  
 - Domain tools (consume, propose/apply, quality gates) + analysis  
 - Resources `methodology://…`, prompts, server instructions  
-- Set both `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` to false for read-only use. Writes alone include four corrective removals.
+- Set both `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` to false for read-only use. Writes alone also remove things: four corrective removals, `merge_duplicate_*`, which deletes the duplicates and recreates their canvas nodes on the kept symbol, and `apply_model_proposal`, which deletes the model it created when a later step fails.
 - Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — by default, writes and deletes require a lock to one target repo per process; `create_repository` only when unlocked. Setting `TWO_C8_WRITE_REQUIRE_LOCK=false` permits unlocked mutations, except `delete_repository`, which always requires a lock.
 
 The packaged MCP STDIO tests exercise one description update against a synthetic loopback

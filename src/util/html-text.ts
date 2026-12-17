@@ -38,7 +38,11 @@ for (const [name, char] of Object.entries({
 }
 
 export function htmlText(html: string): string {
-  let text = html.replace(/<\/(p|div|li|tr|h\d)>|<br\s*\/?>/gi, "\n");
+  // Script, style, head and comments are never visible text; drop them with their content.
+  let text = html
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(/<(script|style|head|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+  text = text.replace(/<\/(p|div|li|tr|h\d)>|<br\s*\/?>/gi, "\n");
   // Until nothing changes, so that removing one tag cannot leave another behind.
   for (let before = ""; before !== text; ) {
     before = text;

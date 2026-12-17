@@ -1,5 +1,7 @@
+import { readAllPages } from "../api/paginate.js";
+import { models as modelResource, symbols as symbolResource } from "../api/resources.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
-import type { LocalizedTitle, Page, SymbolView, VertexView } from "../api/types.js";
+import type { LocalizedTitle, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { htmlText } from "../util/html-text.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
@@ -89,32 +91,7 @@ async function everyPage<T>(
   pathParams: Record<string, string>,
   query: Record<string, string> = {},
 ): Promise<T[]> {
-  const rows: T[] = [];
-  let previous = "";
-  for (;;) {
-    const page = await client.request<Page<T>>({
-      path,
-      pathParams,
-      query: { ...query, startAt: String(rows.length), maxResults: String(PAGE) },
-    });
-    const data = page.data ?? [];
-    // Without a total only an empty page shows that the end is reached.
-    if (data.length === 0) {
-      if (page.total !== undefined && rows.length < page.total) {
-        throw new Error(
-          `Incomplete listing: ${path} returned ${rows.length} of ${page.total} rows`,
-        );
-      }
-      return rows;
-    }
-    const received = JSON.stringify(data);
-    if (received === previous) {
-      throw new Error(`Incomplete listing: ${path} returns the same page again`);
-    }
-    previous = received;
-    rows.push(...data);
-    if (page.total !== undefined && rows.length >= page.total) return rows;
-  }
+  return readAllPages<T>(client, { path, pathParams, query, pageSize: PAGE });
 }
 
 type Titles = Record<string, LocalizedTitle> | undefined;
@@ -305,12 +282,7 @@ export class InventoryService {
       args.languageId ?? (await this.documents.defaultLanguageId(args.repositoryId));
     if (!languageId) throw new Error("Could not resolve repository default language");
 
-    const symbols = await everyPage<SymbolView>(
-      this.client,
-      "/api/v1/repositories/{repositoryId}/symbols",
-      pathParams,
-      { projection: "ALL" },
-    );
+    const symbols = await symbolResource.list(this.client, args.repositoryId, { pageSize: PAGE });
     const counts: Record<string, number> = {};
     for (const s of symbols) {
       const type = typeKey(s.objectType);
@@ -331,12 +303,9 @@ export class InventoryService {
     if (selection.of === "documents") {
       return this.listDocuments(args, languageId, symbols);
     }
-    const models = await everyPage<ModelRow>(
-      this.client,
-      "/api/v1/repositories/{repositoryId}/models",
-      pathParams,
-      { projection: "ALL" },
-    );
+    const models: ModelRow[] = await modelResource.list(this.client, args.repositoryId, {
+      pageSize: PAGE,
+    });
     const descriptionTypes = await everyPage<DescriptionType>(
       this.client,
       "/api/v1/repositories/{repositoryId}/description-types",
@@ -463,13 +432,7 @@ export class InventoryService {
       models.filter((m): m is ModelRow & { uuid: string } => Boolean(m.uuid)),
       CONCURRENCY,
       async (model) => {
-        const canvas = await this.client.request<{
-          vertices?: VertexView[];
-          edges?: Array<{ edgeType?: string; fromVertex?: string; toVertex?: string }>;
-        }>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: { repositoryId, modelId: model.uuid },
-        });
+        const canvas = await modelResource.canvas(this.client, repositoryId, model.uuid);
         const modelTitle = titleIn(model.titles, languageId);
         const vertices = new Map(
           (canvas.vertices ?? []).map((v) => [v.uuid ?? "", symbolIdOf(v) ?? ""]),

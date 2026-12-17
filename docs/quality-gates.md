@@ -48,6 +48,7 @@ For large registers, `nearest` is optional. The server limits title suggestions 
 - **`find_duplicate_objects`** — final check. Reports roles, applications and document objects (`objectTypes` can name others) and MT document links that have the **same name in any language** (case, spacing and a trailing full stop ignored). A pair that matches in Swedish but not in English is reported too. Each group lists the titles per language, where each member is placed, and a suggested object to keep. `ok: false` while any group exists.
 - **`merge_duplicate_objects`** — the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. It refuses before any change if a vertex has breakdowns or a model cannot be read. A model that already showed the kept object now shows it twice.
 - **`merge_duplicate_documents`** — every symbol that has a duplicate MT document gets the kept document instead.
+- Both merges take `dryRun: true`, which changes nothing and lists the vertices, documents or symbols that would change. They are not transactional: the answer always lists `replaced` (or `changed`), `skipped` and `failed`, with the step that failed, also when attaching documents or deleting the duplicates fails after vertices were replaced. Run the same call again after a failure; a vertex that changed since the scan (already replaced, now another symbol) is skipped, and one that has gained breakdowns fails without change.
 - `deleteDuplicates: true` deletes the duplicates afterwards when nothing failed; it needs `TWO_C8_ALLOW_DELETES=true`. Without it the duplicates remain, placed nowhere.
 - Check `sharedNames` before merging: a shared name is not proof of the same meaning. Run the check again after merging until `ok: true`.
 
@@ -56,7 +57,7 @@ For large registers, `nearest` is optional. The server limits title suggestions 
 - **`verify_document_links`** — after mass `link_document` / Q3–Q5: resolved links must be absolute `https://` or `file:///…`  
 - **Omit `languageId`** to check **all** repo languages (default). Passing only the default language misses empty secondary-language URLs.  
 - Flags bare relative / invalid `file://` / `missing-link` **per language**, and by default missing roots when documents exist (roots needed for later UI matching)  
-- Optional `checkFileExists` for local `file:///` probes  
+- Optional `checkFileExists` for local `file:///` probes, only under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the directories `get_document_content` may read. Links elsewhere are listed in `outsideAllowedRoots` and not checked  
 - Fix: `create_document_root` → `link_document(documentRootKey, relativePath, titles: { … })` (same absolute URL on every language) → user matches roots in 2c8 UI
 
 ## Area / IMS

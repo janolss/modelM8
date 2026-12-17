@@ -98,6 +98,7 @@ it("checks a backend only on explicit request and never exposes response or cred
     const skipped = await run(["doctor", "--check-connection"], base, true);
     expect(skipped.code).toBe(1);
     expect(skipped.output).toContain("backend check skipped");
+    expect(skipped.output).toContain("check PORT");
     expect(requests).toHaveLength(0);
     const success = await run(["doctor", "--check-connection"]);
     expect(success.code).toBe(0);
@@ -128,7 +129,8 @@ it("checks a backend only on explicit request and never exposes response or cred
       const before = requests.length;
       const invalid = await run(["doctor", "--check-connection"], badUrl);
       expect(invalid.code).toBe(1);
-      expect(invalid.output).toContain("invalid backend URL");
+      expect(invalid.output).toContain("check TWO_C8_BASE_URL");
+      expect(invalid.output).toContain("backend check skipped");
       expect(requests).toHaveLength(before);
     }
 

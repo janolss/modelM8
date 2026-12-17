@@ -1,9 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { acceptedNames } from "../api/query-limits.js";
+import { normalizeRepositoryId } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { MAX_PAGINATION_RESULTS, repositoryId, uuid } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
 const page = {
@@ -51,7 +52,7 @@ const VERTEX_FIELD_HINT = acceptedNames(
   .join(", ");
 
 /** Always on: reading configuration, analysis definitions and single vertices. */
-export function registerConfigurationReadTools(server: McpServer, ctx: ToolContext): void {
+export function registerConfigurationReadTools(server: ToolRegistrar, ctx: ToolContext): void {
   const svc = ctx.configuration;
 
   server.registerTool(
@@ -200,7 +201,7 @@ export function registerConfigurationReadTools(server: McpServer, ctx: ToolConte
 }
 
 /** TWO_C8_ALLOW_WRITES: changing configuration and analysis definitions. */
-export function registerConfigurationWriteTools(server: McpServer, ctx: ToolContext): void {
+export function registerConfigurationWriteTools(server: ToolRegistrar, ctx: ToolContext): void {
   const svc = ctx.configuration;
 
   server.registerTool(
@@ -327,7 +328,7 @@ export function registerConfigurationWriteTools(server: McpServer, ctx: ToolCont
 }
 
 /** TWO_C8_ALLOW_DELETES: removing configuration and analysis definitions. */
-export function registerConfigurationDeleteTools(server: McpServer, ctx: ToolContext): void {
+export function registerConfigurationDeleteTools(server: ToolRegistrar, ctx: ToolContext): void {
   const svc = ctx.configuration;
 
   server.registerTool(
@@ -417,7 +418,7 @@ export function registerConfigurationDeleteTools(server: McpServer, ctx: ToolCon
     async ({ repositoryId: id, confirmName }) =>
       runMutatingTool(ctx, id, async () => {
         const scope = ctx.writeScope.snapshot();
-        if (!scope.locked || scope.repositoryId !== id) {
+        if (!scope.locked || scope.repositoryId !== normalizeRepositoryId(id)) {
           throw new Error(
             "Refused: delete_repository needs an explicit lock on this repository (lock_write_repository).",
           );

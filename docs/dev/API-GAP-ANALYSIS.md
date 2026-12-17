@@ -22,7 +22,7 @@ The saved specification has 214 operations across 128 paths. Run `npm run docs:c
 | Knowledge object types / model types / rules | 19 / 14 / 14 | 19 / 14 / 15 |
 | Internal operations (unique method/path pairs) | — | 106 |
 | Static matches in OpenAPI | 101 (GET 50, POST 24, PATCH 13, DELETE 13, PUT 1) | 105 (GET 52, POST 26, PATCH 13, DELETE 13, PUT 1) |
-| Static call sites | — | 181 |
+| Static call sites | — | 173 |
 <!-- counts:end -->
 
 Registered tools are measured through MCP. Internal operations count distinct normalized HTTP method and path pairs found in request objects with literal or locally resolved paths. Static matches are the subset present in the saved specification. Multiple call sites may use the same operation. The scan includes unregistered code and cannot establish runtime reachability or detect every dynamically constructed request. The documented exception below explains the difference.
@@ -31,7 +31,7 @@ The server is **methodology-driven**: domain tools for process consumption and
 text/document-to-model, plus analysis and quality gates. Admin / plugin / publishing remain
 intentionally out of scope.
 
-See [registration by flag](../getting-started.md#write-and-delete-tools). Scope tools appear when writes or deletes are enabled. The write gate includes `apply_model_proposal` and four corrective removals.
+See [registration by flag](../getting-started.md#write-and-delete-tools). Scope tools appear when writes or deletes are enabled. The write gate includes `apply_model_proposal`, which deletes the model it created when a later step fails, four corrective removals, and `merge_duplicate_objects` / `merge_duplicate_documents`, which delete duplicates and recreate their canvas nodes.
 
 ## Tool inventory (current source)
 

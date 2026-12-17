@@ -137,7 +137,7 @@ describe("assertClientWriteScope", () => {
         ...checkSaved,
         pathParams: { repositoryId: "repo-b", relationId: ".." },
       }),
-    ).toThrow(/outside write scope/);
+    ).toThrow(/no write rule/);
     expect(() =>
       assertClientWriteScope(s, {
         ...check,
@@ -193,15 +193,15 @@ describe("assertClientWriteScope", () => {
     s.lock({ repositoryId: "repo-a" });
     expect(() => assertClientWriteScope(s, request)).not.toThrow();
     expect(() => assertClientWriteScope(s, { ...request, method: "DELETE" })).toThrow(
-      /outside write scope/,
+      /no write rule/,
     );
     expect(() => assertClientWriteScope(s, { ...request, path: `${path}/other` })).toThrow(
-      /outside write scope/,
+      /no write rule/,
     );
     for (const sourceId of ["..", "x/y", "%2e%2e", "x\\y"]) {
       expect(() =>
         assertClientWriteScope(s, { ...request, pathParams: { repositoryId: "repo-b", sourceId } }),
-      ).toThrow(/outside write scope/);
+      ).toThrow(/no write rule/);
     }
     expect(() =>
       assertClientWriteScope(s, {
@@ -211,26 +211,71 @@ describe("assertClientWriteScope", () => {
     ).toThrow(/outside write scope/);
   });
 
-  it("checks mutating pathParams and ignores GET", () => {
+  it("checks the repository of a listed write and ignores GET", () => {
     const s = scope();
     s.lock({ repositoryId: "repo-a" });
+    const path = "/api/v1/repositories/{repositoryId}/models";
     expect(() =>
-      assertClientWriteScope(s, { method: "GET", pathParams: { repositoryId: "repo-b" } }),
+      assertClientWriteScope(s, { method: "GET", path, pathParams: { repositoryId: "repo-b" } }),
     ).not.toThrow();
     expect(() =>
-      assertClientWriteScope(s, { method: "POST", pathParams: { repositoryId: "repo-b" } }),
+      assertClientWriteScope(s, { method: "POST", path, pathParams: { repositoryId: "repo-b" } }),
     ).toThrow(/outside write scope/);
+    expect(() =>
+      assertClientWriteScope(s, { method: "POST", path, pathParams: { repositoryId: "repo-a" } }),
+    ).not.toThrow();
   });
 
-  it("checks body target repository fields", () => {
+  it("refuses a write that is not in the operation table, locked or not", () => {
+    for (const locked of [false, true]) {
+      const s = scope();
+      if (locked) s.lock({ repositoryId: "repo-a" });
+      for (const call of [
+        { method: "POST", pathParams: { repositoryId: "repo-a" } },
+        {
+          method: "POST",
+          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/versions/accept",
+          pathParams: { repositoryId: "repo-a", modelId: "m1" },
+          body: { repository: "repo-b" },
+        },
+        { method: "DELETE", path: "/api/v1/api-keys/{apiKeyId}", pathParams: { apiKeyId: "k" } },
+        { method: "PUT", path: "/api/v1/repositories/{repositoryId}/models" },
+      ]) {
+        expect(() => assertClientWriteScope(s, call)).toThrow(/no write rule/);
+      }
+    }
+  });
+
+  it("refuses a listed write without its repository path parameter", () => {
     const s = scope();
     s.lock({ repositoryId: "repo-a" });
     expect(() =>
       assertClientWriteScope(s, {
         method: "POST",
-        body: { targetRepositoryId: "repo-b" },
+        path: "/api/v1/repositories/{repositoryId}/symbols",
+        pathParams: {},
       }),
-    ).toThrow(/outside write scope/);
+    ).toThrow(/without a repositoryId/);
+  });
+
+  it("checks the repository fields the table lists for a body", () => {
+    const s = scope();
+    s.lock({ repositoryId: "repo-a" });
+    const call = {
+      method: "POST",
+      path: "/api/v1/repositories/{repositoryId}/document-types",
+      pathParams: { repositoryId: "repo-a" },
+    };
+    expect(() =>
+      assertClientWriteScope(s, { ...call, body: { repositoryId: "repo-a" } }),
+    ).not.toThrow();
+    expect(() => assertClientWriteScope(s, { ...call, body: { name: "x" } })).not.toThrow();
+    expect(() => assertClientWriteScope(s, { ...call, body: { repositoryId: "repo-b" } })).toThrow(
+      /outside write scope/,
+    );
+    expect(() => assertClientWriteScope(s, { ...call, body: { repositoryId: 7 } })).toThrow(
+      /not a repository ID/,
+    );
   });
 
   it("always refuses draft API paths, locked or not", () => {
@@ -312,5 +357,59 @@ describe("createWriteScopeFromConfig / shared instance", () => {
       denyRepositoryNames: [],
     });
     expect(fresh.snapshot().locked).toBe(false);
+  });
+});
+
+describe("repository IDs in other letter case", () => {
+  const denied = "0b6f6f7e-1111-4222-8333-944444444444";
+  const target = "11111111-aaaa-4bbb-8ccc-dddddddddddd";
+  const caseScope = () =>
+    createWriteScopeFromConfig({
+      requireLockBeforeWrite: true,
+      autoLockOnCreate: true,
+      unlockMode: "confirm_phrase",
+      denyRepositoryIds: [denied.toUpperCase()],
+      denyRepositoryNames: [],
+    });
+
+  it("refuses to lock a denied ID written in capitals or with spaces", () => {
+    const s = caseScope();
+    expect(() => s.lock({ repositoryId: denied })).toThrow(/denied/);
+    expect(() => s.lock({ repositoryId: ` ${denied.toUpperCase()} ` })).toThrow(/denied/);
+    expect(s.snapshot().locked).toBe(false);
+  });
+
+  it("refuses writes to a denied ID in any letter case", () => {
+    const s = createWriteScopeFromConfig({
+      requireLockBeforeWrite: false,
+      autoLockOnCreate: true,
+      unlockMode: "open",
+      denyRepositoryIds: [denied],
+      denyRepositoryNames: [],
+    });
+    for (const [method, path] of [
+      ["PATCH", "/api/v1/repositories/{repositoryId}/symbols/{symbolId}"],
+      ["DELETE", "/api/v1/repositories/{repositoryId}/symbols/{symbolId}"],
+      ["POST", "/api/v1/repositories/{repositoryId}/symbols"],
+    ]) {
+      expect(() =>
+        assertClientWriteScope(s, {
+          method,
+          path,
+          pathParams: { repositoryId: denied.toUpperCase(), symbolId: "s" },
+        }),
+      ).toThrow(/deny list/);
+    }
+  });
+
+  it("treats the locked repository as one ID whatever its letter case", () => {
+    const s = caseScope();
+    s.lock({ repositoryId: target.toUpperCase() });
+    expect(s.snapshot().repositoryId).toBe(target);
+    expect(() => s.assertWritable(target)).not.toThrow();
+    expect(() => s.assertWritable(target.toUpperCase())).not.toThrow();
+    expect(() => s.lock({ repositoryId: target })).not.toThrow();
+    s.releaseDeletedRepository(target.toUpperCase());
+    expect(s.snapshot().locked).toBe(false);
   });
 });

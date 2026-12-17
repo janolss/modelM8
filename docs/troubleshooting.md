@@ -7,14 +7,23 @@
 | No tools / auth errors | Restart modelM8; reconnect the MCP client |
 | HTTP `401 Unauthorized` on `/mcp` | `MCP_HTTP_AUTH_TOKEN` is set — send `Authorization: Bearer <token>` from the client |
 | `list_repositories` fails | Check `TWO_C8_BASE_URL`, API key, network |
+| A tool answers `Input validation error … Unrecognized key` | Every tool refuses arguments it does not know. Remove the named key, or check the spelling against the tool's input schema |
+| modelM8 stops at startup with `Invalid <SETTING>` | The value is not one modelM8 accepts. Booleans take `true`/`false` (or `1`/`0`, `yes`/`no`, `on`/`off`), `PORT` a whole number 1–65535, `TWO_C8_WRITE_UNLOCK_MODE` `confirm_phrase`, `restart` or `open`, `MCP_TRANSPORT` `stdio` or `http`. `modelm8 doctor` names the setting without its value |
+| `Invalid TWO_C8_BASE_URL: http is only allowed for localhost` | Use the `https://` address of 2c8. Only if the network itself is trusted, set `TWO_C8_ALLOW_INSECURE_BASE_URL=true` |
+| A read fails with `returned an empty response` or `a response that is not JSON` | Something between modelM8 and 2c8 (a proxy, a login page, a wrong `TWO_C8_BASE_URL` path) answered instead of the 2c8 API. Check the URL in a browser with the API key |
 | Write tools missing | `TWO_C8_ALLOW_WRITES=true` and restart |
-| Security warning about non-loopback HOST | Set `MCP_HTTP_AUTH_TOKEN` or bind `HOST=127.0.0.1` |
+| Security warning about non-loopback HOST | Set `MCP_HTTP_AUTH_TOKEN` and `MCP_HTTP_ALLOWED_HOSTS`, or bind `HOST=127.0.0.1` |
+| HTTP `403 Invalid Host` on `/mcp` | The client's `Host` name is not in `MCP_HTTP_ALLOWED_HOSTS` (or, without the list, not a localhost name on a loopback `HOST`). Add the name the client uses |
+| HTTP `413` on `/mcp` | The request body is larger than `MCP_HTTP_MAX_BODY_BYTES` (default 2 MB). Raise it or send less text |
+| A tool call hangs or ends with `timed out after … ms` | 2c8 did not answer within `TWO_C8_REQUEST_TIMEOUT_MS` (default 60 s). Reads can be repeated. A timed-out **write** has an unknown outcome: check the model or symbol before retrying |
+| A read fails with 429, 502, 503 or 504 | modelM8 already retried it (`TWO_C8_REQUEST_RETRIES`, default 2, honouring `Retry-After`). Wait and call again; a write that fails this way was sent once and is not retried |
 | Write blocked: write scope is unlocked | Call `lock_write_repository` (or `create_repository` when unlocked) then retry |
 | Document names or links fail with `Write blocked` in an older build | Update modelM8; resolving documents is read-only and no longer requires a write-scope lock |
 | Write blocked: the 2c8 Lite draft repository is not a write target | modelM8 3.0.0 never writes drafts; lock the target repository and write there |
 | Server stops with `TWO_C8_WRITE_MODE=draft was removed` | Remove `TWO_C8_WRITE_MODE` from the environment |
 | Cannot create_repository while write scope is locked | Operator unlock only. Default `confirm_phrase` with no configured phrase requires a process restart. |
-| Lock rejected with `name_unknown` | Name deny list active and neither API nor caller supplied a name. Verify the target and provide its name. See [lock settings](getting-started.md#write-and-delete-tools). |
+| Lock rejected with `name_unknown` | Name deny list active and 2c8 did not give the repository name (lookup failed). A `repositoryName` from the caller does not replace it. Retry when 2c8 answers. See [lock settings](getting-started.md#write-and-delete-tools). |
+| Lock rejected: repository does not exist | 2c8 answered 404 for the `repositoryId`. Check the ID with `list_repositories`; nothing was locked. |
 | Write blocked: repositoryId … outside write scope | Wrong repo — use `get_write_scope`; do not invent other UUIDs |
 
 ## Empty HTTP 200

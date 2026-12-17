@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
 import { activityIndex } from "../mcp/activity-index.js";
@@ -11,8 +10,9 @@ import {
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { repositoryId } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 
-export function registerMethodologyTools(server: McpServer, ctx: ToolContext): void {
+export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext): void {
   server.registerTool(
     "resolve_branching_object_type",
     {

@@ -1,9 +1,10 @@
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { loadMethodologyPack } from "./loader.js";
 import {
   checkBusinessObjectValue,
   checkNaming,
   classifyUsedBy,
+  compiledPattern,
   documentWordKind,
   getMethodologyTopic,
   isBusinessObjectStatusEcho,
@@ -313,6 +314,29 @@ describe("overview kinds topic", () => {
       };
       expect(topic.kind, name).toBe("rule");
       expect(Object.keys(topic.kinds), name).toEqual(["flow", "grouping", "detail"]);
+    }
+  });
+});
+
+describe("knowledge-pack naming patterns", () => {
+  it("compiles every shipped pattern", () => {
+    const patterns = Object.entries(loadMethodologyPack().naming?.patterns ?? {});
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const [key, pattern] of patterns) {
+      if (pattern.regex) expect(compiledPattern(pattern.regex), key).toBeInstanceOf(RegExp);
+    }
+  });
+
+  it("compiles a pattern once and reports an invalid one once", () => {
+    expect(compiledPattern("^a+$")).toBe(compiledPattern("^a+$"));
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(compiledPattern("(unclosed")).toBeNull();
+      expect(compiledPattern("(unclosed")).toBeNull();
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(String(stderr.mock.calls[0]?.[0])).toContain("not a valid regular expression");
+    } finally {
+      stderr.mockRestore();
     }
   });
 });

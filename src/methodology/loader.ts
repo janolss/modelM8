@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isPathInside } from "../util/path-inside.js";
 import { resolveKnowledgeDir } from "./paths.js";
 
 export interface ObjectTypeDef {
@@ -172,9 +173,15 @@ export function loadMethodologyPack(knowledgeDir?: string): MethodologyPack {
 }
 
 export function readKnowledgeResource(pack: MethodologyPack, relativePath: string): string {
-  const abs = path.join(pack.root, relativePath);
-  if (!abs.startsWith(pack.root) || !fs.existsSync(abs)) {
+  const abs = path.resolve(pack.root, relativePath);
+  let real: string;
+  try {
+    real = fs.realpathSync(abs);
+  } catch {
     throw new Error(`Unknown methodology resource: ${relativePath}`);
   }
-  return fs.readFileSync(abs, "utf8");
+  if (!isPathInside(real, fs.realpathSync(pack.root)) || !fs.statSync(real).isFile()) {
+    throw new Error(`Unknown methodology resource: ${relativePath}`);
+  }
+  return fs.readFileSync(real, "utf8");
 }

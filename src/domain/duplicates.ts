@@ -1,9 +1,11 @@
+import { models as modelResource, symbols as symbolResource } from "../api/resources.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
-import type { CanvasDto, LocalizedTitle, Page, SymbolView } from "../api/types.js";
+import type { CanvasDto, LocalizedTitle, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import type { DocumentsService } from "./documents.js";
 import type { ProcessWriter } from "./process-writer.js";
 import type { QualityService } from "./quality.js";
+import { VertexChangedError } from "./writer/process-writer.js";
 
 /** Object types that are checked unless the caller names others: roles, applications, document objects. */
 export const DEFAULT_DUPLICATE_OBJECT_TYPES = ["role", "application", "core_document"];
@@ -110,20 +112,7 @@ export class DuplicateService {
   ) {}
 
   private async listSymbols(repositoryId: string): Promise<SymbolView[]> {
-    const out: SymbolView[] = [];
-    let startAt = 0;
-    for (;;) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId },
-        query: { startAt: String(startAt), maxResults: "100", projection: "ALL" },
-      });
-      const batch = page.data ?? [];
-      out.push(...batch);
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
-    }
-    return out;
+    return symbolResource.list(this.client, repositoryId);
   }
 
   /** Where each wanted symbol is placed on a canvas, over every model of the repository. */
@@ -137,10 +126,7 @@ export class DuplicateService {
     await mapWithConcurrency(models, SCAN_CONCURRENCY, async (model) => {
       let canvas: CanvasDto;
       try {
-        canvas = await this.client.request<CanvasDto>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: { repositoryId, modelId: model.uuid },
-        });
+        canvas = await modelResource.canvas(this.client, repositoryId, model.uuid);
       } catch {
         unreadModels.push(model.uuid);
         return;
@@ -319,6 +305,7 @@ export class DuplicateService {
       duplicateSymbolIds: string[];
       languageId: string;
       deleteDuplicates?: boolean;
+      dryRun?: boolean;
     },
     writer: ProcessWriter,
   ) {
@@ -362,7 +349,36 @@ export class DuplicateService {
       );
     }
 
+    const documentsToAttach = [
+      ...new Set(
+        duplicateIds.flatMap((id) =>
+          (byId.get(id)?.documents ?? []).map(documentIdOf).filter((d): d is string => Boolean(d)),
+        ),
+      ),
+    ];
+
+    if (args.dryRun) {
+      return {
+        data: {
+          dryRun: true,
+          keepSymbolId: args.keepSymbolId,
+          duplicateSymbolIds: duplicateIds,
+          verticesToReplace: duplicateIds.flatMap((id) =>
+            (placements.get(id) ?? []).map((p) => ({ oldSymbolId: id, ...p })),
+          ),
+          documentsToAttachToKept: documentsToAttach,
+          wouldDeleteDuplicates: Boolean(args.deleteDuplicates),
+        },
+        methodologyNotes: [
+          "Dry run: nothing was changed. Run again without dryRun to replace these vertices.",
+        ],
+        nextSuggestedTools: ["merge_duplicate_objects"],
+      };
+    }
+
+    // Every step reports what it did and what failed; a failure never hides earlier changes.
     const replaced: Array<Record<string, unknown>> = [];
+    const skipped: Array<Record<string, unknown>> = [];
     const failed: Array<Record<string, unknown>> = [];
     for (const symbolId of duplicateIds) {
       for (const p of placements.get(symbolId) ?? []) {
@@ -373,6 +389,7 @@ export class DuplicateService {
             vertexId: p.vertexId,
             newSymbolId: args.keepSymbolId,
             languageId: args.languageId,
+            expectSymbolId: symbolId,
           })) as { data: { newVertexId?: string } };
           replaced.push({
             modelId: p.modelId,
@@ -382,7 +399,18 @@ export class DuplicateService {
             newVertexId: result.data.newVertexId,
           });
         } catch (error) {
+          if (error instanceof VertexChangedError && error.reason !== "breakdowns") {
+            // Changed since the scan (for example replaced by an earlier run): nothing to do.
+            skipped.push({
+              modelId: p.modelId,
+              oldSymbolId: symbolId,
+              vertexId: p.vertexId,
+              reason: error.message,
+            });
+            continue;
+          }
           failed.push({
+            step: "replace-vertex",
             modelId: p.modelId,
             oldSymbolId: symbolId,
             vertexId: p.vertexId,
@@ -392,18 +420,22 @@ export class DuplicateService {
       }
     }
 
-    const movedDocuments: string[] = [];
-    for (const id of duplicateIds) {
-      const docIds = (byId.get(id)?.documents ?? [])
-        .map(documentIdOf)
-        .filter((d): d is string => Boolean(d));
-      if (docIds.length) {
+    let documentsAttachedToKept: string[] = [];
+    if (documentsToAttach.length) {
+      try {
         await this.documents.linkDocumentsToSymbol({
           repositoryId: args.repositoryId,
           symbolId: args.keepSymbolId,
-          documentIds: docIds,
+          documentIds: documentsToAttach,
         });
-        movedDocuments.push(...docIds);
+        documentsAttachedToKept = documentsToAttach;
+      } catch (error) {
+        failed.push({
+          step: "attach-documents",
+          symbolId: args.keepSymbolId,
+          documentIds: documentsToAttach,
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
     }
 
@@ -411,14 +443,23 @@ export class DuplicateService {
     let deletionNote: string | undefined;
     if (args.deleteDuplicates) {
       if (failed.length) {
-        deletionNote = "Duplicates were NOT deleted because some vertices could not be replaced.";
+        deletionNote = "Duplicates were NOT deleted because some steps failed (see failed).";
       } else {
-        deleted = (
-          await writer.deleteSymbols({
-            repositoryId: args.repositoryId,
+        try {
+          deleted = (
+            await writer.deleteSymbols({
+              repositoryId: args.repositoryId,
+              symbolIds: duplicateIds,
+            })
+          ).data;
+        } catch (error) {
+          failed.push({
+            step: "delete-duplicates",
             symbolIds: duplicateIds,
-          })
-        ).data;
+            error: error instanceof Error ? error.message : String(error),
+          });
+          deletionNote = "Deleting the duplicates failed; the replacements above stand.";
+        }
       }
     }
 
@@ -429,8 +470,9 @@ export class DuplicateService {
         duplicateSymbolIds: duplicateIds,
         verticesReplaced: replaced.length,
         replaced,
+        skipped,
         failed,
-        documentsAttachedToKept: [...new Set(movedDocuments)],
+        documentsAttachedToKept,
         ...(deleted ? { deleted } : {}),
         ...(deletionNote ? { deletionNote } : {}),
       },
@@ -438,7 +480,7 @@ export class DuplicateService {
         "Each vertex that showed a duplicate is deleted and created again with the kept symbol, with the same place and the same edges (the API cannot change the symbol of a vertex).",
         "A model that already showed the kept object now shows it twice: check with review_process_model.",
         "Titles of the duplicates are not copied: the kept object keeps its own names.",
-        "Not transactional: after a failure run the same call again; vertices that were replaced are not found again.",
+        "Not transactional: every step is reported in replaced, skipped and failed. After a failure run the same call again; replaced vertices are not found again, and a vertex that changed since the scan is skipped.",
         ...(args.deleteDuplicates
           ? []
           : [
@@ -456,6 +498,7 @@ export class DuplicateService {
       keepDocumentId: string;
       duplicateDocumentIds: string[];
       deleteDuplicates?: boolean;
+      dryRun?: boolean;
     },
     writer: ProcessWriter | null,
   ) {
@@ -469,27 +512,48 @@ export class DuplicateService {
     }
     const dup = new Set(duplicateIds);
     const symbols = await this.listSymbols(args.repositoryId);
-    const changed: Array<{ symbolId: string; replacedDocumentIds: string[] }> = [];
-    const failed: Array<{ symbolId: string; error: string }> = [];
-    for (const s of symbols) {
+    const targets = symbols.flatMap((s) => {
       const ids = (s.documents ?? []).map(documentIdOf).filter((d): d is string => Boolean(d));
       const hit = ids.filter((id) => dup.has(id));
-      if (!s.uuid || hit.length === 0) continue;
+      return s.uuid && hit.length ? [{ symbolId: s.uuid, hit }] : [];
+    });
+    if (args.dryRun) {
+      return {
+        data: {
+          dryRun: true,
+          keepDocumentId: args.keepDocumentId,
+          duplicateDocumentIds: duplicateIds,
+          symbolsToUpdate: targets.map((t) => ({
+            symbolId: t.symbolId,
+            replacedDocumentIds: t.hit,
+          })),
+          wouldDeleteDuplicates: Boolean(args.deleteDuplicates),
+        },
+        methodologyNotes: [
+          "Dry run: nothing was changed. Run again without dryRun to replace these documents.",
+        ],
+        nextSuggestedTools: ["merge_duplicate_documents"],
+      };
+    }
+    const changed: Array<{ symbolId: string; replacedDocumentIds: string[] }> = [];
+    const failed: Array<Record<string, unknown>> = [];
+    for (const { symbolId, hit } of targets) {
       try {
         await this.documents.linkDocumentsToSymbol({
           repositoryId: args.repositoryId,
-          symbolId: s.uuid,
+          symbolId,
           documentIds: [args.keepDocumentId],
         });
         await this.documents.unlinkDocumentsFromSymbol({
           repositoryId: args.repositoryId,
-          symbolId: s.uuid,
+          symbolId,
           documentIds: hit,
         });
-        changed.push({ symbolId: s.uuid, replacedDocumentIds: hit });
+        changed.push({ symbolId, replacedDocumentIds: hit });
       } catch (error) {
         failed.push({
-          symbolId: s.uuid,
+          step: "replace-documents",
+          symbolId,
           error: error instanceof Error ? error.message : String(error),
         });
       }
@@ -501,12 +565,21 @@ export class DuplicateService {
       if (failed.length || !writer) {
         deletionNote = "Duplicates were NOT deleted because some symbols could not be updated.";
       } else {
-        deleted = (
-          await this.documents.deleteMtDocuments({
-            repositoryId: args.repositoryId,
+        try {
+          deleted = (
+            await this.documents.deleteMtDocuments({
+              repositoryId: args.repositoryId,
+              documentIds: duplicateIds,
+            })
+          ).data;
+        } catch (error) {
+          failed.push({
+            step: "delete-duplicates",
             documentIds: duplicateIds,
-          })
-        ).data;
+            error: error instanceof Error ? error.message : String(error),
+          });
+          deletionNote = "Deleting the duplicates failed; the replacements above stand.";
+        }
       }
     }
     return {

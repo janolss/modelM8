@@ -1,7 +1,7 @@
 import http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTool } from "../util/tool-result.js";
-import { TwoC8ApiError, TwoC8Client } from "./twoc8-client.js";
+import { TwoC8ApiError, TwoC8Client, TwoC8ResponseError } from "./twoc8-client.js";
 
 const secret = "synthetic-secret";
 const path = "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas";
@@ -274,18 +274,50 @@ describe("TwoC8Client errors", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps successful JSON, text and empty responses", async () => {
+  it("keeps JSON and the empty answer of a write", async () => {
     vi.stubGlobal(
       "fetch",
       vi
         .fn()
         .mockResolvedValueOnce(new Response('{"ok":true}'))
-        .mockResolvedValueOnce(new Response("plain text"))
         .mockResolvedValueOnce(new Response(null, { status: 204 })),
     );
     const client = new TwoC8Client("https://example.invalid", secret);
     await expect(client.request(options)).resolves.toEqual({ ok: true });
-    await expect(client.request(options)).resolves.toBe("plain text");
-    await expect(client.request(options)).resolves.toEqual({ ok: true });
+    await expect(client.request({ ...options, method: "PATCH" })).resolves.toEqual({ ok: true });
+  });
+
+  it("refuses an empty read and a body that is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(new Response("", { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response("<html>Sign in</html>", { headers: { "Content-Type": "text/html" } }),
+        ),
+    );
+    const client = new TwoC8Client("https://example.invalid", secret, { retries: 0 });
+    await expect(client.request(options)).rejects.toThrow(TwoC8ResponseError);
+    await expect(client.request(options)).rejects.toThrow(/empty response \(HTTP 200\)/);
+    const html = client.request(options);
+    await expect(html).rejects.toThrow(/not JSON \(text\/html\)/);
+    await expect(html).rejects.not.toThrow(/Sign in/);
+  });
+
+  it("returns the text of a text endpoint, even when empty", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response("rule x", { headers: { "Content-Type": "text/plain" } }),
+        )
+        .mockResolvedValueOnce(new Response("")),
+    );
+    const client = new TwoC8Client("https://example.invalid", secret);
+    await expect(client.request({ ...options, responseType: "text" })).resolves.toBe("rule x");
+    await expect(client.request({ ...options, responseType: "text" })).resolves.toBe("");
   });
 });

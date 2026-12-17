@@ -30,7 +30,14 @@ it.each([false, true])(
     vi.stubEnv("TWO_C8_API_KEY", "test");
     vi.stubEnv("TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME", String(override));
     const repo = crypto.randomUUID();
-    vi.spyOn(TwoC8Client.prototype, "request").mockRejectedValue(new Error("offline"));
+    // 2c8 is offline until repositoryName is set; then only the repository lookup answers.
+    let repositoryName: string | undefined;
+    vi.spyOn(TwoC8Client.prototype, "request").mockImplementation(async (options) => {
+      if (repositoryName && options.path === "/api/v1/repositories/{repositoryId}") {
+        return { name: repositoryName };
+      }
+      throw new Error("offline");
+    });
     const apply = vi.spyOn(ProcessWriter.prototype, "applyProposal").mockResolvedValue({} as never);
     const server = await startHttpServer({
       ...loadConfig([]),
@@ -54,10 +61,15 @@ it.each([false, true])(
       expect(Boolean(lock.isError)).toBe(!override);
       if (!override) {
         expect(JSON.stringify(lock.content)).toContain("name_unknown");
-        expect(
-          (await call("lock_write_repository", { repositoryId: repo, repositoryName: "test" }))
-            .isError,
-        ).toBeFalsy();
+        // A name from the caller does not replace the name 2c8 could not give.
+        const named = await call("lock_write_repository", {
+          repositoryId: repo,
+          repositoryName: "test",
+        });
+        expect(named.isError).toBe(true);
+        expect(JSON.stringify(named.content)).toContain("name_unknown");
+        repositoryName = "test";
+        expect((await call("lock_write_repository", { repositoryId: repo })).isError).toBeFalsy();
       }
       const result = await call("propose_model_from_text", {
         text: "Process: Sale\nInput: Order\nActivity: Deliver goods\nOutput: Delivery",

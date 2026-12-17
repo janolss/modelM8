@@ -11,6 +11,8 @@ const client = (symbols: Record<string, Record<string, { title: string }>>) =>
               { uuid: "en", name: "English", defaultLanguage: true },
               { uuid: "sv", name: "Svenska" },
             ],
+            // 2c8 always gives the total (checked against the test server).
+            total: 2,
           }
         : { titles: symbols[req.pathParams.symbolId ?? ""] },
   }) as unknown as TwoC8Client;

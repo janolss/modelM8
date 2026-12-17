@@ -1,3 +1,7 @@
+import { safePathSegment } from "../api/path-segment.js";
+import { READ_ONLY_POST_PATHS } from "../api/read-only-posts.js";
+import { WRITE_OPERATIONS } from "../api/write-operations.js";
+
 export type UnlockMode = "confirm_phrase" | "restart" | "open";
 export type LockSource = "explicit" | "create_repository";
 
@@ -51,6 +55,15 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/**
+ * Repository IDs are UUIDs, and 2c8 resolves them regardless of case. Every comparison, the deny
+ * list and the stored lock use this form, so an ID in other letter case or with spaces cannot slip
+ * past a denial or a lock.
+ */
+export function normalizeRepositoryId(repositoryId: string): string {
+  return repositoryId.trim().toLowerCase();
+}
+
 /** The 2c8 Lite draft repository alias. modelM8 never writes there. */
 function isDraftAlias(repositoryId: string | undefined): boolean {
   return repositoryId?.trim().toLowerCase() === "draft";
@@ -67,11 +80,15 @@ export class WriteScope {
   private lockSource: LockSource | null = null;
   private creating: string | null = null;
 
-  constructor(private readonly policy: WriteScopePolicy) {}
+  private readonly deniedIds: ReadonlySet<string>;
+
+  constructor(private readonly policy: WriteScopePolicy) {
+    this.deniedIds = new Set(policy.denyRepositoryIds.map(normalizeRepositoryId));
+  }
 
   /** Lets create_repository finish the repository it has just made, locked or not. */
   async whileCreating<T>(repositoryId: string, finish: () => Promise<T>): Promise<T> {
-    this.creating = repositoryId;
+    this.creating = normalizeRepositoryId(repositoryId);
     try {
       return await finish();
     } finally {
@@ -102,7 +119,7 @@ export class WriteScope {
   }
 
   isDeniedId(repositoryId: string): boolean {
-    return this.policy.denyRepositoryIds.includes(repositoryId);
+    return this.deniedIds.has(normalizeRepositoryId(repositoryId));
   }
 
   isDeniedName(repositoryName: string): boolean {
@@ -114,10 +131,11 @@ export class WriteScope {
    * Enforce write scope for a mutating call targeting repositoryId.
    * No-op when writes are unrestricted and unlocked with requireLockBeforeWrite=false.
    */
-  assertWritable(repositoryId: string): void {
-    if (!repositoryId?.trim()) {
+  assertWritable(rawRepositoryId: string): void {
+    if (!rawRepositoryId?.trim()) {
       throw new WriteScopeError("invalid", "Write blocked: repositoryId is missing or empty.");
     }
+    const repositoryId = normalizeRepositoryId(rawRepositoryId);
 
     if (isDraftAlias(repositoryId)) {
       throw new WriteScopeError("denied", DRAFT_REFUSED);
@@ -160,26 +178,6 @@ export class WriteScope {
   }
 
   /**
-   * Mutations without pathParams.repositoryId still
-   * require an active lock when requireLockBeforeWrite is enabled.
-   */
-  assertLockedForUnscopedMutation(context = "mutation"): void {
-    if (this.repositoryId !== null) {
-      return;
-    }
-    if (!this.policy.requireLockBeforeWrite) {
-      return;
-    }
-    throw new WriteScopeError(
-      "not_locked",
-      `Write blocked: ${context} requires a locked write scope. ` +
-        "Call lock_write_repository with the confirmed target repositoryId first " +
-        "(or create_repository, which auto-locks when unlocked). " +
-        "Call get_write_scope. Do not retry other repositories.",
-    );
-  }
-
-  /**
    * create_repository is only allowed while unlocked (then auto-lock may apply).
    */
   assertCanCreateRepository(): void {
@@ -198,7 +196,7 @@ export class WriteScope {
     repositoryName?: string;
     source?: LockSource;
   }): WriteScopeSnapshot {
-    const id = args.repositoryId.trim();
+    const id = normalizeRepositoryId(args.repositoryId);
     if (!id) {
       throw new WriteScopeError("invalid", "repositoryId is required to lock write scope.");
     }
@@ -274,7 +272,7 @@ export class WriteScope {
    * next write needs a new explicit lock. Does nothing for other repositories.
    */
   releaseDeletedRepository(repositoryId: string): WriteScopeSnapshot {
-    if (this.repositoryId === repositoryId) {
+    if (this.repositoryId === normalizeRepositoryId(repositoryId)) {
       this.repositoryId = null;
       this.repositoryName = null;
       this.lockedAt = null;
@@ -347,35 +345,9 @@ function normalizedApiPath(path: string | undefined): string {
   return (path ?? "").split("?")[0]?.replace(/\/+$/, "") || "";
 }
 
-function safePathSegment(value: string | undefined): boolean {
-  return Boolean(value && value !== "." && value !== ".." && !/[/%\\]/.test(value));
-}
-
 export function isDraftApiPath(path: string | undefined): boolean {
   return /\/repositories\/draft(\/|$)/i.test(path ?? "");
 }
-
-export function isCreateRepositoryApiPath(path: string | undefined): boolean {
-  return normalizedApiPath(path) === "/api/v1/repositories";
-}
-
-/**
- * POST endpoints that only read: resolving documents, checking relation
- * scripts and executing queries, lists, matrices and relations. Read tools are
- * never scoped, so these must not need a lock either. Every path parameter
- * must be a plain segment.
- */
-const READ_ONLY_POST_PATHS = new Set([
-  "/api/v1/repositories/{repositoryId}/documents/sources/{sourceId}/documents/resolve",
-  "/api/v1/repositories/{repositoryId}/relations/check",
-  "/api/v1/repositories/{repositoryId}/relations/{relationId}/check",
-  "/api/v1/repositories/{repositoryId}/queries/execute",
-  "/api/v1/repositories/{repositoryId}/lists/execute",
-  "/api/v1/repositories/{repositoryId}/lists/{listId}/execute",
-  "/api/v1/repositories/{repositoryId}/matrices/{matrixId}/execute",
-  "/api/v1/repositories/{repositoryId}/relations/execute",
-  "/api/v1/repositories/{repositoryId}/relations/{relationId}/execute",
-]);
 
 function isReadOnlyPost(
   method: string,
@@ -389,8 +361,11 @@ function isReadOnlyPost(
 }
 
 /**
- * Safetynet for TwoC8Client: assert pathParams.repositoryId on mutating calls.
- * Refuses draft paths, checks create_repository and common body target fields.
+ * Safety net for TwoC8Client, run before every mutating request. The operation (method and path
+ * template) must be in WRITE_OPERATIONS, which says where its target repository is; that
+ * repository, and any repository named in the listed body fields, must be writable. A mutating
+ * operation without a row is refused, so a new endpoint cannot slip between the tool checks and
+ * this one.
  */
 export function assertClientWriteScope(
   scope: WriteScope,
@@ -406,47 +381,46 @@ export function assertClientWriteScope(
     return;
   }
 
-  if (isCreateRepositoryApiPath(options.path)) {
+  const repositoryId = options.pathParams?.repositoryId;
+  if (isDraftApiPath(options.path) || isDraftAlias(repositoryId)) {
+    throw new WriteScopeError("denied", DRAFT_REFUSED);
+  }
+
+  const operation = `${method} ${normalizedApiPath(options.path)}`;
+  const rule = WRITE_OPERATIONS.get(operation);
+  if (!rule) {
+    throw new WriteScopeError(
+      "denied",
+      `Write blocked: modelM8 has no write rule for ${operation}. Add it to WRITE_OPERATIONS with its target repository before using it.`,
+    );
+  }
+
+  if (rule.target === "new") {
     scope.assertCanCreateRepository();
     return;
   }
 
-  if (isDraftApiPath(options.path) || isDraftAlias(options.pathParams?.repositoryId)) {
-    throw new WriteScopeError("denied", DRAFT_REFUSED);
+  if (!repositoryId?.trim()) {
+    throw new WriteScopeError(
+      "denied",
+      `Write blocked: ${operation} was sent without a repositoryId path parameter.`,
+    );
   }
+  scope.assertWritable(repositoryId);
 
-  let asserted = false;
-  const fromPath = options.pathParams?.repositoryId;
-  if (fromPath) {
-    scope.assertWritable(fromPath);
-    asserted = true;
-  }
-
-  if (options.body && typeof options.body === "object" && !Array.isArray(options.body)) {
+  if (rule.bodyRepositoryFields && options.body && typeof options.body === "object") {
     const body = options.body as Record<string, unknown>;
-    for (const key of [
-      "targetRepositoryId",
-      "targetRepository",
-      "destinationRepositoryId",
-      "repository",
-    ] as const) {
-      const v = body[key];
-      if (typeof v === "string" && v.trim()) {
-        scope.assertWritable(v.trim());
-        asserted = true;
-      } else if (v && typeof v === "object" && !Array.isArray(v)) {
-        const id = (v as Record<string, unknown>).id;
-        if (typeof id === "string" && id.trim()) {
-          scope.assertWritable(id.trim());
-          asserted = true;
-        }
+    for (const field of rule.bodyRepositoryFields) {
+      const value = body[field];
+      if (value === undefined || value === null) continue;
+      if (typeof value !== "string" || !value.trim() || isDraftAlias(value)) {
+        throw new WriteScopeError(
+          "denied",
+          `Write blocked: body field ${field} is not a repository ID.`,
+        );
       }
+      scope.assertWritable(value);
     }
-  }
-
-  // Fail closed: mutating call with no identifiable repository still needs a lock.
-  if (!asserted) {
-    scope.assertLockedForUnscopedMutation("unscoped mutating API call");
   }
 }
 

@@ -1,10 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ToolContext } from "./context.js";
 import { repositoryId, uuid } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
-export function registerDeleteTools(server: McpServer, ctx: ToolContext): void {
+export function registerDeleteTools(server: ToolRegistrar, ctx: ToolContext): void {
   if (!ctx.writer) {
     return;
   }

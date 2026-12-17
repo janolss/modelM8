@@ -6,10 +6,26 @@ export const MAX_RESOLVE_SYMBOL_IDS = 50;
 export const MAX_HANDOFF_AUTODISCOVER_MODELS = 20;
 export const MAX_UPDATE_TITLES_ITEMS = 100;
 export const MAX_DOCUMENT_KEYS = 50;
+/** Most text get_document_content returns per document. */
+export const MAX_DOCUMENT_CHARS = 200_000;
+/** Most characters of document text a proposal tool accepts; HTTP bodies stop at 2 MB by default. */
+export const MAX_TEXT_CHARS = 2_000_000;
 
 export const uuid = z.string().uuid().describe("UUID");
 
-export const repositoryId = z.string().min(1).describe("Repository UUID");
+const ANY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A repository UUID in any letter case. The 2c8 Lite alias "draft" passes the schema so that the
+ * write scope can refuse it with its own explanation.
+ */
+export const repositoryId = z
+  .string()
+  .trim()
+  .refine((value) => ANY_UUID.test(value) || value.toLowerCase() === "draft", {
+    message: "repositoryId must be a repository UUID",
+  })
+  .describe("Repository UUID");
 
 export const projection = z
   .enum(["DEFAULT", "ALL", "SIMPLE"])

@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { withRequestScope } from "../api/request-scope.js";
 import { withControlPointBoundsHint } from "./canvas-layout-hints.js";
 
 /** Soft cap for MCP tool text payloads (pretty JSON). Compact form used before truncate. */
@@ -75,9 +76,10 @@ export function errorResult(error: unknown): CallToolResult {
   };
 }
 
+/** Runs one tool call in its own request scope (see withRequestScope). */
 export async function runTool(action: () => Promise<unknown>): Promise<CallToolResult> {
   try {
-    return jsonResult(await action());
+    return jsonResult(await withRequestScope(action));
   } catch (error) {
     return errorResult(error);
   }

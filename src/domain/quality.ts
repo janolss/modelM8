@@ -1,21 +1,21 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { models as modelResource, symbols as symbolResource } from "../api/resources.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
-import type {
-  BreakdownView,
-  CanvasDto,
-  LocalizedTitle,
-  ModelView,
-  Page,
-  SymbolView,
-} from "../api/types.js";
+import type { BreakdownView, LocalizedTitle, Page } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { pickTitle } from "../util/titles.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
+import { allowedFileReadRoots, assertFilePathAllowed } from "./document-fetch-guard.js";
 import { classifyResolvedDocumentLink, expandRelativeLinkAgainstRoots } from "./document-paths.js";
 import type { DocumentsService } from "./documents.js";
 import type { ProcessReader } from "./process-reader.js";
+
+/** 404: the model has no canvas. Any other failure means the canvas was not read. */
+function hasNoCanvas(error: unknown): boolean {
+  return error instanceof TwoC8ApiError && error.status === 404;
+}
 
 const SWEDISH_CHARS = /[åäöÅÄÖ]/;
 
@@ -161,38 +161,12 @@ export class QualityService {
       titles?: Record<string, LocalizedTitle>;
     }>
   > {
-    const out: Array<{
-      uuid: string;
-      title?: string;
-      modelType?: string;
-      titles?: Record<string, LocalizedTitle>;
-    }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-    for (;;) {
-      const page = await this.client.request<Page<ModelView>>({
-        path: "/api/v1/repositories/{repositoryId}/models",
-        pathParams: { repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
-      for (const m of batch) {
-        if (!m.uuid) continue;
-        out.push({
-          uuid: m.uuid,
-          title: pickTitle(m.titles),
-          modelType: m.modelType,
-          titles: m.titles,
-        });
-      }
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
-    }
-    return out;
+    const all = await modelResource.list(this.client, repositoryId);
+    return all.flatMap((m) =>
+      m.uuid
+        ? [{ uuid: m.uuid, title: pickTitle(m.titles), modelType: m.modelType, titles: m.titles }]
+        : [],
+    );
   }
 
   /**
@@ -228,22 +202,8 @@ export class QualityService {
       reason: string;
       titles?: Record<string, LocalizedTitle>;
     }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-
-    while (items.length < max) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId: args.repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
-      if (batch.length === 0) break;
-
+    for await (const { rows: batch } of symbolResource.pages(this.client, args.repositoryId)) {
+      if (items.length >= max) break;
       for (const s of batch) {
         if (!s.uuid) continue;
         if (
@@ -284,9 +244,6 @@ export class QualityService {
           if (items.length >= max) break;
         }
       }
-
-      startAt += batch.length;
-      if (startAt >= (page.total ?? startAt)) break;
     }
 
     const byReason: Record<string, number> = {};
@@ -337,19 +294,7 @@ export class QualityService {
       title?: string;
       objectType?: string;
     }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-    for (;;) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId: args.repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
+    for await (const { rows: batch } of symbolResource.pages(this.client, args.repositoryId)) {
       for (const s of batch) {
         if (!s.uuid) continue;
         if (objectTypeFilter && (s.objectType ?? "").toLowerCase() !== objectTypeFilter) {
@@ -365,35 +310,24 @@ export class QualityService {
           objectType: s.objectType,
         });
       }
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
     }
 
     const models = await this.listAllModels(args.repositoryId);
     const usedOnCanvas = new Set<string>();
+    // A symbol only on an unread canvas would look like an orphan: such a list is not safe to act on.
+    const unreadModels: string[] = [];
     const concurrency = 6;
-    for (let i = 0; i < models.length; i += concurrency) {
-      const chunk = models.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (m) => {
-          try {
-            const canvas = await this.client.request<CanvasDto>({
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-            });
-            for (const v of canvas.vertices ?? []) {
-              const sid = symbolIdOfVertex(v);
-              if (sid) usedOnCanvas.add(sid);
-            }
-          } catch {
-            // model without canvas
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(models, concurrency, async (m) => {
+      try {
+        const canvas = await modelResource.canvas(this.client, args.repositoryId, m.uuid);
+        for (const v of canvas.vertices ?? []) {
+          const sid = symbolIdOfVertex(v);
+          if (sid) usedOnCanvas.add(sid);
+        }
+      } catch (error) {
+        if (!hasNoCanvas(error)) unreadModels.push(m.uuid);
+      }
+    });
 
     const orphans = allSymbols.filter((s) => !usedOnCanvas.has(s.symbolId));
     const used = args.includeUsedOnCanvas
@@ -405,6 +339,8 @@ export class QualityService {
         orphanCount: orphans.length,
         orphans: orphans.slice(0, max),
         truncated: orphans.length > max,
+        complete: unreadModels.length === 0,
+        ...(unreadModels.length > 0 ? { unreadModels } : {}),
         scannedModels: models.length,
         scannedSymbols: allSymbols.length,
         usedOnCanvasCount: usedOnCanvas.size,
@@ -412,6 +348,11 @@ export class QualityService {
         note: "Canvas-only; documents panel / breakdowns may still reference symbols",
       },
       methodologyNotes: [
+        ...(unreadModels.length > 0
+          ? [
+              `${unreadModels.length} canvas(es) could not be read (unreadModels); symbols placed only there are listed as orphans. Do not delete from this list: call again.`,
+            ]
+          : []),
         "Orphans often include ZZ_UTGÅR leftovers after retarget/consolidation.",
         "Filter with titlePrefix (e.g. ZZ_) before delete_model / cleanup.",
         "Reuse-first: prefer search_symbols over creating when an orphan already matches the concept.",
@@ -739,34 +680,24 @@ export class QualityService {
     // symbolId → modelIds that place that symbol
     const symbolToModels = new Map<string, string[]>();
     const modelMeta = new Map(models.map((m) => [m.uuid, m] as const));
+    const unreadModels: string[] = [];
 
     // Load canvases in chunks to find which models host overview symbols
     const concurrency = 6;
-    for (let i = 0; i < models.length; i += concurrency) {
-      const chunk = models.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (m) => {
-          try {
-            const canvas = await this.client.request<CanvasDto>({
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-            });
-            for (const v of canvas.vertices ?? []) {
-              const sid = symbolIdOfVertex(v);
-              if (!sid) continue;
-              const list = symbolToModels.get(sid) ?? [];
-              list.push(m.uuid);
-              symbolToModels.set(sid, list);
-            }
-          } catch {
-            // ignore models without canvas
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(models, concurrency, async (m) => {
+      try {
+        const canvas = await modelResource.canvas(this.client, args.repositoryId, m.uuid);
+        for (const v of canvas.vertices ?? []) {
+          const sid = symbolIdOfVertex(v);
+          if (!sid) continue;
+          const list = symbolToModels.get(sid) ?? [];
+          list.push(m.uuid);
+          symbolToModels.set(sid, list);
+        }
+      } catch (error) {
+        if (!hasNoCanvas(error)) unreadModels.push(m.uuid);
+      }
+    });
 
     type Link = {
       modelId: string;
@@ -781,13 +712,7 @@ export class QualityService {
     for (const m of models) {
       let page: Page<BreakdownView> | undefined;
       try {
-        page = await this.client.request<Page<BreakdownView>>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/broken-down-from",
-          pathParams: {
-            repositoryId: args.repositoryId,
-            modelId: m.uuid,
-          },
-        });
+        page = await modelResource.breakdowns(this.client, args.repositoryId, m.uuid);
       } catch (err) {
         if (err instanceof TwoC8ApiError && err.status === 404) {
           // Overview / models without breakdown endpoint
@@ -889,8 +814,15 @@ export class QualityService {
         missingUpwardLinks: missingUnique,
         modelCount: models.length,
         linkCount: links.length,
+        complete: unreadModels.length === 0,
+        ...(unreadModels.length > 0 ? { unreadModels } : {}),
       },
       methodologyNotes: [
+        ...(unreadModels.length > 0
+          ? [
+              `${unreadModels.length} canvas(es) could not be read (unreadModels): links through them are missing and missingUpwardLinks may list models that are linked. Call again before relinking.`,
+            ]
+          : []),
         "Breakdowns are stored on DETAIL models (GET …/broken-down-from). get_breakdowns(overview) is often empty/404 — use this tree instead.",
         "Every model except L0 should have broken-down-from immediately after create (link_breakdown).",
         "missingUpwardLinks = details with breakdown symbol not found on any parent canvas, or no breakdown at all.",
@@ -1071,6 +1003,8 @@ export class QualityService {
     const { roots } = await this.documents.listRoots(args.repositoryId);
     const rootKeys = roots.map((r) => r.key?.trim()).filter((k): k is string => Boolean(k));
     const rootValues = roots.map((r) => r.value?.trim()).filter((v): v is string => Boolean(v));
+    const readRoots = checkFiles ? allowedFileReadRoots(rootValues) : [];
+    const outsideAllowedRoots: Array<{ documentId: string; languageId: string; link: string }> = [];
 
     const languageIds = args.languageId
       ? [args.languageId]
@@ -1150,12 +1084,20 @@ export class QualityService {
 
           if (checkFiles && absoluteLink && /^file:\/\/\//i.test(absoluteLink)) {
             let fileExists = false;
+            let allowedPath: string | undefined;
             try {
-              const path = fileURLToPath(absoluteLink);
-              fileExists = existsSync(path);
+              allowedPath = await assertFilePathAllowed(fileURLToPath(absoluteLink), readRoots);
             } catch {
-              fileExists = false;
+              allowedPath = undefined;
             }
+            if (allowedPath === undefined) {
+              // Same rule as get_document_content: the host is not probed outside the read roots.
+              if (outsideAllowedRoots.length < maxIssues) {
+                outsideAllowedRoots.push({ documentId: doc.id, languageId, link: absoluteLink });
+              }
+              continue;
+            }
+            fileExists = existsSync(allowedPath);
             if (!fileExists) {
               findings.push({
                 documentId: doc.id,
@@ -1203,6 +1145,7 @@ export class QualityService {
           uuid: r.uuid,
         })),
         findings,
+        ...(checkFiles ? { outsideAllowedRoots } : {}),
         brokenCount,
         allPass: findings.length === 0,
         truncated: findings.length >= maxIssues && checked < expectedChecks,
@@ -1218,7 +1161,7 @@ export class QualityService {
           ? "requireRootsIfDocuments=true: repos with documents should have at least one document root for later UI matching."
           : "requireRootsIfDocuments=false: root presence not required.",
         checkFiles
-          ? "checkFileExists=true: file:/// targets are checked with fs.existsSync on this host."
+          ? `checkFileExists=true: file:/// targets under the repository's document roots or TWO_C8_DOCUMENT_READ_ROOTS are checked on this host; ${outsideAllowedRoots.length} outside them are listed in outsideAllowedRoots and not checked.`
           : "checkFileExists=false: no filesystem probe (default).",
         rootWarning
           ? "Fix: create_document_root then recreate links as full absolute URLs (link_document documentRootKey + relativePath + titles for all languages)."

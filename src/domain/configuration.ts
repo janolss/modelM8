@@ -2,6 +2,11 @@ import type { RequestOptions, TwoC8Client } from "../api/twoc8-client.js";
 import type { LocalizedTitle, Page } from "../api/types.js";
 import { pickTitle } from "../util/titles.js";
 import { normalizeDocumentRootValue } from "./document-paths.js";
+import { normalizeRepositoryId } from "./write-scope.js";
+
+function sameRepositoryId(a: string | undefined, b: string): boolean {
+  return typeof a === "string" && normalizeRepositoryId(a) === normalizeRepositoryId(b);
+}
 
 /**
  * Repository configuration and analysis definitions: model contexts, custom
@@ -325,7 +330,7 @@ export class ConfigurationService {
       query: pageQuery(args.page ?? {}),
     });
     const all = page.data ?? [];
-    const own = all.filter((c) => c.repository === args.repositoryId);
+    const own = all.filter((c) => sameRepositoryId(c.repository, args.repositoryId));
     return {
       startAt: page.startAt,
       maxResults: page.maxResults,
@@ -339,7 +344,7 @@ export class ConfigurationService {
       path: "/api/v1/repositories/{repositoryId}/model-contexts/{modelContextId}",
       pathParams: { repositoryId: args.repositoryId, modelContextId: args.modelContextId },
     });
-    if (context.repository !== args.repositoryId) {
+    if (!sameRepositoryId(context.repository, args.repositoryId)) {
       throw new Error(
         `Model context ${args.modelContextId} belongs to another repository, not ${args.repositoryId}.`,
       );
@@ -453,8 +458,9 @@ export class ConfigurationService {
       path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/script",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
       headers: { Accept: "text/plain" },
+      responseType: "text",
     });
-    return { relationId: args.relationId, script: typeof script === "string" ? script : "" };
+    return { relationId: args.relationId, script };
   }
 
   checkRelationScript(args: {

@@ -30,10 +30,13 @@ TWO_C8_API_KEY=...
 For model creation or editing, set `TWO_C8_ALLOW_WRITES=true` and lock the confirmed
 target with `lock_write_repository` before writing. New installations do not need
 `TWO_C8_WRITE_MODE`: writes are direct. An old `direct` value is accepted for compatibility,
-but `draft` or another value prevents startup.
+but `draft` or another value prevents startup. The same goes for every setting: a value modelM8
+does not recognise, such as `TWO_C8_ALLOW_WRITES=ture` or `PORT=80a`, stops it with an error that
+names the setting.
 
 | Variable | Meaning |
 |---|---|
+| `TWO_C8_ALLOW_INSECURE_BASE_URL` | Leave unset. `TWO_C8_BASE_URL` must be `https://`; plain `http://` is accepted for localhost, or for another host only with `true` here, which sends the API key unencrypted |
 | `TWO_C8_ALLOW_WRITES` | `true` to create/change models |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | Default `true` — call `lock_write_repository` before writes |
 | `TWO_C8_ALLOW_DELETES` | Leave `false` unless you truly need the delete tools |
@@ -41,7 +44,12 @@ but `draft` or another value prevents startup.
 | `MODELM8_ENV` | `development` loads `.env`; the bundled launcher forces `production` and ignores it |
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
-| `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads (in addition to repo document roots) |
+| `MCP_HTTP_ALLOWED_HOSTS` | Optional. Comma-separated `Host` names accepted on `/mcp`. **Set this** too if you bind `HOST` beyond loopback; otherwise any `Host` header is accepted (DNS rebinding) |
+| `MCP_HTTP_MAX_BODY_BYTES` | Optional. Largest JSON body on `POST /mcp`, default 2000000 bytes (range 1000–50000000). `text`/`documentText` for the proposal tools must fit in it as JSON, so raise it for long documents; a larger body gets HTTP 413 |
+| `TWO_C8_REQUEST_TIMEOUT_MS` | Optional. Limit for one 2c8 request, default 60000 ms. A write that times out has an unknown outcome: check before retrying |
+| `TWO_C8_REQUEST_RETRIES` | Optional. Retries (0–5, default 2) with backoff after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never sent twice |
+| `TWO_C8_MAX_CONCURRENT_REQUESTS` | Optional. Most requests (1–64, default 8) this process sends to 2c8 at the same time, shared by every tool call and HTTP client |
+| `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads, in addition to the repository's document roots in 2c8 (whoever can edit those decides what can be read; see [Security](../SECURITY.md#deployment-notes)) |
 | `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
 | `MODELM8_DEBUG_LOG` | Optional. File for 2c8 request/response debug logs. It can contain sensitive URLs and repository data; see [Security](../SECURITY.md#deployment-notes). |
 
@@ -68,13 +76,19 @@ These tables and workflow changes describe **Unreleased** builds. For read-only 
 
 The four removals available with writes alone are corrective edits. Removing a vertex leaves the symbol in the repository. Deleting a repository requires both delete flags, a lock on the target and its exact name. The diagnostic resource lists these rules in `contents[0]._meta["modelm8/removalGates"]`. It does not disclose which flags are enabled.
 
-With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking uses the name fetched from 2c8 or the caller's `repositoryName` if unavailable. If both are missing, the lock fails with `name_unknown`. The compatibility override `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` allows an unknown name. Use `TWO_C8_WRITE_DENY_REPOSITORY_IDS` for known protected targets because caller-supplied names cannot be verified during an outage.
+With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking needs the name fetched from 2c8. A `repositoryName` from the caller must match it and is checked against the deny list, but it never stands in for a name 2c8 could not give: then the lock fails with `name_unknown`. The compatibility override `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` allows locking without the name from 2c8, using the caller's name if any. A repository that 2c8 answers 404 for is never locked. Use `TWO_C8_WRITE_DENY_REPOSITORY_IDS` for known protected targets.
 
 ## Proposal lifetime
 
 Both stdio and HTTP accept the `proposalId` returned by `propose_model_from_text` or `propose_model_from_document` in `apply_model_proposal`. The process retains the latest 20 proposals for up to 30 minutes from creation. Restarting clears them. Send exactly one of `proposalId` and the complete reviewed `proposal` object, plus `repositoryId` and `languageId`. For an unknown ID, propose again or supply the complete object.
 
-HTTP clients connected to one process share its proposal store and write lock. Keep proposal IDs private, use a bearer token, and run separate processes for independent operators. With multiple instances route both calls to the same process.
+HTTP mode serves **one operator per process**. All clients connected to a process share its
+write lock, its proposal store and its cap on 2c8 requests: one client can lock, unlock or apply
+another's proposal. There are no per-client sessions, so modelM8 does not scale horizontally:
+behind a load balancer, `propose_model_from_text` and `apply_model_proposal` may reach different
+processes and the second finds no proposal, and each process has its own lock. Run a separate
+process (port or container) for each operator, keep proposal IDs private and use a bearer token.
+The startup log says `stateScope=process`.
 
 ## Migrating to 2.0.0
 
@@ -313,13 +327,14 @@ distribution plan.
 
 ### Docker (optional)
 
-`POST /mcp` has **no auth unless** `MCP_HTTP_AUTH_TOKEN` is set. Default `HOST` is loopback. Set `HOST=0.0.0.0` only when you need port publishing, and always set a token (and/or a reverse proxy) on untrusted networks. The server logs a security warning if you bind beyond loopback without a token.
+`POST /mcp` has **no auth unless** `MCP_HTTP_AUTH_TOKEN` is set. Default `HOST` is loopback. Set `HOST=0.0.0.0` only when you need port publishing, and always set a token (and/or a reverse proxy) on untrusted networks, plus `MCP_HTTP_ALLOWED_HOSTS` with the names clients use (otherwise any `Host` header is accepted and DNS rebinding can reach `/mcp`). The server logs a security warning for a missing token or Host list beyond loopback.
 
 ```bash
 docker build -t modelm8 .   # base: node:26-alpine
 docker run --rm -p 3000:3000 \
   -e HOST=0.0.0.0 \
   -e MCP_HTTP_AUTH_TOKEN=change-me \
+  -e MCP_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1 \
   -e TWO_C8_BASE_URL=https://host/mt-backend \
   -e TWO_C8_API_KEY=... \
   -e TWO_C8_ALLOW_WRITES=true \
