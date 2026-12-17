@@ -14,6 +14,7 @@ import type {
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { pickTitle } from "../util/titles.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
+import { allowedFileReadRoots, assertFilePathAllowed } from "./document-fetch-guard.js";
 import { classifyResolvedDocumentLink, expandRelativeLinkAgainstRoots } from "./document-paths.js";
 import type { DocumentsService } from "./documents.js";
 import type { ProcessReader } from "./process-reader.js";
@@ -1017,6 +1018,8 @@ export class QualityService {
     const { roots } = await this.documents.listRoots(args.repositoryId);
     const rootKeys = roots.map((r) => r.key?.trim()).filter((k): k is string => Boolean(k));
     const rootValues = roots.map((r) => r.value?.trim()).filter((v): v is string => Boolean(v));
+    const readRoots = checkFiles ? allowedFileReadRoots(rootValues) : [];
+    const outsideAllowedRoots: Array<{ documentId: string; languageId: string; link: string }> = [];
 
     const languageIds = args.languageId
       ? [args.languageId]
@@ -1096,12 +1099,20 @@ export class QualityService {
 
           if (checkFiles && absoluteLink && /^file:\/\/\//i.test(absoluteLink)) {
             let fileExists = false;
+            let allowedPath: string | undefined;
             try {
-              const path = fileURLToPath(absoluteLink);
-              fileExists = existsSync(path);
+              allowedPath = await assertFilePathAllowed(fileURLToPath(absoluteLink), readRoots);
             } catch {
-              fileExists = false;
+              allowedPath = undefined;
             }
+            if (allowedPath === undefined) {
+              // Same rule as get_document_content: the host is not probed outside the read roots.
+              if (outsideAllowedRoots.length < maxIssues) {
+                outsideAllowedRoots.push({ documentId: doc.id, languageId, link: absoluteLink });
+              }
+              continue;
+            }
+            fileExists = existsSync(allowedPath);
             if (!fileExists) {
               findings.push({
                 documentId: doc.id,
@@ -1149,6 +1160,7 @@ export class QualityService {
           uuid: r.uuid,
         })),
         findings,
+        ...(checkFiles ? { outsideAllowedRoots } : {}),
         brokenCount,
         allPass: findings.length === 0,
         truncated: findings.length >= maxIssues && checked < expectedChecks,
@@ -1164,7 +1176,7 @@ export class QualityService {
           ? "requireRootsIfDocuments=true: repos with documents should have at least one document root for later UI matching."
           : "requireRootsIfDocuments=false: root presence not required.",
         checkFiles
-          ? "checkFileExists=true: file:/// targets are checked with fs.existsSync on this host."
+          ? `checkFileExists=true: file:/// targets under the repository's document roots or TWO_C8_DOCUMENT_READ_ROOTS are checked on this host; ${outsideAllowedRoots.length} outside them are listed in outsideAllowedRoots and not checked.`
           : "checkFileExists=false: no filesystem probe (default).",
         rootWarning
           ? "Fix: create_document_root then recreate links as full absolute URLs (link_document documentRootKey + relativePath + titles for all languages)."

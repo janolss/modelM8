@@ -51,6 +51,18 @@ export function filesystemPathsFromDocumentRootValues(values: readonly string[])
   return out;
 }
 
+/**
+ * The directories file:// reads may use: the repository's document roots (values as 2c8 stores
+ * them) and TWO_C8_DOCUMENT_READ_ROOTS. get_document_content reads only under them, and
+ * verify_document_links checks file existence only under them.
+ */
+export function allowedFileReadRoots(documentRootValues: readonly string[]): string[] {
+  return [
+    ...filesystemPathsFromDocumentRootValues(documentRootValues),
+    ...parseDocumentReadRootsEnv(process.env.TWO_C8_DOCUMENT_READ_ROOTS),
+  ];
+}
+
 export function parseDocumentReadRootsEnv(value: string | undefined): string[] {
   if (!value?.trim()) return [];
   return value
@@ -296,6 +308,25 @@ export async function fetchDocumentBytes(
   }
 }
 
+/**
+ * The real path of filePath, or for a file that does not exist the real path of its nearest
+ * existing parent with the rest appended. Roots are compared as real paths, so a missing file
+ * under a root reached through a symlink (/var → /private/var) still counts as inside it.
+ */
+async function realpathOfNearestParent(filePath: string): Promise<string> {
+  const missing: string[] = [];
+  for (let current = filePath; ; ) {
+    try {
+      return path.join(await realpath(current), ...missing.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return filePath;
+      missing.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
 /** Ensure file path is readable only under allowlisted roots (realpath when possible). */
 export async function assertFilePathAllowed(
   filePath: string,
@@ -307,12 +338,7 @@ export async function assertFilePathAllowed(
         "or set TWO_C8_DOCUMENT_READ_ROOTS to comma-separated absolute directories.",
     );
   }
-  let candidate = path.resolve(filePath);
-  try {
-    candidate = await realpath(candidate);
-  } catch {
-    // File may not exist yet / unreadable — still check resolved path against roots
-  }
+  const candidate = await realpathOfNearestParent(path.resolve(filePath));
   const normalizedRoots: string[] = [];
   for (const root of allowedRoots) {
     try {

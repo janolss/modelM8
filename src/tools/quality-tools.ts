@@ -197,7 +197,9 @@ export function registerQualityTools(server: McpServer, ctx: ToolContext): void 
         checkFileExists: z
           .boolean()
           .optional()
-          .describe("Default false — when true, probe file:/// with fs.existsSync"),
+          .describe(
+            "Default false — when true, check that file:/// targets exist on this host, only under the repository's document roots or TWO_C8_DOCUMENT_READ_ROOTS; others are listed in outsideAllowedRoots unchecked",
+          ),
         maxResults: z.number().int().positive().optional().describe("Max findings (default 100)"),
       },
     },
