@@ -31,6 +31,7 @@ function withBaseEnv() {
   delete process.env.HOST;
   delete process.env.MCP_HTTP_AUTH_TOKEN;
   delete process.env.TWO_C8_DOCUMENT_READ_ROOTS;
+  delete process.env.TWO_C8_REQUEST_TIMEOUT_MS;
 }
 
 describe("loadConfig", () => {
@@ -99,5 +100,16 @@ describe("loadConfig", () => {
     delete process.env.TWO_C8_BASE_URL;
     delete process.env.TWO_C8_API_KEY;
     expect(() => loadConfig([])).toThrow(/TWO_C8_BASE_URL/);
+  });
+
+  it("reads TWO_C8_REQUEST_TIMEOUT_MS and refuses values that are not whole milliseconds in range", () => {
+    withBaseEnv();
+    expect(loadConfig([]).requestTimeoutMs).toBe(60_000);
+    process.env.TWO_C8_REQUEST_TIMEOUT_MS = "15000";
+    expect(loadConfig([]).requestTimeoutMs).toBe(15_000);
+    for (const value of ["15s", "999", "3600001", "1.5", "-1"]) {
+      process.env.TWO_C8_REQUEST_TIMEOUT_MS = value;
+      expect(() => loadConfig([]), value).toThrow(/Invalid TWO_C8_REQUEST_TIMEOUT_MS/);
+    }
   });
 });

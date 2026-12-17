@@ -54,6 +54,33 @@ export class TwoC8ApiError extends Error {
   }
 }
 
+/** Default limit for one 2c8 request, including reading its response. */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * A 2c8 request that did not finish in time. For a write the outcome is unknown: 2c8 may have
+ * applied the change after modelM8 stopped waiting.
+ */
+export class TwoC8TimeoutError extends Error {
+  readonly timeoutMs: number;
+
+  constructor(method: string, path: string, timeoutMs: number) {
+    const writeWarning = MUTATING_METHODS.has(method)
+      ? "; write outcome is unknown: the server may already have applied the change; verify before retrying"
+      : "";
+    super(`2c8 API ${method} ${path} timed out after ${timeoutMs} ms${writeWarning}`);
+    this.name = "TwoC8TimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
+
+export interface TwoC8ClientOptions {
+  /** Limit for one request, including reading the response. Default DEFAULT_REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number;
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
@@ -66,10 +93,15 @@ export interface RequestOptions {
 export class TwoC8Client {
   private beforeMutatingRequest?: (options: RequestOptions) => void;
 
+  private readonly timeoutMs: number;
+
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
-  ) {}
+    options: TwoC8ClientOptions = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  }
 
   /** Optional safetynet (e.g. write-scope assert) before mutating API calls. */
   setBeforeMutatingRequest(hook: ((options: RequestOptions) => void) | undefined): void {
@@ -115,7 +147,9 @@ export class TwoC8Client {
       }
     }
 
-    const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE };
+    // One signal for the request and for reading the response, so a stalled body also times out.
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE, signal };
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(options.body);
@@ -134,7 +168,7 @@ export class TwoC8Client {
         error: error instanceof Error ? error.message : String(error),
         ms: Date.now() - started,
       });
-      throw safeRequestError(error, method, options.path);
+      throw this.requestError(error, signal, method, options.path);
     }
     if (!response.ok) {
       let cleanupFailed = false;
@@ -169,7 +203,7 @@ export class TwoC8Client {
     try {
       text = await response.text();
     } catch (error) {
-      throw safeRequestError(error, method, options.path);
+      throw this.requestError(error, signal, method, options.path);
     }
 
     this.log({
@@ -193,6 +227,13 @@ export class TwoC8Client {
     } catch {
       return text as T;
     }
+  }
+
+  private requestError(error: unknown, signal: AbortSignal, method: string, path: string): Error {
+    if (signal.aborted) {
+      return new TwoC8TimeoutError(method, path, this.timeoutMs);
+    }
+    return safeRequestError(error, method, path);
   }
 }
 

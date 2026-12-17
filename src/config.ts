@@ -1,3 +1,5 @@
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "./api/twoc8-client.js";
+
 export type TransportMode = "stdio" | "http";
 export type UnlockMode = "confirm_phrase" | "restart" | "open";
 
@@ -32,6 +34,20 @@ export interface AppConfig {
   denyRepositoryIds: string[];
   allowUnknownRepositoryName?: boolean;
   denyRepositoryNames: string[];
+  /** Limit for one 2c8 request in milliseconds (TWO_C8_REQUEST_TIMEOUT_MS). */
+  requestTimeoutMs: number;
+}
+
+function parseTimeoutMs(name: string, defaultValue: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) {
+    return defaultValue;
+  }
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 1000 || value > 3_600_000) {
+    throw new Error(`Invalid ${name}: ${raw}. Use whole milliseconds from 1000 to 3600000.`);
+  }
+  return value;
 }
 
 function parseBool(value: string | undefined, defaultValue: boolean): boolean {
@@ -144,5 +160,6 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
       false,
     ),
     denyRepositoryNames,
+    requestTimeoutMs: parseTimeoutMs("TWO_C8_REQUEST_TIMEOUT_MS", DEFAULT_REQUEST_TIMEOUT_MS),
   };
 }
