@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { pageBatches, readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
 import type {
@@ -161,38 +162,16 @@ export class QualityService {
       titles?: Record<string, LocalizedTitle>;
     }>
   > {
-    const out: Array<{
-      uuid: string;
-      title?: string;
-      modelType?: string;
-      titles?: Record<string, LocalizedTitle>;
-    }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-    for (;;) {
-      const page = await this.client.request<Page<ModelView>>({
-        path: "/api/v1/repositories/{repositoryId}/models",
-        pathParams: { repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
-      for (const m of batch) {
-        if (!m.uuid) continue;
-        out.push({
-          uuid: m.uuid,
-          title: pickTitle(m.titles),
-          modelType: m.modelType,
-          titles: m.titles,
-        });
-      }
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
-    }
-    return out;
+    const models = await readAllPages<ModelView>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/models",
+      pathParams: { repositoryId },
+      query: { projection: "ALL" },
+    });
+    return models.flatMap((m) =>
+      m.uuid
+        ? [{ uuid: m.uuid, title: pickTitle(m.titles), modelType: m.modelType, titles: m.titles }]
+        : [],
+    );
   }
 
   /**
@@ -228,22 +207,12 @@ export class QualityService {
       reason: string;
       titles?: Record<string, LocalizedTitle>;
     }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-
-    while (items.length < max) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId: args.repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
-      if (batch.length === 0) break;
-
+    for await (const { rows: batch } of pageBatches<SymbolView>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/symbols",
+      pathParams: { repositoryId: args.repositoryId },
+      query: { projection: "ALL" },
+    })) {
+      if (items.length >= max) break;
       for (const s of batch) {
         if (!s.uuid) continue;
         if (
@@ -284,9 +253,6 @@ export class QualityService {
           if (items.length >= max) break;
         }
       }
-
-      startAt += batch.length;
-      if (startAt >= (page.total ?? startAt)) break;
     }
 
     const byReason: Record<string, number> = {};
@@ -337,19 +303,11 @@ export class QualityService {
       title?: string;
       objectType?: string;
     }> = [];
-    let startAt = 0;
-    const pageSize = 100;
-    for (;;) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId: args.repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
+    for await (const { rows: batch } of pageBatches<SymbolView>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/symbols",
+      pathParams: { repositoryId: args.repositoryId },
+      query: { projection: "ALL" },
+    })) {
       for (const s of batch) {
         if (!s.uuid) continue;
         if (objectTypeFilter && (s.objectType ?? "").toLowerCase() !== objectTypeFilter) {
@@ -365,8 +323,6 @@ export class QualityService {
           objectType: s.objectType,
         });
       }
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
     }
 
     const models = await this.listAllModels(args.repositoryId);

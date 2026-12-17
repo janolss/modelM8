@@ -1,5 +1,6 @@
+import { readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
-import type { CanvasDto, LocalizedTitle, ModelView, Page, SymbolView } from "../api/types.js";
+import type { CanvasDto, LocalizedTitle, ModelView, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import type { ReviewFinding } from "./process-review.js";
 import { symbolIdOf } from "./reader/vertex-utils.js";
@@ -59,16 +60,11 @@ export async function checkTranslations(
   try {
     // Every language, not only the first page.
     type Language = { uuid?: string; name?: string; locale?: string; defaultLanguage?: boolean };
-    const rows: Language[] = [];
-    for (;;) {
-      const page = await client.request<Page<Language>>({
-        path: "/api/v1/repositories/{repositoryId}/languages",
-        pathParams: { repositoryId: args.repositoryId },
-        query: { startAt: rows.length, maxResults: 200 },
-      });
-      rows.push(...(page.data ?? []));
-      if (!page.data?.length || rows.length >= (page.total ?? 0)) break;
-    }
+    const rows = await readAllPages<Language>(client, {
+      path: "/api/v1/repositories/{repositoryId}/languages",
+      pathParams: { repositoryId: args.repositoryId },
+      pageSize: 200,
+    });
     result.languages = rows.flatMap((l) =>
       l.uuid
         ? [{ id: l.uuid, name: l.name ?? l.locale ?? l.uuid, default: l.defaultLanguage === true }]

@@ -1,5 +1,6 @@
+import { readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
-import type { LocalizedTitle, Page, SymbolView, VertexView } from "../api/types.js";
+import type { LocalizedTitle, SymbolView, VertexView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { htmlText } from "../util/html-text.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
@@ -89,32 +90,7 @@ async function everyPage<T>(
   pathParams: Record<string, string>,
   query: Record<string, string> = {},
 ): Promise<T[]> {
-  const rows: T[] = [];
-  let previous = "";
-  for (;;) {
-    const page = await client.request<Page<T>>({
-      path,
-      pathParams,
-      query: { ...query, startAt: String(rows.length), maxResults: String(PAGE) },
-    });
-    const data = page.data ?? [];
-    // Without a total only an empty page shows that the end is reached.
-    if (data.length === 0) {
-      if (page.total !== undefined && rows.length < page.total) {
-        throw new Error(
-          `Incomplete listing: ${path} returned ${rows.length} of ${page.total} rows`,
-        );
-      }
-      return rows;
-    }
-    const received = JSON.stringify(data);
-    if (received === previous) {
-      throw new Error(`Incomplete listing: ${path} returns the same page again`);
-    }
-    previous = received;
-    rows.push(...data);
-    if (page.total !== undefined && rows.length >= page.total) return rows;
-  }
+  return readAllPages<T>(client, { path, pathParams, query, pageSize: PAGE });
 }
 
 type Titles = Record<string, LocalizedTitle> | undefined;

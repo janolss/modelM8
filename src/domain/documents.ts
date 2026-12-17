@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import type { DocumentRootView, DocumentTypeView, Page } from "../api/types.js";
 import {
@@ -121,17 +122,11 @@ export class DocumentsService {
 
   async listTypes(repositoryId: string) {
     // The server pages ten at a time unless asked; a partial list reads as the whole one.
-    const types: DocumentTypeView[] = [];
-    for (;;) {
-      const page = await this.client.request<Page<DocumentTypeView>>({
-        path: "/api/v1/repositories/{repositoryId}/document-types",
-        pathParams: { repositoryId },
-        query: { startAt: String(types.length), maxResults: "500" },
-      });
-      const data = page.data ?? [];
-      types.push(...data);
-      if (!data.length || types.length >= (page.total ?? types.length)) break;
-    }
+    const types = await readAllPages<DocumentTypeView>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/document-types",
+      pathParams: { repositoryId },
+      pageSize: 500,
+    });
     return {
       documentTypes: types.map((t) => ({
         uuid: t.uuid,
