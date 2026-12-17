@@ -45,6 +45,7 @@ but `draft` or another value prevents startup.
 | `MCP_HTTP_MAX_BODY_BYTES` | Optional. Largest JSON body on `POST /mcp`, default 2000000 bytes. Large `documentText` over HTTP needs room here |
 | `TWO_C8_REQUEST_TIMEOUT_MS` | Optional. Limit for one 2c8 request, default 60000 ms. A write that times out has an unknown outcome: check before retrying |
 | `TWO_C8_REQUEST_RETRIES` | Optional. Retries (0–5, default 2) with backoff after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never sent twice |
+| `TWO_C8_MAX_CONCURRENT_REQUESTS` | Optional. Most requests (1–64, default 8) this process sends to 2c8 at the same time, shared by every tool call and HTTP client |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | Optional. Extra absolute dirs for `get_document_content` `file://` reads, in addition to the repository's document roots in 2c8 (whoever can edit those decides what can be read; see [Security](../SECURITY.md#deployment-notes)) |
 | `KNOWLEDGE_DIR` | Optional. Path to a custom methodology knowledge directory. If set, it must exist and be a directory; otherwise modelM8 fails at startup. |
 | `MODELM8_DEBUG_LOG` | Optional. File for 2c8 request/response debug logs. It can contain sensitive URLs and repository data; see [Security](../SECURITY.md#deployment-notes). |

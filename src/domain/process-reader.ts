@@ -1787,26 +1787,21 @@ export class ProcessReader {
 
     // Parallel fetch with modest concurrency
     const concurrency = 8;
-    for (let i = 0; i < unique.length; i += concurrency) {
-      const chunk = unique.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (symbolId) => {
-          try {
-            const symbol = await this.client.request<SymbolView>({
-              path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                symbolId,
-              },
-              query: { projection: "ALL" },
-            });
-            fetched.set(symbolId, symbol);
-          } catch {
-            missing.push(symbolId);
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(unique, concurrency, async (symbolId) => {
+      try {
+        const symbol = await this.client.request<SymbolView>({
+          path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+          pathParams: {
+            repositoryId: args.repositoryId,
+            symbolId,
+          },
+          query: { projection: "ALL" },
+        });
+        fetched.set(symbolId, symbol);
+      } catch {
+        missing.push(symbolId);
+      }
+    });
 
     for (const id of unique) {
       const cached = fetched.get(id);
@@ -2035,88 +2030,79 @@ export class ProcessReader {
     const overBudget = modelList.length < wanted.length;
     let stoppedEarly = false;
 
-    for (let i = 0; i < modelList.length; i += USAGE_SCAN_CONCURRENCY) {
+    await mapWithConcurrency(modelList, USAGE_SCAN_CONCURRENCY, async (model) => {
       if (maxUsages !== undefined && usages.length >= maxUsages) {
         stoppedEarly = true;
-        break;
+        return;
       }
-      const chunk = modelList.slice(i, i + USAGE_SCAN_CONCURRENCY);
-      await Promise.all(
-        chunk.map(async (model) => {
-          if (maxUsages !== undefined && usages.length >= maxUsages) {
-            stoppedEarly = true;
-            return;
-          }
-          const canvas = await this.client.request<CanvasDto>({
-            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-            pathParams: {
-              repositoryId: args.repositoryId,
-              modelId: String(model.uuid),
-            },
-          });
-          const vertices = canvas.vertices ?? [];
-          const match = vertices.find((v) => symbolIdOf(v) === symbolId);
-          if (!match) {
-            return;
-          }
+      const canvas = await this.client.request<CanvasDto>({
+        path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+        pathParams: {
+          repositoryId: args.repositoryId,
+          modelId: String(model.uuid),
+        },
+      });
+      const vertices = canvas.vertices ?? [];
+      const match = vertices.find((v) => symbolIdOf(v) === symbolId);
+      if (!match) {
+        return;
+      }
 
-          // Reuse already-fetched canvas — avoids a second canvas GET inside getFlow.
-          const flow = await this.getFlow(
-            {
-              repositoryId: args.repositoryId,
-              modelId: String(model.uuid),
-              includeDocuments: enrich === "full",
-            },
-            { model: null, canvas },
-          );
-          const roleStep = flow.steps.find((s) => s.symbolId === symbolId);
-          const responsibleFor = flow.steps
-            .filter((s) => (s.responsible ?? []).some((r) => r.symbolId === symbolId))
-            .map((s) => {
-              const base: Record<string, unknown> = {
-                title: s.title,
-                objectType: s.objectType,
-                vertexId: s.vertexId,
-                symbolId: s.symbolId,
-                applications: (s.applications ?? []).map((a) => a.title),
-                controlledBy: (s.controlledBy ?? []).map((c) => c.title),
-              };
-              if (enrich === "full") {
-                base.inputs = (s.inputs ?? []).map((r) => ({
-                  title: r.title,
-                  objectType: r.objectType,
-                  symbolId: r.symbolId,
-                }));
-                base.outputs = (s.outputs ?? []).map((r) => ({
-                  title: r.title,
-                  objectType: r.objectType,
-                  symbolId: r.symbolId,
-                }));
-                base.applicationRefs = s.applications ?? [];
-                base.controlledByRefs = s.controlledBy ?? [];
-                base.documents = s.documents;
-              }
-              return base;
-            });
-
-          if (maxUsages !== undefined && usages.length >= maxUsages) {
-            stoppedEarly = true;
-            return;
-          }
-          usages.push({
-            modelId: model.uuid,
-            modelTitle: model.title,
-            modelType: model.modelType,
-            placedAs: {
-              title: roleStep?.title ?? titleOf(match),
-              objectType: roleStep?.objectType ?? objectTypeOf(match),
-              vertexId: match.uuid,
-            },
-            responsibleForActivities: responsibleFor,
-          });
-        }),
+      // Reuse already-fetched canvas — avoids a second canvas GET inside getFlow.
+      const flow = await this.getFlow(
+        {
+          repositoryId: args.repositoryId,
+          modelId: String(model.uuid),
+          includeDocuments: enrich === "full",
+        },
+        { model: null, canvas },
       );
-    }
+      const roleStep = flow.steps.find((s) => s.symbolId === symbolId);
+      const responsibleFor = flow.steps
+        .filter((s) => (s.responsible ?? []).some((r) => r.symbolId === symbolId))
+        .map((s) => {
+          const base: Record<string, unknown> = {
+            title: s.title,
+            objectType: s.objectType,
+            vertexId: s.vertexId,
+            symbolId: s.symbolId,
+            applications: (s.applications ?? []).map((a) => a.title),
+            controlledBy: (s.controlledBy ?? []).map((c) => c.title),
+          };
+          if (enrich === "full") {
+            base.inputs = (s.inputs ?? []).map((r) => ({
+              title: r.title,
+              objectType: r.objectType,
+              symbolId: r.symbolId,
+            }));
+            base.outputs = (s.outputs ?? []).map((r) => ({
+              title: r.title,
+              objectType: r.objectType,
+              symbolId: r.symbolId,
+            }));
+            base.applicationRefs = s.applications ?? [];
+            base.controlledByRefs = s.controlledBy ?? [];
+            base.documents = s.documents;
+          }
+          return base;
+        });
+
+      if (maxUsages !== undefined && usages.length >= maxUsages) {
+        stoppedEarly = true;
+        return;
+      }
+      usages.push({
+        modelId: model.uuid,
+        modelTitle: model.title,
+        modelType: model.modelType,
+        placedAs: {
+          title: roleStep?.title ?? titleOf(match),
+          objectType: roleStep?.objectType ?? objectTypeOf(match),
+          vertexId: match.uuid,
+        },
+        responsibleForActivities: responsibleFor,
+      });
+    });
     if (maxUsages !== undefined && usages.length > maxUsages) {
       usages.length = maxUsages;
       stoppedEarly = true;

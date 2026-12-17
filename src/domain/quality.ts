@@ -328,28 +328,23 @@ export class QualityService {
     const models = await this.listAllModels(args.repositoryId);
     const usedOnCanvas = new Set<string>();
     const concurrency = 6;
-    for (let i = 0; i < models.length; i += concurrency) {
-      const chunk = models.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (m) => {
-          try {
-            const canvas = await this.client.request<CanvasDto>({
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-            });
-            for (const v of canvas.vertices ?? []) {
-              const sid = symbolIdOfVertex(v);
-              if (sid) usedOnCanvas.add(sid);
-            }
-          } catch {
-            // model without canvas
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(models, concurrency, async (m) => {
+      try {
+        const canvas = await this.client.request<CanvasDto>({
+          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+          pathParams: {
+            repositoryId: args.repositoryId,
+            modelId: m.uuid,
+          },
+        });
+        for (const v of canvas.vertices ?? []) {
+          const sid = symbolIdOfVertex(v);
+          if (sid) usedOnCanvas.add(sid);
+        }
+      } catch {
+        // model without canvas
+      }
+    });
 
     const orphans = allSymbols.filter((s) => !usedOnCanvas.has(s.symbolId));
     const used = args.includeUsedOnCanvas
@@ -698,31 +693,26 @@ export class QualityService {
 
     // Load canvases in chunks to find which models host overview symbols
     const concurrency = 6;
-    for (let i = 0; i < models.length; i += concurrency) {
-      const chunk = models.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (m) => {
-          try {
-            const canvas = await this.client.request<CanvasDto>({
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-            });
-            for (const v of canvas.vertices ?? []) {
-              const sid = symbolIdOfVertex(v);
-              if (!sid) continue;
-              const list = symbolToModels.get(sid) ?? [];
-              list.push(m.uuid);
-              symbolToModels.set(sid, list);
-            }
-          } catch {
-            // ignore models without canvas
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(models, concurrency, async (m) => {
+      try {
+        const canvas = await this.client.request<CanvasDto>({
+          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+          pathParams: {
+            repositoryId: args.repositoryId,
+            modelId: m.uuid,
+          },
+        });
+        for (const v of canvas.vertices ?? []) {
+          const sid = symbolIdOfVertex(v);
+          if (!sid) continue;
+          const list = symbolToModels.get(sid) ?? [];
+          list.push(m.uuid);
+          symbolToModels.set(sid, list);
+        }
+      } catch {
+        // ignore models without canvas
+      }
+    });
 
     type Link = {
       modelId: string;
