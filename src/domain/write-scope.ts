@@ -1,3 +1,5 @@
+import { safePathSegment } from "../api/path-segment.js";
+
 export type UnlockMode = "confirm_phrase" | "restart" | "open";
 export type LockSource = "explicit" | "create_repository";
 
@@ -359,10 +361,6 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function normalizedApiPath(path: string | undefined): string {
   return (path ?? "").split("?")[0]?.replace(/\/+$/, "") || "";
-}
-
-function safePathSegment(value: string | undefined): boolean {
-  return Boolean(value && value !== "." && value !== ".." && !/[/%\\]/.test(value));
 }
 
 export function isDraftApiPath(path: string | undefined): boolean {

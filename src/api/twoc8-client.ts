@@ -1,4 +1,5 @@
 import { appendFileSync, chmodSync } from "node:fs";
+import { safePathSegment } from "./path-segment.js";
 import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
 
@@ -121,7 +122,19 @@ export class TwoC8Client {
     options = { ...options, query: limited.query };
     let path = options.path;
     for (const [key, value] of Object.entries(options.pathParams ?? {})) {
+      // ".." would survive encoding and then be resolved away by URL, reaching another endpoint.
+      if (!safePathSegment(value)) {
+        throw new Error(
+          `2c8 API ${method} ${options.path}: path parameter ${key} must be a single path segment (not empty, ".", ".." or containing /, \\ or %).`,
+        );
+      }
       path = path.replace(`{${key}}`, encodeURIComponent(value));
+    }
+    const unresolved = path.match(/\{\w+\}/);
+    if (unresolved) {
+      throw new Error(
+        `2c8 API ${method} ${options.path}: missing path parameter ${unresolved[0]}.`,
+      );
     }
 
     let url: URL;
