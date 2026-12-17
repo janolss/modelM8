@@ -57,7 +57,7 @@ For large registers, `nearest` is optional. The server limits title suggestions 
 - **`verify_document_links`** — after mass `link_document` / Q3–Q5: resolved links must be absolute `https://` or `file:///…`  
 - **Omit `languageId`** to check **all** repo languages (default). Passing only the default language misses empty secondary-language URLs.  
 - Flags bare relative / invalid `file://` / `missing-link` **per language**, and by default missing roots when documents exist (roots needed for later UI matching)  
-- Optional `checkFileExists` for local `file:///` probes  
+- Optional `checkFileExists` for local `file:///` probes, only under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the directories `get_document_content` may read. Links elsewhere are listed in `outsideAllowedRoots` and not checked  
 - Fix: `create_document_root` → `link_document(documentRootKey, relativePath, titles: { … })` (same absolute URL on every language) → user matches roots in 2c8 UI
 
 ## Area / IMS

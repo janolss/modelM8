@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `get_document_content` marks the text of each document as `contentTrust: "untrusted-source-text"` and tells the agent not to follow instructions in it. HTML documents are reduced to their visible text, without scripts, styles or comments, and `contentFormat` says how the text was read.
+- `verify_document_links` with `checkFileExists` checks only files under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the same directories `get_document_content` reads. Other links are listed in `outsideAllowedRoots` and not checked, so the tool no longer tells whether any path exists on the host.
+
+### Fixed
+
+- A missing file under a document root reached through a symlink (such as `/var` on macOS) counted as outside the root. It is now reported as missing.
+
 ### Changed
 
 - Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
