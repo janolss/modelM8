@@ -30,10 +30,13 @@ TWO_C8_API_KEY=...
 For model creation or editing, set `TWO_C8_ALLOW_WRITES=true` and lock the confirmed
 target with `lock_write_repository` before writing. New installations do not need
 `TWO_C8_WRITE_MODE`: writes are direct. An old `direct` value is accepted for compatibility,
-but `draft` or another value prevents startup.
+but `draft` or another value prevents startup. The same goes for every setting: a value modelM8
+does not recognise, such as `TWO_C8_ALLOW_WRITES=ture` or `PORT=80a`, stops it with an error that
+names the setting.
 
 | Variable | Meaning |
 |---|---|
+| `TWO_C8_ALLOW_INSECURE_BASE_URL` | Leave unset. `TWO_C8_BASE_URL` must be `https://`; plain `http://` is accepted for localhost, or for another host only with `true` here, which sends the API key unencrypted |
 | `TWO_C8_ALLOW_WRITES` | `true` to create/change models |
 | `TWO_C8_WRITE_REQUIRE_LOCK` | Default `true` — call `lock_write_repository` before writes |
 | `TWO_C8_ALLOW_DELETES` | Leave `false` unless you truly need the delete tools |

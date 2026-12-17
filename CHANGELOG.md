@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
+- `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
+- A 2c8 read that returns an empty body, or a body that is not JSON (for example a proxy's HTML page), is now an error instead of `{ ok: true }` or a plain string. An empty answer to a write is still success.
+
 ## [5.0.0] - 2026-12-16
 
 ### Breaking

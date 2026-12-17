@@ -458,8 +458,9 @@ export class ConfigurationService {
       path: "/api/v1/repositories/{repositoryId}/relations/{relationId}/script",
       pathParams: { repositoryId: args.repositoryId, relationId: args.relationId },
       headers: { Accept: "text/plain" },
+      responseType: "text",
     });
-    return { relationId: args.relationId, script: typeof script === "string" ? script : "" };
+    return { relationId: args.relationId, script };
   }
 
   checkRelationScript(args: {

@@ -1,4 +1,4 @@
-import { loadConfig } from "./config.js";
+import { ConfigError, loadConfig } from "./config.js";
 import { checkBackend } from "./doctor-backend.js";
 import { loadRuntimeEnvironment } from "./environment.js";
 import { loadMethodologyPack } from "./methodology/loader.js";
@@ -45,8 +45,10 @@ export async function runDoctor(checkConnection = false): Promise<boolean> {
     try {
       config = loadConfig([]);
       report("OK", "application configuration accepted");
-    } catch {
-      report("FAIL", "application configuration invalid; check PORT");
+    } catch (error) {
+      // Only the setting's name: doctor output never repeats configured values.
+      const setting = error instanceof ConfigError ? error.setting : "the configuration";
+      report("FAIL", `application configuration invalid; check ${setting}`);
     }
   }
 
