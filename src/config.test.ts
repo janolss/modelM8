@@ -32,6 +32,8 @@ function withBaseEnv() {
   delete process.env.MCP_HTTP_AUTH_TOKEN;
   delete process.env.TWO_C8_DOCUMENT_READ_ROOTS;
   delete process.env.TWO_C8_REQUEST_TIMEOUT_MS;
+  delete process.env.MCP_HTTP_ALLOWED_HOSTS;
+  delete process.env.MCP_HTTP_MAX_BODY_BYTES;
 }
 
 describe("loadConfig", () => {
@@ -110,6 +112,21 @@ describe("loadConfig", () => {
     for (const value of ["15s", "999", "3600001", "1.5", "-1"]) {
       process.env.TWO_C8_REQUEST_TIMEOUT_MS = value;
       expect(() => loadConfig([]), value).toThrow(/Invalid TWO_C8_REQUEST_TIMEOUT_MS/);
+    }
+  });
+
+  it("reads the HTTP Host list and body limit", () => {
+    withBaseEnv();
+    expect(loadConfig([])).toMatchObject({ httpAllowedHosts: [], httpMaxBodyBytes: 2_000_000 });
+    process.env.MCP_HTTP_ALLOWED_HOSTS = "mcp.example, modelm8.internal";
+    process.env.MCP_HTTP_MAX_BODY_BYTES = "5000000";
+    expect(loadConfig([])).toMatchObject({
+      httpAllowedHosts: ["mcp.example", "modelm8.internal"],
+      httpMaxBodyBytes: 5_000_000,
+    });
+    for (const value of ["2mb", "999", "50000001"]) {
+      process.env.MCP_HTTP_MAX_BODY_BYTES = value;
+      expect(() => loadConfig([]), value).toThrow(/Invalid MCP_HTTP_MAX_BODY_BYTES/);
     }
   });
 });
