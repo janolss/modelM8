@@ -48,6 +48,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
 
   const client = new TwoC8Client(config.baseUrl, config.apiKey, {
     timeoutMs: config.requestTimeoutMs,
+    retries: config.requestRetries,
   });
   if (config.allowWrites || config.allowDeletes) {
     client.setBeforeMutatingRequest((options) => {

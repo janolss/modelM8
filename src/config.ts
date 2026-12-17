@@ -1,4 +1,4 @@
-import { DEFAULT_REQUEST_TIMEOUT_MS } from "./api/twoc8-client.js";
+import { DEFAULT_REQUEST_RETRIES, DEFAULT_REQUEST_TIMEOUT_MS } from "./api/twoc8-client.js";
 
 export type TransportMode = "stdio" | "http";
 export type UnlockMode = "confirm_phrase" | "restart" | "open";
@@ -43,6 +43,8 @@ export interface AppConfig {
   denyRepositoryNames: string[];
   /** Limit for one 2c8 request in milliseconds (TWO_C8_REQUEST_TIMEOUT_MS). */
   requestTimeoutMs: number;
+  /** Retries for 2c8 requests that only read (TWO_C8_REQUEST_RETRIES). */
+  requestRetries: number;
 }
 
 function parseIntegerInRange(name: string, defaultValue: number, min: number, max: number): number {
@@ -189,5 +191,6 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     ),
     denyRepositoryNames,
     requestTimeoutMs: parseTimeoutMs("TWO_C8_REQUEST_TIMEOUT_MS", DEFAULT_REQUEST_TIMEOUT_MS),
+    requestRetries: parseIntegerInRange("TWO_C8_REQUEST_RETRIES", DEFAULT_REQUEST_RETRIES, 0, 5),
   };
 }
