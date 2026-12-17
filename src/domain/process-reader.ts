@@ -1,3 +1,4 @@
+import { IncompleteListingError, pageBatches } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import type {
   BreakdownView,
@@ -109,49 +110,49 @@ export class ProcessReader {
     const startAt = Number.parseInt(args.startAt ?? "0", 10) || 0;
     const collected: ModelView[] = [];
     let apiTotal: number | undefined;
+    let exhausted = true;
     let cursor = startAt;
-    let exhausted = false;
 
     // Read on until enough models of the wanted kind are found: they may come after other kinds.
-    while (collected.length < pageSize) {
-      const page = await this.client.request<Page<ModelView>>({
+    try {
+      for await (const { rows: batch, total, next } of pageBatches<ModelView>(this.client, {
         path: "/api/v1/repositories/{repositoryId}/models",
         pathParams: { repositoryId: args.repositoryId },
         query: {
-          startAt: String(cursor),
-          maxResults: String(Math.min(100, pageSize)),
           projection: "ALL",
           ...(args.query ? { filter: toWildcardFilter(args.query), filterFields: "titles" } : {}),
         },
-      });
-      apiTotal = page.total;
-      const batch = page.data ?? [];
-      if (batch.length === 0) {
-        exhausted = true;
-        break;
-      }
+        pageSize: Math.min(100, pageSize),
+        startAt,
+      })) {
+        apiTotal = total;
+        cursor = next;
 
-      let filtered = batch;
-      if (args.modelType) {
-        const mt = args.modelType.toLowerCase();
-        filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
-      }
-      if (args.processOnly) {
-        filtered = filtered.filter((m) => isProcessLike(m.modelType));
-      }
-      // Extra client safety if API filter is broad
-      if (args.query) {
-        const query = args.query;
-        filtered = filtered.filter((m) => titleMatches(m.titles, query));
-      }
+        let filtered = batch;
+        if (args.modelType) {
+          const mt = args.modelType.toLowerCase();
+          filtered = filtered.filter((m) => (m.modelType ?? "").toLowerCase().includes(mt));
+        }
+        if (args.processOnly) {
+          filtered = filtered.filter((m) => isProcessLike(m.modelType));
+        }
+        // Extra client safety if API filter is broad
+        if (args.query) {
+          const query = args.query;
+          filtered = filtered.filter((m) => titleMatches(m.titles, query));
+        }
 
-      collected.push(...filtered);
-      cursor += batch.length;
-      const lastPage =
-        page.total === undefined ? batch.length < Math.min(100, pageSize) : cursor >= page.total;
-      if (lastPage) {
-        exhausted = true;
-        break;
+        collected.push(...filtered);
+        const lastPage = total !== undefined && next >= total;
+        if (!lastPage && collected.length >= pageSize) {
+          exhausted = false;
+          break;
+        }
+      }
+    } catch (error) {
+      // An empty page before the total ends the listing; complete below then reports false.
+      if (!(error instanceof IncompleteListingError && error.stoppedBy === "total-not-reached")) {
+        throw error;
       }
     }
 

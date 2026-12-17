@@ -44,7 +44,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
       req.url ===
       `/mt-backend/api/v1/repositories/${repositoryId}/languages?startAt=0&maxResults=200`
     ) {
-      res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }] }));
+      // Like 2c8, which always gives the total.
+      res.end(JSON.stringify({ data: [{ uuid: "lang", defaultLanguage: true }], total: 1 }));
     } else if (req.url === `${modelPath}/canvas`) {
       if (canvasMode === "failure") {
         res.writeHead(503).end(JSON.stringify({ error: "synthetic canvas unavailable", apiKey }));

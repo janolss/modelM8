@@ -1,5 +1,6 @@
+import { readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
-import type { CanvasDto, LocalizedTitle, Page, SymbolView } from "../api/types.js";
+import type { CanvasDto, LocalizedTitle, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import type { DocumentsService } from "./documents.js";
 import type { ProcessWriter } from "./process-writer.js";
@@ -111,20 +112,11 @@ export class DuplicateService {
   ) {}
 
   private async listSymbols(repositoryId: string): Promise<SymbolView[]> {
-    const out: SymbolView[] = [];
-    let startAt = 0;
-    for (;;) {
-      const page = await this.client.request<Page<SymbolView>>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId },
-        query: { startAt: String(startAt), maxResults: "100", projection: "ALL" },
-      });
-      const batch = page.data ?? [];
-      out.push(...batch);
-      startAt += batch.length;
-      if (batch.length === 0 || startAt >= (page.total ?? startAt)) break;
-    }
-    return out;
+    return readAllPages<SymbolView>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/symbols",
+      pathParams: { repositoryId },
+      query: { projection: "ALL" },
+    });
   }
 
   /** Where each wanted symbol is placed on a canvas, over every model of the repository. */

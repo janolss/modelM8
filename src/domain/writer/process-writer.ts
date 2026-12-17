@@ -1,3 +1,4 @@
+import { pageBatches } from "../../api/paginate.js";
 import type { TwoC8Client } from "../../api/twoc8-client.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
@@ -838,27 +839,15 @@ export class ProcessWriter {
     }
     let confirmedSymbols = 0;
 
-    let startAt = 0;
-    const pageSize = 100;
-    for (;;) {
+    for await (const { rows: batch } of pageBatches<{
+      uuid?: string;
+      titles?: Record<string, { title?: string; rawTitle?: string; translated?: boolean }>;
+    }>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/symbols",
+      pathParams: { repositoryId: args.repositoryId },
+      query: { projection: "ALL" },
+    })) {
       if (confirmedSymbols >= max) break;
-      const page = await this.client.request<{
-        data?: Array<{
-          uuid?: string;
-          titles?: Record<string, { title?: string; rawTitle?: string; translated?: boolean }>;
-        }>;
-        total?: number;
-      }>({
-        path: "/api/v1/repositories/{repositoryId}/symbols",
-        pathParams: { repositoryId: args.repositoryId },
-        query: {
-          startAt: String(startAt),
-          maxResults: String(pageSize),
-          projection: "ALL",
-        },
-      });
-      const batch = page.data ?? [];
-      if (batch.length === 0) break;
 
       for (const s of batch) {
         if (!s.uuid) continue;
@@ -914,31 +903,17 @@ export class ProcessWriter {
           });
         }
       }
-
-      startAt += batch.length;
-      if (startAt >= (page.total ?? startAt)) break;
     }
 
     if (args.includeModels !== false) {
-      let mStart = 0;
-      for (;;) {
-        const page = await this.client.request<{
-          data?: Array<{
-            uuid?: string;
-            titles?: Record<string, { title?: string; translated?: boolean }>;
-          }>;
-          total?: number;
-        }>({
-          path: "/api/v1/repositories/{repositoryId}/models",
-          pathParams: { repositoryId: args.repositoryId },
-          query: {
-            startAt: String(mStart),
-            maxResults: String(pageSize),
-            projection: "ALL",
-          },
-        });
-        const batch = page.data ?? [];
-        if (batch.length === 0) break;
+      for await (const { rows: batch } of pageBatches<{
+        uuid?: string;
+        titles?: Record<string, { title?: string; translated?: boolean }>;
+      }>(this.client, {
+        path: "/api/v1/repositories/{repositoryId}/models",
+        pathParams: { repositoryId: args.repositoryId },
+        query: { projection: "ALL" },
+      })) {
         for (const m of batch) {
           if (!m.uuid) continue;
           countCopy(m.titles);
@@ -972,8 +947,6 @@ export class ProcessWriter {
             });
           }
         }
-        mStart += batch.length;
-        if (mStart >= (page.total ?? mStart)) break;
       }
     }
 
@@ -982,108 +955,91 @@ export class ProcessWriter {
     let edgeAlready = 0;
     let edgeFailed = 0;
     let edgeModels = 0;
-    {
-      let mStart = 0;
-      for (;;) {
-        const page = await this.client.request<{
-          data?: Array<{ uuid?: string }>;
-          total?: number;
-        }>({
-          path: "/api/v1/repositories/{repositoryId}/models",
-          pathParams: { repositoryId: args.repositoryId },
-          query: {
-            startAt: String(mStart),
-            maxResults: String(pageSize),
-            projection: "ALL",
-          },
-        });
-        const batch = page.data ?? [];
-        if (batch.length === 0) break;
-
-        for (const m of batch) {
-          if (!m.uuid) continue;
-          try {
-            const canvas = (await this.client.request({
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-            })) as {
-              edges?: Array<{
-                uuid?: string;
-                points?: Array<{ x?: number; y?: number }>;
-                breakdowns?: unknown[];
-                labels?: Record<
-                  string,
-                  {
-                    title?: string;
-                    rawTitle?: string;
-                    translated?: boolean;
-                    x?: number;
-                    y?: number;
-                    width?: number;
-                    height?: number;
-                  }
-                >;
-              }>;
-            };
-            const patchEdges: Array<Record<string, unknown>> = [];
-            for (const e of canvas.edges ?? []) {
-              if (!e.uuid || !e.labels) continue;
-              countCopy(e.labels);
-              const entry = e.labels[args.languageId];
-              if (!entry?.title?.trim()) continue;
-              if (entry.translated === true) {
-                edgeAlready += 1;
-                continue;
-              }
-              const nextLabels: Record<string, unknown> = {};
-              for (const [lang, lab] of Object.entries(e.labels)) {
-                if (lang === args.languageId) {
-                  nextLabels[lang] = { ...lab, translated: true };
-                } else {
-                  nextLabels[lang] = lab;
+    for await (const { rows: batch } of pageBatches<{ uuid?: string }>(this.client, {
+      path: "/api/v1/repositories/{repositoryId}/models",
+      pathParams: { repositoryId: args.repositoryId },
+      query: { projection: "ALL" },
+    })) {
+      for (const m of batch) {
+        if (!m.uuid) continue;
+        try {
+          const canvas = (await this.client.request({
+            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+            pathParams: {
+              repositoryId: args.repositoryId,
+              modelId: m.uuid,
+            },
+          })) as {
+            edges?: Array<{
+              uuid?: string;
+              points?: Array<{ x?: number; y?: number }>;
+              breakdowns?: unknown[];
+              labels?: Record<
+                string,
+                {
+                  title?: string;
+                  rawTitle?: string;
+                  translated?: boolean;
+                  x?: number;
+                  y?: number;
+                  width?: number;
+                  height?: number;
                 }
-              }
-              patchEdges.push({
-                uuid: e.uuid,
-                points: e.points ?? [],
-                labels: nextLabels,
-                breakdowns: e.breakdowns ?? [],
-              });
+              >;
+            }>;
+          };
+          const patchEdges: Array<Record<string, unknown>> = [];
+          for (const e of canvas.edges ?? []) {
+            if (!e.uuid || !e.labels) continue;
+            countCopy(e.labels);
+            const entry = e.labels[args.languageId];
+            if (!entry?.title?.trim()) continue;
+            if (entry.translated === true) {
+              edgeAlready += 1;
+              continue;
             }
-            if (patchEdges.length === 0) continue;
-            await this.client.request({
-              method: "PATCH",
-              path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-              pathParams: {
-                repositoryId: args.repositoryId,
-                modelId: m.uuid,
-              },
-              body: { edges: patchEdges },
-            });
-            edgeConfirmed += patchEdges.length;
-            edgeModels += 1;
-            updated.push({
-              kind: "model",
-              id: m.uuid,
-              ok: true,
-              skipped: `edges:${patchEdges.length}`,
-            });
-          } catch (err) {
-            edgeFailed += 1;
-            updated.push({
-              kind: "model",
-              id: m.uuid,
-              ok: false,
-              error: err instanceof Error ? err.message : String(err),
+            const nextLabels: Record<string, unknown> = {};
+            for (const [lang, lab] of Object.entries(e.labels)) {
+              if (lang === args.languageId) {
+                nextLabels[lang] = { ...lab, translated: true };
+              } else {
+                nextLabels[lang] = lab;
+              }
+            }
+            patchEdges.push({
+              uuid: e.uuid,
+              points: e.points ?? [],
+              labels: nextLabels,
+              breakdowns: e.breakdowns ?? [],
             });
           }
+          if (patchEdges.length === 0) continue;
+          await this.client.request({
+            method: "PATCH",
+            path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+            pathParams: {
+              repositoryId: args.repositoryId,
+              modelId: m.uuid,
+            },
+            body: { edges: patchEdges },
+          });
+          edgeConfirmed += patchEdges.length;
+          edgeModels += 1;
+          updated.push({
+            kind: "model",
+            id: m.uuid,
+            ok: true,
+            skipped: `edges:${patchEdges.length}`,
+          });
+        } catch (err) {
+          edgeFailed += 1;
+          updated.push({
+            kind: "model",
+            id: m.uuid,
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
         }
-
-        mStart += batch.length;
-        if (mStart >= (page.total ?? mStart)) break;
       }
     }
 
