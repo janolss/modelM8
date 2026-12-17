@@ -1,8 +1,10 @@
+import dnsCallback, { type LookupAddress } from "node:dns";
 import dns from "node:dns/promises";
 import { realpath } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Agent } from "undici";
 
 /** Cap download size before PDF/text parse (bytes). */
 export const DOCUMENT_FETCH_MAX_BYTES = 5_000_000;
@@ -57,39 +59,61 @@ export function parseDocumentReadRootsEnv(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Addresses a document URL must never reach: loopback, private, link-local, shared (CGNAT),
+ * documentation, benchmarking, multicast and reserved networks. BlockList checks an IPv4-mapped
+ * IPv6 address (::ffff:a.b.c.d, also in hex form) against the IPv4 rules. IPv6 forms that embed or
+ * translate to an IPv4 address otherwise (IPv4-compatible, NAT64, 6to4, Teredo) are refused as a
+ * whole, because the embedded address could be any of the above.
+ */
+const BLOCKED_ADDRESSES = (() => {
+  const list = new net.BlockList();
+  for (const [network, prefix] of [
+    ["0.0.0.0", 8],
+    ["10.0.0.0", 8],
+    ["100.64.0.0", 10],
+    ["127.0.0.0", 8],
+    ["169.254.0.0", 16],
+    ["172.16.0.0", 12],
+    ["192.0.0.0", 24],
+    ["192.0.2.0", 24],
+    ["192.88.99.0", 24],
+    ["192.168.0.0", 16],
+    ["198.18.0.0", 15],
+    ["198.51.100.0", 24],
+    ["203.0.113.0", 24],
+    ["224.0.0.0", 4],
+    ["240.0.0.0", 4],
+  ] as const) {
+    list.addSubnet(network, prefix, "ipv4");
+  }
+  for (const [network, prefix] of [
+    ["::", 96],
+    ["64:ff9b::", 96],
+    ["64:ff9b:1::", 48],
+    ["100::", 64],
+    ["2001::", 32],
+    ["2001:db8::", 32],
+    ["2002::", 16],
+    ["fc00::", 7],
+    ["fe80::", 10],
+    ["fec0::", 10],
+    ["ff00::", 8],
+  ] as const) {
+    list.addSubnet(network, prefix, "ipv6");
+  }
+  return list;
+})();
+
+/** True for any address a document fetch must not connect to (see BLOCKED_ADDRESSES). */
 export function isPrivateOrLoopbackIp(ip: string): boolean {
-  const normalized = ip.toLowerCase().replace(/^\[|\]$/g, "");
-  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
-    return true;
-  }
-  // IPv4-mapped IPv6
-  const mapped = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped?.[1]) {
-    return isPrivateOrLoopbackIp(mapped[1]);
-  }
-  if (net.isIPv6(normalized)) {
-    // Unique local fc00::/7, link-local fe80::/10
-    return (
-      normalized.startsWith("fc") ||
-      normalized.startsWith("fd") ||
-      normalized.startsWith("fe8") ||
-      normalized.startsWith("fe9") ||
-      normalized.startsWith("fea") ||
-      normalized.startsWith("feb")
-    );
-  }
-  if (!net.isIPv4(normalized)) {
-    return false;
-  }
-  const parts = normalized.split(".").map((n) => Number(n));
-  const [a, b] = parts;
-  if (a === undefined || b === undefined) return false;
-  if (a === 10) return true;
-  if (a === 127) return true;
-  if (a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
+  const normalized = ip
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/%.*$/, "");
+  const family = net.isIP(normalized);
+  if (family === 4) return BLOCKED_ADDRESSES.check(normalized, "ipv4");
+  if (family === 6) return BLOCKED_ADDRESSES.check(normalized, "ipv6");
   return false;
 }
 
@@ -138,6 +162,63 @@ export async function assertHttpUrlSafeForFetch(urlString: string): Promise<void
 
 class DocumentFetchError extends Error {}
 
+const PRIVATE_ADDRESS_REFUSED = "EMODELM8_PRIVATE_ADDRESS";
+
+type LookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | LookupAddress[],
+  family?: number,
+) => void;
+
+/**
+ * DNS lookup for document connections. It runs when the socket connects, so a name that resolved to
+ * a public address during assertHttpUrlSafeForFetch and to a private one now (DNS rebinding) is
+ * refused before any byte is sent.
+ */
+export function guardedLookup(
+  hostname: string,
+  options: dnsCallback.LookupOptions,
+  callback: LookupCallback,
+): void {
+  dnsCallback.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) {
+      callback(error, []);
+      return;
+    }
+    const list = addresses as LookupAddress[];
+    if (list.length === 0 || list.some((entry) => isPrivateOrLoopbackIp(entry.address))) {
+      const refused: NodeJS.ErrnoException = new Error(
+        "Refusing to fetch document host: resolves to private/loopback address",
+      );
+      refused.code = PRIVATE_ADDRESS_REFUSED;
+      callback(refused, []);
+      return;
+    }
+    if (options.all) {
+      callback(null, list);
+    } else {
+      const [first] = list as [LookupAddress];
+      callback(null, first.address, first.family);
+    }
+  });
+}
+
+let documentDispatcher: Agent | undefined;
+
+/** One connection pool for document fetches, with the guarded lookup. */
+function guardedDispatcher(): Agent {
+  documentDispatcher ??= new Agent({ connect: { lookup: guardedLookup } });
+  return documentDispatcher;
+}
+
+function refusedAtConnect(error: unknown): boolean {
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    if ((current as NodeJS.ErrnoException).code === PRIVATE_ADDRESS_REFUSED) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 /**
  * Fetch URL with timeout, no redirects, and hard byte cap.
  * Returns buffer or throws / returns structured refusal via Error message.
@@ -157,7 +238,9 @@ export async function fetchDocumentBytes(
       signal: controller.signal,
       redirect: "error",
       headers: { Accept: "*/*" },
-    });
+      // Node's fetch takes an undici dispatcher; the DOM RequestInit type does not list it.
+      dispatcher: guardedDispatcher(),
+    } as RequestInit);
     if (!res.ok) {
       throw new DocumentFetchError(`HTTP document fetch failed with status ${res.status}`);
     }
@@ -202,6 +285,9 @@ export async function fetchDocumentBytes(
     return Buffer.concat(chunks.map((c) => Buffer.from(c)));
   } catch (error) {
     if (error instanceof DocumentFetchError) throw error;
+    if (refusedAtConnect(error)) {
+      throw new Error("Refusing to fetch document host: resolves to private/loopback address");
+    }
     throw new Error(
       controller.signal.aborted ? "HTTP document fetch timed out" : "HTTP document fetch failed",
     );
