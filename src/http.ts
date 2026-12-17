@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { AppConfig } from "./config.js";
 import { isNonLoopbackBindHost } from "./domain/document-fetch-guard.js";
 import { createWriteScopeFromConfig } from "./domain/write-scope.js";
+import { loadMethodologyPack } from "./methodology/loader.js";
 import { createServer } from "./server.js";
 import { ProposalStore } from "./tools/propose-tools.js";
 
@@ -78,6 +79,8 @@ export async function startHttpServer(config: AppConfig) {
   // One WriteScope for the process — createServer() is called per HTTP request.
   const proposals = new ProposalStore();
   const writeScope = createWriteScopeFromConfig(config);
+  // Read the knowledge files once: createServer() runs for every POST /mcp.
+  const pack = loadMethodologyPack(config.knowledgeDir);
 
   if (isNonLoopbackBindHost(config.host) && !config.httpAuthToken) {
     console.error(
@@ -102,7 +105,7 @@ export async function startHttpServer(config: AppConfig) {
     if (!assertHttpAuth(req, config, res)) {
       return;
     }
-    const server = createServer(config, { writeScope, proposals });
+    const server = createServer(config, { writeScope, proposals, pack });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

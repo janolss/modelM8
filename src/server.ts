@@ -16,20 +16,22 @@ import { registerDiagnosticCapability } from "./mcp/diagnostic-capability.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerMethodologyPrompts } from "./mcp/prompts.js";
 import { registerMethodologyResources } from "./mcp/resources.js";
-import { loadMethodologyPack } from "./methodology/loader.js";
+import { loadMethodologyPack, type MethodologyPack } from "./methodology/loader.js";
 import { getPackageMetadata } from "./package-metadata.js";
 import type { ToolContext } from "./tools/context.js";
 import { registerAllTools } from "./tools/index.js";
 import type { ProposalStore } from "./tools/propose-tools.js";
 
 export interface CreateServerOptions {
+  /** Methodology pack loaded once per process; loaded here when absent. */
+  pack?: MethodologyPack;
   /** Process-wide write scope. Required for HTTP so lock survives across requests. */
   proposals?: ProposalStore;
   writeScope?: WriteScope;
 }
 
 export function createServer(config: AppConfig, options: CreateServerOptions = {}): McpServer {
-  const pack = loadMethodologyPack(config.knowledgeDir);
+  const pack = options.pack ?? loadMethodologyPack(config.knowledgeDir);
   const version = getPackageMetadata().version;
 
   const server = new McpServer(
