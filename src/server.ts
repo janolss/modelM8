@@ -44,7 +44,9 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
 
   const writeScope = options.writeScope ?? createWriteScopeFromConfig(config);
 
-  const client = new TwoC8Client(config.baseUrl, config.apiKey);
+  const client = new TwoC8Client(config.baseUrl, config.apiKey, {
+    timeoutMs: config.requestTimeoutMs,
+  });
   if (config.allowWrites || config.allowDeletes) {
     client.setBeforeMutatingRequest((options) => {
       assertClientWriteScope(writeScope, options);
