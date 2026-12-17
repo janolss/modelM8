@@ -82,6 +82,16 @@ describe("HTTP transport hardening", () => {
     expect(health).toEqual({ status: 200, body: '{"ok":true}' });
   });
 
+  it("says at startup that state is shared by every client of the process", async () => {
+    await start({});
+    const log = vi
+      .mocked(console.error)
+      .mock.calls.map((call) => String(call[0]))
+      .join("\n");
+    expect(log).toContain("stateScope=process");
+    expect(log).toContain("one process per operator");
+  });
+
   it("keeps the localhost Host check without a list on a loopback HOST", async () => {
     const port = await start({ host: "127.0.0.1", httpAllowedHosts: [] });
     expect((await send(port, { host: "rebound.example", body: listTools })).status).toBe(403);
