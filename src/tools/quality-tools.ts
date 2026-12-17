@@ -1,10 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { repositoryId, uuid } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 
-export function registerQualityTools(server: McpServer, ctx: ToolContext): void {
+export function registerQualityTools(server: ToolRegistrar, ctx: ToolContext): void {
   server.registerTool(
     "list_untranslated_symbols",
     {

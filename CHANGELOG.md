@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every tool now refuses arguments it does not know, as write and proposal tools already did. Read tools used to drop them without a word, so a misspelled filter returned unfiltered data. A client that sends extra arguments gets `Input validation error … Unrecognized key` and must drop them. `list_repositories` gained `projection`, which JAIne sends; the calls JAIne 0.7.0 makes itself are covered by a test.
 - Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
 - `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
 - The client's last check before a write no longer looks for repository fields in the body. It uses a table of the write operations modelM8 calls, each with the place of its target repository (`src/api/write-operations.ts`), and refuses a write operation that is not in the table. `openapi-coverage.test.ts` fails when a write in `src/` has no row.

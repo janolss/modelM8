@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { addDefaultContent } from "../domain/default-content.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
@@ -13,7 +12,7 @@ import {
 import { RecoveryError, runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
-import { strictTools } from "./strict.js";
+import { strictTools, type ToolRegistrar } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
 /** Title given beside a full body: it fills the language the body does not name. */
@@ -78,7 +77,7 @@ async function resolveConfigurationTemplate(ctx: ToolContext, given: string): Pr
   );
 }
 
-export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
+export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
   const server = strictTools(mcp);
   if (!ctx.writer) {
     return;

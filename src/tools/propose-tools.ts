@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { NOTHING_WRITTEN } from "../domain/ims-document-smoke.js";
 import {
@@ -18,7 +17,7 @@ import {
   repositoryId,
   uuid,
 } from "./schemas.js";
-import { strictTools } from "./strict.js";
+import { strictTools, type ToolRegistrar } from "./strict.js";
 import { runMutatingTool } from "./write-guard.js";
 
 const proposedStepSchema = z.strictObject({
@@ -136,7 +135,7 @@ export class ProposalStore {
     return undefined;
   }
 }
-export function registerProposeTools(server: McpServer, ctx: ToolContext): void {
+export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): void {
   const kept = ctx.proposals ?? new ProposalStore();
   server.registerTool(
     "propose_model_from_text",

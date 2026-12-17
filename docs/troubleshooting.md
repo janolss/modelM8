@@ -7,6 +7,7 @@
 | No tools / auth errors | Restart modelM8; reconnect the MCP client |
 | HTTP `401 Unauthorized` on `/mcp` | `MCP_HTTP_AUTH_TOKEN` is set — send `Authorization: Bearer <token>` from the client |
 | `list_repositories` fails | Check `TWO_C8_BASE_URL`, API key, network |
+| A tool answers `Input validation error … Unrecognized key` | Every tool refuses arguments it does not know. Remove the named key, or check the spelling against the tool's input schema |
 | modelM8 stops at startup with `Invalid <SETTING>` | The value is not one modelM8 accepts. Booleans take `true`/`false` (or `1`/`0`, `yes`/`no`, `on`/`off`), `PORT` a whole number 1–65535, `TWO_C8_WRITE_UNLOCK_MODE` `confirm_phrase`, `restart` or `open`, `MCP_TRANSPORT` `stdio` or `http`. `modelm8 doctor` names the setting without its value |
 | `Invalid TWO_C8_BASE_URL: http is only allowed for localhost` | Use the `https://` address of 2c8. Only if the network itself is trusted, set `TWO_C8_ALLOW_INSECURE_BASE_URL=true` |
 | A read fails with `returned an empty response` or `a response that is not JSON` | Something between modelM8 and 2c8 (a proxy, a login page, a wrong `TWO_C8_BASE_URL` path) answered instead of the 2c8 API. Check the URL in a browser with the API key |
