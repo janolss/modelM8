@@ -45,7 +45,7 @@ Destructive or mutating MCP tools are gated:
 - By default, lock the intended repository with `lock_write_repository` before mutations; `create_repository` is only allowed while unlocked and normally auto-locks the new repository.
 - Writes go directly to the target repository, not a 2c8 Lite draft. Remove obsolete `TWO_C8_WRITE_MODE` settings: `draft` fails at startup; `direct` is accepted only for compatibility.
 
-For read-only use, disable both main gates. Check the [registration table](docs/getting-started.md#write-and-delete-tools). Run `npm run docs:counts` after changing registrations, knowledge files or backend calls and review the generated changes.
+For read-only use, disable both main gates. Check the [registration table](docs/getting-started.md#write-and-delete-tools). Run `npm run docs:counts` after changing registrations, knowledge files or backend calls and review the generated changes. A new 2c8 call that changes data also needs a row in `src/api/write-operations.ts` naming its target repository; until then the client refuses it and `openapi-coverage.test.ts` fails.
 
 Use a sandbox repository for write tests. Do not enable deletes in shared environments.
 

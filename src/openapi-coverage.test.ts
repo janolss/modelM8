@@ -9,6 +9,8 @@ import {
   spec,
   usedOperations,
 } from "../scripts/docs-counts.mjs";
+import { READ_ONLY_POST_PATHS } from "./api/read-only-posts.js";
+import { WRITE_OPERATIONS } from "./api/write-operations.js";
 
 /**
  * Every 2c8 call in src/ must be an operation of the OpenAPI spec in
@@ -69,6 +71,24 @@ describe("2c8 OpenAPI coverage", () => {
     for (const operation of OUTSIDE_SPEC.keys()) {
       expect(usedSet.has(operation), operation).toBe(true);
       expect(spec.has(normalize(operation)), operation).toBe(false);
+    }
+  });
+
+  it("has a write rule for every mutating call in src, and no rule without a call", () => {
+    const mutating = new Set(
+      used
+        .map((u) => u.operation)
+        .filter((operation) => {
+          const [method, path] = operation.split(" ");
+          return method !== "GET" && !(method === "POST" && READ_ONLY_POST_PATHS.has(path ?? ""));
+        }),
+    );
+    expect([...mutating].filter((operation) => !WRITE_OPERATIONS.has(operation))).toEqual([]);
+    expect([...WRITE_OPERATIONS.keys()].filter((operation) => !mutating.has(operation))).toEqual(
+      [],
+    );
+    for (const operation of WRITE_OPERATIONS.keys()) {
+      expect(spec.has(normalize(operation)) || OUTSIDE_SPEC.has(operation), operation).toBe(true);
     }
   });
 });
