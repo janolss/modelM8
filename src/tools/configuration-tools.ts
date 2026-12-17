@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { acceptedNames } from "../api/query-limits.js";
+import { normalizeRepositoryId } from "../domain/write-scope.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { MAX_PAGINATION_RESULTS, repositoryId, uuid } from "./schemas.js";
@@ -417,7 +418,7 @@ export function registerConfigurationDeleteTools(server: McpServer, ctx: ToolCon
     async ({ repositoryId: id, confirmName }) =>
       runMutatingTool(ctx, id, async () => {
         const scope = ctx.writeScope.snapshot();
-        if (!scope.locked || scope.repositoryId !== id) {
+        if (!scope.locked || scope.repositoryId !== normalizeRepositoryId(id)) {
           throw new Error(
             "Refused: delete_repository needs an explicit lock on this repository (lock_write_repository).",
           );

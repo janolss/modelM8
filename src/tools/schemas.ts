@@ -9,7 +9,19 @@ export const MAX_DOCUMENT_KEYS = 50;
 
 export const uuid = z.string().uuid().describe("UUID");
 
-export const repositoryId = z.string().min(1).describe("Repository UUID");
+const ANY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A repository UUID in any letter case. The 2c8 Lite alias "draft" passes the schema so that the
+ * write scope can refuse it with its own explanation.
+ */
+export const repositoryId = z
+  .string()
+  .trim()
+  .refine((value) => ANY_UUID.test(value) || value.toLowerCase() === "draft", {
+    message: "repositoryId must be a repository UUID",
+  })
+  .describe("Repository UUID");
 
 export const projection = z
   .enum(["DEFAULT", "ALL", "SIMPLE"])

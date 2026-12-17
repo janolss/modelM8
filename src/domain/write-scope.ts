@@ -51,6 +51,15 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/**
+ * Repository IDs are UUIDs, and 2c8 resolves them regardless of case. Every comparison, the deny
+ * list and the stored lock use this form, so an ID in other letter case or with spaces cannot slip
+ * past a denial or a lock.
+ */
+export function normalizeRepositoryId(repositoryId: string): string {
+  return repositoryId.trim().toLowerCase();
+}
+
 /** The 2c8 Lite draft repository alias. modelM8 never writes there. */
 function isDraftAlias(repositoryId: string | undefined): boolean {
   return repositoryId?.trim().toLowerCase() === "draft";
@@ -67,11 +76,15 @@ export class WriteScope {
   private lockSource: LockSource | null = null;
   private creating: string | null = null;
 
-  constructor(private readonly policy: WriteScopePolicy) {}
+  private readonly deniedIds: ReadonlySet<string>;
+
+  constructor(private readonly policy: WriteScopePolicy) {
+    this.deniedIds = new Set(policy.denyRepositoryIds.map(normalizeRepositoryId));
+  }
 
   /** Lets create_repository finish the repository it has just made, locked or not. */
   async whileCreating<T>(repositoryId: string, finish: () => Promise<T>): Promise<T> {
-    this.creating = repositoryId;
+    this.creating = normalizeRepositoryId(repositoryId);
     try {
       return await finish();
     } finally {
@@ -102,7 +115,7 @@ export class WriteScope {
   }
 
   isDeniedId(repositoryId: string): boolean {
-    return this.policy.denyRepositoryIds.includes(repositoryId);
+    return this.deniedIds.has(normalizeRepositoryId(repositoryId));
   }
 
   isDeniedName(repositoryName: string): boolean {
@@ -114,10 +127,11 @@ export class WriteScope {
    * Enforce write scope for a mutating call targeting repositoryId.
    * No-op when writes are unrestricted and unlocked with requireLockBeforeWrite=false.
    */
-  assertWritable(repositoryId: string): void {
-    if (!repositoryId?.trim()) {
+  assertWritable(rawRepositoryId: string): void {
+    if (!rawRepositoryId?.trim()) {
       throw new WriteScopeError("invalid", "Write blocked: repositoryId is missing or empty.");
     }
+    const repositoryId = normalizeRepositoryId(rawRepositoryId);
 
     if (isDraftAlias(repositoryId)) {
       throw new WriteScopeError("denied", DRAFT_REFUSED);
@@ -198,7 +212,7 @@ export class WriteScope {
     repositoryName?: string;
     source?: LockSource;
   }): WriteScopeSnapshot {
-    const id = args.repositoryId.trim();
+    const id = normalizeRepositoryId(args.repositoryId);
     if (!id) {
       throw new WriteScopeError("invalid", "repositoryId is required to lock write scope.");
     }
@@ -274,7 +288,7 @@ export class WriteScope {
    * next write needs a new explicit lock. Does nothing for other repositories.
    */
   releaseDeletedRepository(repositoryId: string): WriteScopeSnapshot {
-    if (this.repositoryId === repositoryId) {
+    if (this.repositoryId === normalizeRepositoryId(repositoryId)) {
       this.repositoryId = null;
       this.repositoryName = null;
       this.lockedAt = null;

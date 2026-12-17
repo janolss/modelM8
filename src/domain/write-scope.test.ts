@@ -314,3 +314,53 @@ describe("createWriteScopeFromConfig / shared instance", () => {
     expect(fresh.snapshot().locked).toBe(false);
   });
 });
+
+describe("repository IDs in other letter case", () => {
+  const denied = "0b6f6f7e-1111-4222-8333-944444444444";
+  const target = "11111111-aaaa-4bbb-8ccc-dddddddddddd";
+  const caseScope = () =>
+    createWriteScopeFromConfig({
+      requireLockBeforeWrite: true,
+      autoLockOnCreate: true,
+      unlockMode: "confirm_phrase",
+      denyRepositoryIds: [denied.toUpperCase()],
+      denyRepositoryNames: [],
+    });
+
+  it("refuses to lock a denied ID written in capitals or with spaces", () => {
+    const s = caseScope();
+    expect(() => s.lock({ repositoryId: denied })).toThrow(/denied/);
+    expect(() => s.lock({ repositoryId: ` ${denied.toUpperCase()} ` })).toThrow(/denied/);
+    expect(s.snapshot().locked).toBe(false);
+  });
+
+  it("refuses writes to a denied ID in any letter case", () => {
+    const s = createWriteScopeFromConfig({
+      requireLockBeforeWrite: false,
+      autoLockOnCreate: true,
+      unlockMode: "open",
+      denyRepositoryIds: [denied],
+      denyRepositoryNames: [],
+    });
+    for (const method of ["PATCH", "DELETE", "POST"]) {
+      expect(() =>
+        assertClientWriteScope(s, {
+          method,
+          path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+          pathParams: { repositoryId: denied.toUpperCase(), symbolId: "s" },
+        }),
+      ).toThrow(/deny list/);
+    }
+  });
+
+  it("treats the locked repository as one ID whatever its letter case", () => {
+    const s = caseScope();
+    s.lock({ repositoryId: target.toUpperCase() });
+    expect(s.snapshot().repositoryId).toBe(target);
+    expect(() => s.assertWritable(target)).not.toThrow();
+    expect(() => s.assertWritable(target.toUpperCase())).not.toThrow();
+    expect(() => s.lock({ repositoryId: target })).not.toThrow();
+    s.releaseDeletedRepository(target.toUpperCase());
+    expect(s.snapshot().locked).toBe(false);
+  });
+});

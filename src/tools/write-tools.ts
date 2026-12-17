@@ -5,7 +5,11 @@ import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { completeRepository, listLanguages } from "../domain/repository-setup.js";
 import { linkDocumentsToExclusiveModelSymbol } from "../domain/scoped-document-link.js";
-import { extractCreatedRepositoryId, WriteScopeError } from "../domain/write-scope.js";
+import {
+  extractCreatedRepositoryId,
+  normalizeRepositoryId,
+  WriteScopeError,
+} from "../domain/write-scope.js";
 import { RecoveryError, runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, languageId, permissionGroupHeader, repositoryId, uuid } from "./schemas.js";
@@ -257,7 +261,10 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
             `Write scope auto-locked to ${createdId} (${args.name}). ` +
               "Mutating tools reject other repositoryIds until unlock/restart.",
           );
-        } else if (writeScope.locked && writeScope.repositoryId !== createdId) {
+        } else if (
+          writeScope.locked &&
+          writeScope.repositoryId !== normalizeRepositoryId(createdId)
+        ) {
           notes.push(
             `Repository created but write scope remains locked to ${writeScope.repositoryId}. ` +
               "Unlock before using the new repo for writes.",

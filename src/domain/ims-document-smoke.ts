@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
 import type { ToolContext } from "../tools/context.js";
 import { buildAbsoluteDocumentBody, joinRootValueAndRelativePath } from "./document-paths.js";
+import { normalizeRepositoryId } from "./write-scope.js";
 
 type Context = Pick<ToolContext, "client" | "documents" | "quality" | "writeScope"> & {
   writer: NonNullable<ToolContext["writer"]>;
@@ -67,7 +68,7 @@ async function documentTypeTitles(ctx: Context, repositoryId: string) {
 async function smoke(ctx: Context, args: Args, startWriting: () => void) {
   const { repositoryId, documentRootKey, relativePath, title } = args;
   const scope = ctx.writeScope.snapshot();
-  if (!scope.locked || scope.repositoryId !== repositoryId)
+  if (!scope.locked || scope.repositoryId !== normalizeRepositoryId(repositoryId))
     throw new Error("Target repository must be locked before document smoke");
   const { roots } = await ctx.documents.listRoots(repositoryId);
   const existingRoot = roots.find((item) => item.key === documentRootKey);
