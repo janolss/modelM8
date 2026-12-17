@@ -172,3 +172,123 @@ it("swaps a duplicate document for the kept one on the symbols that have it", as
     expect.objectContaining({ symbolId: "r1", documentIds: ["d1"] }),
   );
 });
+
+it("reports replaced vertices when attaching documents fails afterwards", async () => {
+  const { service, documents } = fake();
+  documents.linkDocumentsToSymbol.mockRejectedValueOnce(new Error("2c8 503"));
+  const writer = {
+    retargetVertexSymbol: vi.fn(async () => ({ data: { newVertexId: "nv" } })),
+    deleteSymbols: vi.fn(),
+  };
+  const result = await service.mergeDuplicateObjects(
+    {
+      repositoryId: "repo",
+      keepSymbolId: "r2",
+      duplicateSymbolIds: ["r1"],
+      languageId: sv,
+      deleteDuplicates: true,
+    },
+    writer as never,
+  );
+  expect(result.data).toMatchObject({
+    ok: false,
+    verticesReplaced: 1,
+    replaced: [{ modelId: "m1", oldVertexId: "v1", newVertexId: "nv" }],
+    documentsAttachedToKept: [],
+    failed: [{ step: "attach-documents", documentIds: ["d1"] }],
+  });
+  expect(writer.deleteSymbols).not.toHaveBeenCalled();
+});
+
+it("reports the replacements when deleting the duplicates fails", async () => {
+  const { service } = fake();
+  const writer = {
+    retargetVertexSymbol: vi.fn(async () => ({ data: { newVertexId: "nv" } })),
+    deleteSymbols: vi.fn(async () => {
+      throw new Error("2c8 500");
+    }),
+  };
+  const result = await service.mergeDuplicateObjects(
+    {
+      repositoryId: "repo",
+      keepSymbolId: "r2",
+      duplicateSymbolIds: ["r1"],
+      languageId: sv,
+      deleteDuplicates: true,
+    },
+    writer as never,
+  );
+  expect(result.data).toMatchObject({
+    ok: false,
+    verticesReplaced: 1,
+    failed: [{ step: "delete-duplicates" }],
+  });
+});
+
+it("changes nothing on a dry run and lists what would change", async () => {
+  const { service, documents } = fake();
+  const writer = { retargetVertexSymbol: vi.fn(), deleteSymbols: vi.fn() };
+  const result = await service.mergeDuplicateObjects(
+    {
+      repositoryId: "repo",
+      keepSymbolId: "r1",
+      duplicateSymbolIds: ["r2"],
+      languageId: sv,
+      dryRun: true,
+    },
+    writer as never,
+  );
+  expect(result.data).toMatchObject({
+    dryRun: true,
+    verticesToReplace: expect.arrayContaining([
+      expect.objectContaining({ oldSymbolId: "r2", modelId: "m1", vertexId: "v2" }),
+      expect.objectContaining({ oldSymbolId: "r2", modelId: "m2", vertexId: "v3" }),
+    ]),
+  });
+  expect(writer.retargetVertexSymbol).not.toHaveBeenCalled();
+  expect(documents.linkDocumentsToSymbol).not.toHaveBeenCalled();
+
+  const docs = await service.mergeDuplicateDocuments(
+    { repositoryId: "repo", keepDocumentId: "d2", duplicateDocumentIds: ["d1"], dryRun: true },
+    {} as never,
+  );
+  expect(docs.data).toMatchObject({
+    dryRun: true,
+    symbolsToUpdate: [{ symbolId: "r1", replacedDocumentIds: ["d1"] }],
+  });
+  expect(documents.linkDocumentsToSymbol).not.toHaveBeenCalled();
+  expect(documents.unlinkDocumentsFromSymbol).not.toHaveBeenCalled();
+});
+
+it("skips a vertex that changed since the scan and asks for the scanned symbol", async () => {
+  const { service } = fake();
+  const { VertexChangedError } = await import("./writer/process-writer.js");
+  const writer = {
+    retargetVertexSymbol: vi
+      .fn()
+      .mockRejectedValueOnce(
+        new VertexChangedError("gone", "The vertex is no longer on the canvas."),
+      )
+      .mockResolvedValue({ data: { newVertexId: "nv" } }),
+    deleteSymbols: vi.fn(async () => ({ data: { deleted: ["r2"] } })),
+  };
+  const result = await service.mergeDuplicateObjects(
+    {
+      repositoryId: "repo",
+      keepSymbolId: "r1",
+      duplicateSymbolIds: ["r2"],
+      languageId: sv,
+      deleteDuplicates: true,
+    },
+    writer as never,
+  );
+  expect(writer.retargetVertexSymbol).toHaveBeenCalledWith(
+    expect.objectContaining({ expectSymbolId: "r2" }),
+  );
+  expect(result.data).toMatchObject({
+    ok: true,
+    verticesReplaced: 1,
+    skipped: [{ oldSymbolId: "r2" }],
+  });
+  expect(writer.deleteSymbols).toHaveBeenCalled();
+});

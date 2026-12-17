@@ -377,13 +377,17 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "merge_duplicate_objects",
     {
       description:
-        "Merge objects with the same name (from find_duplicate_objects): the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. Refuses before any change when a vertex has breakdowns or a model cannot be read. Titles of the duplicates are not copied. deleteDuplicates:true also deletes them afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). Not transactional: run again after a failure.",
+        "Merge objects with the same name (from find_duplicate_objects): the kept symbol replaces every duplicate on every model (each vertex is recreated with the kept symbol, same place and edges) and documents on a duplicate are attached to the kept symbol. Only objects of one type are merged. Refuses before any change when a vertex has breakdowns or a model cannot be read. Titles of the duplicates are not copied. deleteDuplicates:true also deletes them afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). dryRun:true changes nothing and lists what would change. Not transactional: the answer always lists replaced, skipped and failed steps; run again after a failure (a vertex that changed since the scan is skipped).",
       inputSchema: {
         repositoryId,
         keepSymbolId: uuid.describe("The symbol that stays"),
         duplicateSymbolIds: z.array(uuid).min(1).describe("The symbols that are replaced"),
         languageId,
         deleteDuplicates: z.boolean().optional().describe("Default false"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("Default false: true lists the vertices and documents that would change"),
       },
     },
     async (args) =>
@@ -399,12 +403,16 @@ export function registerWriteTools(mcp: McpServer, ctx: ToolContext): void {
     "merge_duplicate_documents",
     {
       description:
-        "Merge MT document links with the same name (from find_duplicate_objects): every symbol that has a duplicate document gets the kept document instead. The kept document's link is not changed. deleteDuplicates:true also deletes the duplicates afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true).",
+        "Merge MT document links with the same name (from find_duplicate_objects): every symbol that has a duplicate document gets the kept document instead. The kept document's link is not changed. deleteDuplicates:true also deletes the duplicates afterwards, if nothing failed (needs TWO_C8_ALLOW_DELETES=true). dryRun:true changes nothing and lists what would change.",
       inputSchema: {
         repositoryId,
         keepDocumentId: uuid.describe("The MT document that stays"),
         duplicateDocumentIds: z.array(uuid).min(1).describe("The MT documents that are replaced"),
         deleteDuplicates: z.boolean().optional().describe("Default false"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("Default false: true lists the symbols that would change"),
       },
     },
     async (args) =>

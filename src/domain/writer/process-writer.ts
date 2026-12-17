@@ -66,6 +66,17 @@ function withTitle(symbols: unknown, title: string, languageId: string) {
   return found.find((s) => plain(s.titles?.[languageId]?.title || s.title || "") === plain(title));
 }
 
+/** retargetVertexSymbol found the vertex changed since the caller's scan; nothing was changed. */
+export class VertexChangedError extends Error {
+  constructor(
+    readonly reason: "gone" | "other-symbol" | "breakdowns",
+    message: string,
+  ) {
+    super(message);
+    this.name = "VertexChangedError";
+  }
+}
+
 export class ProcessWriter {
   private readonly reader: ProcessReader;
   private readonly configCache = new Map<string, unknown | null>();
@@ -3673,6 +3684,11 @@ export class ProcessWriter {
     vertexId: string;
     newSymbolId: string;
     languageId: string;
+    /**
+     * Only replace the vertex while it still shows this symbol and has no breakdowns; otherwise
+     * throw VertexChangedError before any change. For callers that scanned the canvas earlier.
+     */
+    expectSymbolId?: string;
   }) {
     this.invalidateCanvas(args.repositoryId, args.modelId);
     const canvas = (await this.client.request({
@@ -3703,9 +3719,26 @@ export class ProcessWriter {
 
     const vertex = (canvas.vertices ?? []).find((v) => v.uuid === args.vertexId);
     if (!vertex) {
+      if (args.expectSymbolId) {
+        throw new VertexChangedError("gone", "The vertex is no longer on the canvas.");
+      }
       throw new Error(`Unknown vertexId on canvas: ${args.vertexId}`);
     }
     const oldSymbol = typeof vertex.symbol === "string" ? vertex.symbol : vertex.symbol?.uuid;
+    if (args.expectSymbolId) {
+      if (oldSymbol !== args.expectSymbolId) {
+        throw new VertexChangedError(
+          "other-symbol",
+          `The vertex now shows symbol ${oldSymbol ?? "(none)"}, not ${args.expectSymbolId}.`,
+        );
+      }
+      if ((vertex.breakdowns ?? []).length > 0) {
+        throw new VertexChangedError(
+          "breakdowns",
+          "The vertex has breakdowns that recreating it would drop.",
+        );
+      }
+    }
 
     const attached = (canvas.edges ?? []).filter(
       (e) => e.fromVertex === args.vertexId || e.toVertex === args.vertexId,
