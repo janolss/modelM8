@@ -73,6 +73,7 @@ origin server may already have applied the change. Verify the backend state befo
 | `MCP_HTTP_MAX_BODY_BYTES` | `2000000` | Largest JSON body on `POST /mcp` (1000–50000000) |
 | `TWO_C8_REQUEST_TIMEOUT_MS` | `60000` | Limit for one 2c8 request including its response (1000–3600000); a timed-out write has an unknown outcome |
 | `TWO_C8_REQUEST_RETRIES` | `2` | Retries (0–5) after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never retried |
+| `TWO_C8_MAX_CONCURRENT_REQUESTS` | `8` | Most requests (1–64) sent to 2c8 at the same time by this process, shared by every tool call and HTTP client |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
 | `MODELM8_DEBUG_LOG` | *(empty)* | Opt-in 2c8 request log file; can contain sensitive URLs and repository content |
 

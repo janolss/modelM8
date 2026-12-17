@@ -34,6 +34,8 @@ function withBaseEnv() {
   delete process.env.TWO_C8_REQUEST_TIMEOUT_MS;
   delete process.env.MCP_HTTP_ALLOWED_HOSTS;
   delete process.env.MCP_HTTP_MAX_BODY_BYTES;
+  delete process.env.TWO_C8_REQUEST_RETRIES;
+  delete process.env.TWO_C8_MAX_CONCURRENT_REQUESTS;
 }
 
 describe("loadConfig", () => {
@@ -128,5 +130,18 @@ describe("loadConfig", () => {
       process.env.MCP_HTTP_MAX_BODY_BYTES = value;
       expect(() => loadConfig([]), value).toThrow(/Invalid MCP_HTTP_MAX_BODY_BYTES/);
     }
+  });
+
+  it("reads retries and the cap on requests in flight", () => {
+    withBaseEnv();
+    expect(loadConfig([])).toMatchObject({ requestRetries: 2, maxConcurrentRequests: 8 });
+    process.env.TWO_C8_REQUEST_RETRIES = "0";
+    process.env.TWO_C8_MAX_CONCURRENT_REQUESTS = "16";
+    expect(loadConfig([])).toMatchObject({ requestRetries: 0, maxConcurrentRequests: 16 });
+    process.env.TWO_C8_REQUEST_RETRIES = "6";
+    expect(() => loadConfig([])).toThrow(/Invalid TWO_C8_REQUEST_RETRIES/);
+    process.env.TWO_C8_REQUEST_RETRIES = "1";
+    process.env.TWO_C8_MAX_CONCURRENT_REQUESTS = "0";
+    expect(() => loadConfig([])).toThrow(/Invalid TWO_C8_MAX_CONCURRENT_REQUESTS/);
   });
 });

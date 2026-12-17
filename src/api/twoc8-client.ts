@@ -1,8 +1,9 @@
-import { appendFileSync, chmodSync } from "node:fs";
+import { appendFile, chmod } from "node:fs/promises";
 import { safePathSegment } from "./path-segment.js";
 import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
 import { READ_ONLY_POST_PATHS } from "./read-only-posts.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
+import { RequestLimiter, requestScopeCache } from "./request-scope.js";
 
 /**
  * Opt-in debug log (`MODELM8_DEBUG_LOG=<file>`): one JSON line per 2c8 request with the URL, the
@@ -28,12 +29,30 @@ function debugLog(entry: Record<string, unknown>, apiKey: string): void {
       { time: new Date().toISOString(), source: "modelm8", ...entry },
       (_k, v) => clip(v),
     );
-    appendFileSync(file, `${line}\n`, { mode: 0o600 });
-    // A file made before this run keeps its old permissions otherwise.
-    chmodSync(file, 0o600);
+    // Written in order without blocking the event loop; see flushDebugLog.
+    debugLogQueue = debugLogQueue.then(async () => {
+      try {
+        await appendFile(file, `${line}\n`, { mode: 0o600 });
+        if (!debugLogFilesSecured.has(file)) {
+          // A file made before this run keeps its old permissions otherwise.
+          await chmod(file, 0o600);
+          debugLogFilesSecured.add(file);
+        }
+      } catch {
+        // Debug logging must never break a request.
+      }
+    });
   } catch {
     // Debug logging must never break a request.
   }
+}
+
+let debugLogQueue: Promise<void> = Promise.resolve();
+const debugLogFilesSecured = new Set<string>();
+
+/** Resolves when every debug log line written so far is on disk. */
+export function flushDebugLog(): Promise<void> {
+  return debugLogQueue;
 }
 
 export class TwoC8ApiError extends Error {
@@ -92,7 +111,29 @@ export interface TwoC8ClientOptions {
   retries?: number;
   /** First retry delay before jitter; doubled for each retry. Default 500 ms. */
   retryBaseDelayMs?: number;
+  /** Shared cap on requests in flight; default sharedRequestLimiter(DEFAULT_MAX_CONCURRENT_REQUESTS). */
+  limiter?: RequestLimiter;
 }
+
+/** Default cap on 2c8 requests in flight at once in one modelM8 process. */
+export const DEFAULT_MAX_CONCURRENT_REQUESTS = 8;
+
+const limiters = new Map<number, RequestLimiter>();
+
+/**
+ * One limiter per process and limit: HTTP builds a client for every request, and all of them must
+ * share the cap.
+ */
+export function sharedRequestLimiter(limit: number): RequestLimiter {
+  let limiter = limiters.get(limit);
+  if (!limiter) {
+    limiter = new RequestLimiter(limit);
+    limiters.set(limit, limiter);
+  }
+  return limiter;
+}
+
+const CANVAS_PATH = "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas";
 
 /** GET and the POST endpoints that only read; a write is never sent twice by modelM8. */
 function onlyReads(method: string, path: string): boolean {
@@ -125,6 +166,7 @@ export class TwoC8Client {
   private readonly timeoutMs: number;
   private readonly retries: number;
   private readonly retryBaseDelayMs: number;
+  private readonly limiter: RequestLimiter;
 
   constructor(
     private readonly baseUrl: string,
@@ -134,6 +176,7 @@ export class TwoC8Client {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.retries = options.retries ?? DEFAULT_REQUEST_RETRIES;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
+    this.limiter = options.limiter ?? sharedRequestLimiter(DEFAULT_MAX_CONCURRENT_REQUESTS);
   }
 
   /** Delay before retry number `retry` (1-based): Retry-After if given, else backoff with jitter. */
@@ -203,55 +246,123 @@ export class TwoC8Client {
       headers["Content-Type"] = "application/json";
     }
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
-    const maxAttempts = 1 + (onlyReads(method, options.path) ? Math.max(0, this.retries) : 0);
+    const reads = onlyReads(method, options.path);
+    const send = () =>
+      this.send<T>({ method, url, headers, body, options, ignored: limited.ignored, reads });
+
+    const cache = requestScopeCache();
+    if (!reads) {
+      // A change may make any canvas read earlier in this tool call stale.
+      cache?.clear();
+      try {
+        return await send();
+      } finally {
+        cache?.clear();
+      }
+    }
+    if (cache && method === "GET" && options.path === CANVAS_PATH) {
+      const key = url.toString();
+      let pending = cache.get(key) as Promise<T> | undefined;
+      if (!pending) {
+        const started = send();
+        pending = started;
+        cache.set(key, started);
+        started.catch(() => {
+          if (cache.get(key) === started) cache.delete(key);
+        });
+      }
+      // Each caller gets its own copy: several callers change the canvas they get.
+      return structuredClone(await pending);
+    }
+    return send();
+  }
+
+  /** The attempts of one request: each holds a slot of the limiter, retries wait outside it. */
+  private async send<T>(request: {
+    method: string;
+    url: URL;
+    headers: Record<string, string>;
+    body: string | undefined;
+    options: RequestOptions;
+    ignored: ReturnType<typeof limitQuery>["ignored"];
+    reads: boolean;
+  }): Promise<T> {
+    const { method, url, headers, body, options } = request;
+    const maxAttempts = 1 + (request.reads ? Math.max(0, this.retries) : 0);
 
     for (let attempt = 1; ; attempt++) {
       const canRetry = attempt < maxAttempts;
-      // One signal per attempt, for the request and for reading the response, so a stalled body
-      // also times out.
-      const signal = AbortSignal.timeout(this.timeoutMs);
-      const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE, signal, body };
-
-      const started = Date.now();
-      let response: Response;
-      try {
-        response = await fetch(url, init);
-      } catch (error) {
-        this.log({
-          kind: "2c8.request",
-          method,
-          url: url.toString(),
-          body: options.body,
-          attempt,
-          error: error instanceof Error ? error.message : String(error),
-          ms: Date.now() - started,
-        });
-        // A connection error is retried; a timeout is not, since waiting again would double it.
-        if (canRetry && !signal.aborted) {
-          await sleep(this.retryDelay(attempt));
-          continue;
-        }
-        throw this.requestError(error, signal, method, options.path);
+      const outcome = await this.limiter.run(
+        async (): Promise<{ retryInMs: number } | { value: T }> => {
+          // One signal per attempt, for the request and for reading the response, so a stalled
+          // body also times out.
+          const signal = AbortSignal.timeout(this.timeoutMs);
+          const init: RequestInit = {
+            method,
+            headers,
+            redirect: BACKEND_REDIRECT_MODE,
+            signal,
+            body,
+          };
+          const started = Date.now();
+          let response: Response;
+          try {
+            response = await fetch(url, init);
+          } catch (error) {
+            this.log({
+              kind: "2c8.request",
+              method,
+              url: url.toString(),
+              body: options.body,
+              attempt,
+              error: error instanceof Error ? error.message : String(error),
+              ms: Date.now() - started,
+            });
+            // A connection error is retried; a timeout is not, since waiting again would double it.
+            if (canRetry && !signal.aborted) {
+              return { retryInMs: this.retryDelay(attempt) };
+            }
+            throw this.requestError(error, signal, method, options.path);
+          }
+          if (!response.ok && canRetry && RETRY_STATUSES.has(response.status)) {
+            this.log({
+              kind: "2c8.request",
+              method,
+              url: url.toString(),
+              attempt,
+              status: response.status,
+              retry: true,
+              ms: Date.now() - started,
+            });
+            try {
+              await response.body?.cancel();
+            } catch {
+              // The next attempt does not depend on this body.
+            }
+            return {
+              retryInMs: this.retryDelay(
+                attempt,
+                retryAfterMs(response.headers.get("retry-after")),
+              ),
+            };
+          }
+          return {
+            value: await this.finish<T>(
+              response,
+              signal,
+              method,
+              url,
+              options,
+              request.ignored,
+              started,
+            ),
+          };
+        },
+      );
+      if ("value" in outcome) {
+        return outcome.value;
       }
-      if (!response.ok && canRetry && RETRY_STATUSES.has(response.status)) {
-        this.log({
-          kind: "2c8.request",
-          method,
-          url: url.toString(),
-          attempt,
-          status: response.status,
-          retry: true,
-          ms: Date.now() - started,
-        });
-        try {
-          await response.body?.cancel();
-        } catch {
-          // The next attempt does not depend on this body.
-        }
-        await sleep(this.retryDelay(attempt, retryAfterMs(response.headers.get("retry-after"))));
-        continue;
-      }
-      return this.finish<T>(response, signal, method, url, options, limited.ignored, started);
+      await sleep(outcome.retryInMs);
     }
   }
 

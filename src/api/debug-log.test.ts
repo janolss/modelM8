@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TwoC8Client } from "./twoc8-client.js";
+import { flushDebugLog, TwoC8Client } from "./twoc8-client.js";
 
 describe("MODELM8_DEBUG_LOG", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "modelm8-log-"));
@@ -22,6 +22,7 @@ describe("MODELM8_DEBUG_LOG", () => {
     );
     const client = new TwoC8Client("https://2c8.invalid", "synthetic-key-123");
     await expect(client.request({ path: "/api/v1/repositories" })).rejects.toThrow("401");
+    await flushDebugLog();
     const written = readFileSync(file, "utf8");
     expect(written).toContain("rejected key [API key]");
     expect(written).not.toContain("synthetic-key-123");

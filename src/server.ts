@@ -1,5 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { TwoC8Client } from "./api/twoc8-client.js";
+import {
+  DEFAULT_MAX_CONCURRENT_REQUESTS,
+  sharedRequestLimiter,
+  TwoC8Client,
+} from "./api/twoc8-client.js";
 import type { AppConfig } from "./config.js";
 import { ConfigurationService } from "./domain/configuration.js";
 import { DocumentsService } from "./domain/documents.js";
@@ -49,6 +53,7 @@ export function createServer(config: AppConfig, options: CreateServerOptions = {
   const client = new TwoC8Client(config.baseUrl, config.apiKey, {
     timeoutMs: config.requestTimeoutMs,
     retries: config.requestRetries,
+    limiter: sharedRequestLimiter(config.maxConcurrentRequests ?? DEFAULT_MAX_CONCURRENT_REQUESTS),
   });
   if (config.allowWrites || config.allowDeletes) {
     client.setBeforeMutatingRequest((options) => {
