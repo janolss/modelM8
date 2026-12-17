@@ -1,9 +1,9 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { jsonBody, pagination, repositoryId, uuid } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 
-export function registerAnalysisTools(server: McpServer, ctx: ToolContext): void {
+export function registerAnalysisTools(server: ToolRegistrar, ctx: ToolContext): void {
   server.registerTool(
     "execute_query",
     {

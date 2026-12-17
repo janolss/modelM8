@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
 import { WriteScopeError } from "../domain/write-scope.js";
@@ -7,6 +6,7 @@ import { getPackageMetadata } from "../package-metadata.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { repositoryId } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 
 type RepositoryLookup = { found: true; name?: string } | { found: false } | { found: undefined };
 
@@ -104,7 +104,7 @@ export function writeScopeReport(ctx: Pick<ToolContext, "config" | "writeScope">
   };
 }
 
-export function registerScopeTools(server: McpServer, ctx: ToolContext): void {
+export function registerScopeTools(server: ToolRegistrar, ctx: ToolContext): void {
   server.registerTool(
     "get_write_scope",
     {

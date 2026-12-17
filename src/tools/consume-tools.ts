@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
 import { InventoryService } from "../domain/inventory.js";
 import { USAGE_SCAN_BUDGET } from "../domain/process-reader.js";
@@ -8,16 +7,18 @@ import {
   MAX_DOCUMENT_CHARS,
   MAX_RESOLVE_SYMBOL_IDS,
   pagination,
+  projection,
   repositoryId,
   uuid,
 } from "./schemas.js";
+import type { ToolRegistrar } from "./strict.js";
 
-export function registerConsumeTools(server: McpServer, ctx: ToolContext): void {
+export function registerConsumeTools(server: ToolRegistrar, ctx: ToolContext): void {
   server.registerTool(
     "list_repositories",
     {
       description: "List repositories available to the API key",
-      inputSchema: { ...pagination },
+      inputSchema: { ...pagination, projection },
     },
     async (args) =>
       runTool(() =>
