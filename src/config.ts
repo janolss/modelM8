@@ -23,6 +23,13 @@ export interface AppConfig {
    * Strongly recommended whenever HOST is non-loopback (/mcp has no other auth).
    */
   httpAuthToken?: string;
+  /**
+   * Host header names accepted on HTTP (MCP_HTTP_ALLOWED_HOSTS). Empty: loopback HOST values get
+   * the SDK's localhost check, other HOST values accept any Host header.
+   */
+  httpAllowedHosts: string[];
+  /** Largest JSON body accepted on POST /mcp, in bytes (MCP_HTTP_MAX_BODY_BYTES). */
+  httpMaxBodyBytes: number;
   knowledgeDir?: string;
   /** Require lock_write_repository (or auto-lock) before mutating repo calls. */
   requireLockBeforeWrite: boolean;
@@ -36,6 +43,18 @@ export interface AppConfig {
   denyRepositoryNames: string[];
   /** Limit for one 2c8 request in milliseconds (TWO_C8_REQUEST_TIMEOUT_MS). */
   requestTimeoutMs: number;
+}
+
+function parseIntegerInRange(name: string, defaultValue: number, min: number, max: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) {
+    return defaultValue;
+  }
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error(`Invalid ${name}: ${raw}. Use a whole number from ${min} to ${max}.`);
+  }
+  return value;
 }
 
 function parseTimeoutMs(name: string, defaultValue: number): number {
@@ -124,6 +143,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
   const port = Number.parseInt(process.env.PORT ?? "3000", 10);
   const host = process.env.HOST?.trim() || "127.0.0.1";
   const httpAuthToken = process.env.MCP_HTTP_AUTH_TOKEN?.trim() || undefined;
+  const httpAllowedHosts = parseCsv(process.env.MCP_HTTP_ALLOWED_HOSTS);
+  const httpMaxBodyBytes = parseIntegerInRange(
+    "MCP_HTTP_MAX_BODY_BYTES",
+    2_000_000,
+    1_000,
+    50_000_000,
+  );
   const knowledgeDir = process.env.KNOWLEDGE_DIR?.trim() || undefined;
   // Default true when mutating tools may be on; explicit false still wins.
   const requireLockBeforeWrite = parseBool(process.env.TWO_C8_WRITE_REQUIRE_LOCK, true);
@@ -149,6 +175,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): AppConfig {
     port,
     host,
     httpAuthToken,
+    httpAllowedHosts,
+    httpMaxBodyBytes,
     knowledgeDir,
     requireLockBeforeWrite,
     autoLockOnCreate,
