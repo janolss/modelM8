@@ -1,4 +1,4 @@
-import { readAllPages } from "../api/paginate.js";
+import { models as modelResource, symbols as symbolResource } from "../api/resources.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import type { CanvasDto, LocalizedTitle, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
@@ -112,11 +112,7 @@ export class DuplicateService {
   ) {}
 
   private async listSymbols(repositoryId: string): Promise<SymbolView[]> {
-    return readAllPages<SymbolView>(this.client, {
-      path: "/api/v1/repositories/{repositoryId}/symbols",
-      pathParams: { repositoryId },
-      query: { projection: "ALL" },
-    });
+    return symbolResource.list(this.client, repositoryId);
   }
 
   /** Where each wanted symbol is placed on a canvas, over every model of the repository. */
@@ -130,10 +126,7 @@ export class DuplicateService {
     await mapWithConcurrency(models, SCAN_CONCURRENCY, async (model) => {
       let canvas: CanvasDto;
       try {
-        canvas = await this.client.request<CanvasDto>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: { repositoryId, modelId: model.uuid },
-        });
+        canvas = await modelResource.canvas(this.client, repositoryId, model.uuid);
       } catch {
         unreadModels.push(model.uuid);
         return;

@@ -1,16 +1,9 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { pageBatches, readAllPages } from "../api/paginate.js";
+import { models as modelResource, symbols as symbolResource } from "../api/resources.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import { TwoC8ApiError } from "../api/twoc8-client.js";
-import type {
-  BreakdownView,
-  CanvasDto,
-  LocalizedTitle,
-  ModelView,
-  Page,
-  SymbolView,
-} from "../api/types.js";
+import type { BreakdownView, LocalizedTitle, Page } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
 import { pickTitle } from "../util/titles.js";
 import { MAX_JSON_RESULT_CHARS } from "../util/tool-result.js";
@@ -168,12 +161,8 @@ export class QualityService {
       titles?: Record<string, LocalizedTitle>;
     }>
   > {
-    const models = await readAllPages<ModelView>(this.client, {
-      path: "/api/v1/repositories/{repositoryId}/models",
-      pathParams: { repositoryId },
-      query: { projection: "ALL" },
-    });
-    return models.flatMap((m) =>
+    const all = await modelResource.list(this.client, repositoryId);
+    return all.flatMap((m) =>
       m.uuid
         ? [{ uuid: m.uuid, title: pickTitle(m.titles), modelType: m.modelType, titles: m.titles }]
         : [],
@@ -213,11 +202,7 @@ export class QualityService {
       reason: string;
       titles?: Record<string, LocalizedTitle>;
     }> = [];
-    for await (const { rows: batch } of pageBatches<SymbolView>(this.client, {
-      path: "/api/v1/repositories/{repositoryId}/symbols",
-      pathParams: { repositoryId: args.repositoryId },
-      query: { projection: "ALL" },
-    })) {
+    for await (const { rows: batch } of symbolResource.pages(this.client, args.repositoryId)) {
       if (items.length >= max) break;
       for (const s of batch) {
         if (!s.uuid) continue;
@@ -309,11 +294,7 @@ export class QualityService {
       title?: string;
       objectType?: string;
     }> = [];
-    for await (const { rows: batch } of pageBatches<SymbolView>(this.client, {
-      path: "/api/v1/repositories/{repositoryId}/symbols",
-      pathParams: { repositoryId: args.repositoryId },
-      query: { projection: "ALL" },
-    })) {
+    for await (const { rows: batch } of symbolResource.pages(this.client, args.repositoryId)) {
       for (const s of batch) {
         if (!s.uuid) continue;
         if (objectTypeFilter && (s.objectType ?? "").toLowerCase() !== objectTypeFilter) {
@@ -338,13 +319,7 @@ export class QualityService {
     const concurrency = 6;
     await mapWithConcurrency(models, concurrency, async (m) => {
       try {
-        const canvas = await this.client.request<CanvasDto>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: {
-            repositoryId: args.repositoryId,
-            modelId: m.uuid,
-          },
-        });
+        const canvas = await modelResource.canvas(this.client, args.repositoryId, m.uuid);
         for (const v of canvas.vertices ?? []) {
           const sid = symbolIdOfVertex(v);
           if (sid) usedOnCanvas.add(sid);
@@ -711,13 +686,7 @@ export class QualityService {
     const concurrency = 6;
     await mapWithConcurrency(models, concurrency, async (m) => {
       try {
-        const canvas = await this.client.request<CanvasDto>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
-          pathParams: {
-            repositoryId: args.repositoryId,
-            modelId: m.uuid,
-          },
-        });
+        const canvas = await modelResource.canvas(this.client, args.repositoryId, m.uuid);
         for (const v of canvas.vertices ?? []) {
           const sid = symbolIdOfVertex(v);
           if (!sid) continue;
@@ -743,13 +712,7 @@ export class QualityService {
     for (const m of models) {
       let page: Page<BreakdownView> | undefined;
       try {
-        page = await this.client.request<Page<BreakdownView>>({
-          path: "/api/v1/repositories/{repositoryId}/models/{modelId}/broken-down-from",
-          pathParams: {
-            repositoryId: args.repositoryId,
-            modelId: m.uuid,
-          },
-        });
+        page = await modelResource.breakdowns(this.client, args.repositoryId, m.uuid);
       } catch (err) {
         if (err instanceof TwoC8ApiError && err.status === 404) {
           // Overview / models without breakdown endpoint

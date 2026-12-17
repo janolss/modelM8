@@ -1,4 +1,5 @@
 import { pageBatches } from "../../api/paginate.js";
+import { symbols as symbolResource } from "../../api/resources.js";
 import { isClientError, type TwoC8Client } from "../../api/twoc8-client.js";
 import type { MethodologyPack } from "../../methodology/loader.js";
 import {
@@ -5361,11 +5362,7 @@ export class ProcessWriter {
     symbolId: string,
   ): Promise<string | undefined> {
     try {
-      const symbol = (await this.client.request({
-        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
-        pathParams: { repositoryId, symbolId },
-        query: { projection: "SIMPLE" },
-      })) as { objectType?: string };
+      const symbol = await symbolResource.get(this.client, repositoryId, symbolId, "SIMPLE");
       return symbol.objectType;
     } catch (error) {
       // Only a 4xx falls back to the default type; any other failure stops the write.
@@ -5380,12 +5377,8 @@ export class ProcessWriter {
     languageId: string,
   ): Promise<string | undefined> {
     try {
-      const symbol = (await this.client.request({
-        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
-        pathParams: { repositoryId, symbolId },
-        query: { projection: "ALL" },
-      })) as { titles?: Record<string, { title?: string }> };
-      return pickTitle(symbol.titles as never, languageId) ?? pickTitle(symbol.titles as never);
+      const symbol = await symbolResource.get(this.client, repositoryId, symbolId);
+      return pickTitle(symbol.titles, languageId) ?? pickTitle(symbol.titles);
     } catch (error) {
       if (isClientError(error)) return undefined;
       throw error;
