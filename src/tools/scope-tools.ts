@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
+import { TwoC8ApiError } from "../api/twoc8-client.js";
 import { WriteScopeError } from "../domain/write-scope.js";
 import { PROCESS_INSTANCE } from "../instance.js";
 import { getPackageMetadata } from "../package-metadata.js";
@@ -7,16 +8,73 @@ import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
 import { repositoryId } from "./schemas.js";
 
-async function fetchRepositoryName(ctx: ToolContext, id: string): Promise<string | undefined> {
+type RepositoryLookup = { found: true; name?: string } | { found: false } | { found: undefined };
+
+/** The repository as 2c8 knows it: its name, missing (404), or unknown because the lookup failed. */
+async function lookUpRepository(
+  ctx: Pick<ToolContext, "client">,
+  id: string,
+): Promise<RepositoryLookup> {
   try {
     const repo = await ctx.client.request<{ name?: string }>({
       path: "/api/v1/repositories/{repositoryId}",
       pathParams: { repositoryId: id },
     });
-    return typeof repo?.name === "string" ? repo.name.trim() || undefined : undefined;
-  } catch {
-    return undefined;
+    const name = typeof repo?.name === "string" ? repo.name.trim() || undefined : undefined;
+    return { found: true, name };
+  } catch (error) {
+    if (error instanceof TwoC8ApiError && error.status === 404) {
+      return { found: false };
+    }
+    return { found: undefined };
   }
+}
+
+/**
+ * lock_write_repository. With a name deny list the name must come from 2c8: a name the caller
+ * supplies is checked against the list but never replaces the name 2c8 could not give, unless
+ * TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME allows it.
+ */
+export async function lockWriteRepository(
+  ctx: Pick<ToolContext, "client" | "writeScope">,
+  args: { repositoryId: string; repositoryName?: string },
+) {
+  const lookup = await lookUpRepository(ctx, args.repositoryId);
+  if (lookup.found === false) {
+    throw new WriteScopeError(
+      "invalid",
+      `Repository ${args.repositoryId} does not exist (2c8 answered 404). Nothing was locked.`,
+    );
+  }
+  const apiName = lookup.found ? lookup.name : undefined;
+  const callerName = args.repositoryName?.trim() || undefined;
+  if (callerName && apiName && callerName !== apiName) {
+    throw new WriteScopeError(
+      "name_mismatch",
+      `repositoryName "${callerName}" does not match repository ${args.repositoryId} ("${apiName}").`,
+    );
+  }
+  if (callerName && ctx.writeScope.isDeniedName(callerName)) {
+    throw new WriteScopeError(
+      "denied",
+      `Cannot lock write scope to denied repository name "${callerName}".`,
+    );
+  }
+  const policy = ctx.writeScope.getPolicy();
+  if (!apiName && policy.denyRepositoryNames.length && !policy.allowUnknownRepositoryName) {
+    throw new WriteScopeError(
+      "name_unknown",
+      "name_unknown: 2c8 did not give the repository name, so the name deny list cannot be checked. " +
+        "A name supplied by the caller is not enough. Retry when 2c8 answers, or ask the operator.",
+    );
+  }
+  // The API name when known; with no name deny list (or the explicit override) the caller's name.
+  const name = apiName ?? callerName;
+  return ctx.writeScope.lock({
+    repositoryId: args.repositoryId,
+    repositoryName: name,
+    source: "explicit",
+  });
 }
 
 /**
@@ -66,7 +124,7 @@ export function registerScopeTools(server: McpServer, ctx: ToolContext): void {
       description:
         "Lock mutating MCP tools to one repositoryId for this modelM8 process. " +
         "Required before writes when requireLockBeforeWrite is enabled (default). " +
-        "create_repository auto-locks when unlocked. With a name deny list supply repositoryName if lookup fails, otherwise the lock fails with name_unknown unless explicitly overridden. Only the operator should unlock.",
+        "create_repository auto-locks when unlocked. With a name deny list the name must come from 2c8: if the lookup fails the lock fails with name_unknown, even with repositoryName, unless the operator allowed unknown names. A repository 2c8 does not know is never locked. Only the operator should unlock.",
       inputSchema: {
         repositoryId,
         repositoryName: z
@@ -74,38 +132,13 @@ export function registerScopeTools(server: McpServer, ctx: ToolContext): void {
           .min(1)
           .optional()
           .describe(
-            "Optional expected name; verified against get_repository when possible (mismatch → error)",
+            "Optional expected name; checked against the name from 2c8 (mismatch → error) and against the name deny list",
           ),
       },
     },
     async (args) =>
       runTool(async () => {
-        const apiName = await fetchRepositoryName(ctx, args.repositoryId);
-        if (args.repositoryName && apiName && args.repositoryName.trim() !== apiName) {
-          throw new WriteScopeError(
-            "name_mismatch",
-            `repositoryName "${args.repositoryName}" does not match repository ${args.repositoryId} ("${apiName}").`,
-          );
-        }
-        // Prefer API name; fall back to caller-provided name when lookup fails
-        const name = apiName ?? args.repositoryName?.trim();
-        if (args.repositoryName && ctx.writeScope.isDeniedName(args.repositoryName)) {
-          throw new WriteScopeError(
-            "denied",
-            `Cannot lock write scope to denied repository name "${args.repositoryName}".`,
-          );
-        }
-        if (name && ctx.writeScope.isDeniedName(name)) {
-          throw new WriteScopeError(
-            "denied",
-            `Cannot lock write scope to denied repository name "${name}".`,
-          );
-        }
-        const snapshot = ctx.writeScope.lock({
-          repositoryId: args.repositoryId,
-          repositoryName: name,
-          source: "explicit",
-        });
+        const snapshot = await lockWriteRepository(ctx, args);
         return {
           data: snapshot,
           methodologyNotes: [

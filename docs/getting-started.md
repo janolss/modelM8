@@ -68,7 +68,7 @@ These tables and workflow changes describe **Unreleased** builds. For read-only 
 
 The four removals available with writes alone are corrective edits. Removing a vertex leaves the symbol in the repository. Deleting a repository requires both delete flags, a lock on the target and its exact name. The diagnostic resource lists these rules in `contents[0]._meta["modelm8/removalGates"]`. It does not disclose which flags are enabled.
 
-With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking uses the name fetched from 2c8 or the caller's `repositoryName` if unavailable. If both are missing, the lock fails with `name_unknown`. The compatibility override `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` allows an unknown name. Use `TWO_C8_WRITE_DENY_REPOSITORY_IDS` for known protected targets because caller-supplied names cannot be verified during an outage.
+With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking needs the name fetched from 2c8. A `repositoryName` from the caller must match it and is checked against the deny list, but it never stands in for a name 2c8 could not give: then the lock fails with `name_unknown`. The compatibility override `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true` allows locking without the name from 2c8, using the caller's name if any. A repository that 2c8 answers 404 for is never locked. Use `TWO_C8_WRITE_DENY_REPOSITORY_IDS` for known protected targets.
 
 ## Proposal lifetime
 

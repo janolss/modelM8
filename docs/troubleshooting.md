@@ -14,7 +14,8 @@
 | Write blocked: the 2c8 Lite draft repository is not a write target | modelM8 3.0.0 never writes drafts; lock the target repository and write there |
 | Server stops with `TWO_C8_WRITE_MODE=draft was removed` | Remove `TWO_C8_WRITE_MODE` from the environment |
 | Cannot create_repository while write scope is locked | Operator unlock only. Default `confirm_phrase` with no configured phrase requires a process restart. |
-| Lock rejected with `name_unknown` | Name deny list active and neither API nor caller supplied a name. Verify the target and provide its name. See [lock settings](getting-started.md#write-and-delete-tools). |
+| Lock rejected with `name_unknown` | Name deny list active and 2c8 did not give the repository name (lookup failed). A `repositoryName` from the caller does not replace it. Retry when 2c8 answers. See [lock settings](getting-started.md#write-and-delete-tools). |
+| Lock rejected: repository does not exist | 2c8 answered 404 for the `repositoryId`. Check the ID with `list_repositories`; nothing was locked. |
 | Write blocked: repositoryId … outside write scope | Wrong repo — use `get_write_scope`; do not invent other UUIDs |
 
 ## Empty HTTP 200
