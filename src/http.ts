@@ -142,7 +142,11 @@ export async function startHttpServer(config: AppConfig) {
         return;
       }
       console.error(
-        `modelM8 (HTTP) listening on http://${config.host}:${config.port}/mcp (writes=${config.allowWrites}, deletes=${config.allowDeletes}, requireLock=${config.requireLockBeforeWrite}, unlockMode=${config.unlockMode}, httpAuth=${config.httpAuthToken ? "bearer" : "off"}, allowedHosts=${(config.httpAllowedHosts ?? []).length ? (config.httpAllowedHosts ?? []).join(",") : LOCALHOST_HOSTS.includes(config.host) ? "localhost" : "any"})`,
+        `modelM8 (HTTP) listening on http://${config.host}:${config.port}/mcp (writes=${config.allowWrites}, deletes=${config.allowDeletes}, requireLock=${config.requireLockBeforeWrite}, unlockMode=${config.unlockMode}, httpAuth=${config.httpAuthToken ? "bearer" : "off"}, allowedHosts=${(config.httpAllowedHosts ?? []).length ? (config.httpAllowedHosts ?? []).join(",") : LOCALHOST_HOSTS.includes(config.host) ? "localhost" : "any"}, stateScope=process)`,
+      );
+      // Write lock, proposals and request cap live in this process and are shared by every client.
+      console.error(
+        "modelM8 (HTTP): one process serves one operator. Every client shares its write lock and proposals; run one process per operator and do not load-balance across processes.",
       );
       resolve(httpServer);
     });

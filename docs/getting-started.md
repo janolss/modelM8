@@ -82,7 +82,13 @@ With `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` configured, locking needs the name fet
 
 Both stdio and HTTP accept the `proposalId` returned by `propose_model_from_text` or `propose_model_from_document` in `apply_model_proposal`. The process retains the latest 20 proposals for up to 30 minutes from creation. Restarting clears them. Send exactly one of `proposalId` and the complete reviewed `proposal` object, plus `repositoryId` and `languageId`. For an unknown ID, propose again or supply the complete object.
 
-HTTP clients connected to one process share its proposal store and write lock. Keep proposal IDs private, use a bearer token, and run separate processes for independent operators. With multiple instances route both calls to the same process.
+HTTP mode serves **one operator per process**. All clients connected to a process share its
+write lock, its proposal store and its cap on 2c8 requests: one client can lock, unlock or apply
+another's proposal. There are no per-client sessions, so modelM8 does not scale horizontally:
+behind a load balancer, `propose_model_from_text` and `apply_model_proposal` may reach different
+processes and the second finds no proposal, and each process has its own lock. Run a separate
+process (port or container) for each operator, keep proposal IDs private and use a bearer token.
+The startup log says `stateScope=process`.
 
 ## Migrating to 2.0.0
 
