@@ -9,14 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The write scope compares repository IDs regardless of letter case. 2c8 resolves a repository UUID written in capitals, so a denied ID in capitals could be locked and written to.
+- Document fetches check the address when the connection opens, not only before it, so a name that resolves to another address on the second lookup is refused. The private-address check now also covers IPv4-mapped IPv6 in hex form (such as `[::ffff:127.0.0.1]` and the cloud metadata address), `[::]`, CGNAT, NAT64 and other reserved networks.
+- Every 2c8 request, including reading its response, stops after `TWO_C8_REQUEST_TIMEOUT_MS` (default 60 s). A 2c8 backend that stopped answering used to hold the tool call, and every later call waiting on the same lock, forever. A write that times out says that its outcome is unknown.
+- HTTP mode checks the `Host` header against `MCP_HTTP_ALLOWED_HOSTS` (DNS rebinding) and warns when the list is missing on a non-loopback `HOST`. The bearer token is compared in constant time, and the MCP transport is closed also when a client disconnects during a request.
+- The 2c8 client refuses a path parameter that is not one path segment (empty, `.`, `..`, or a value with `/`, `\` or `%`) before sending anything. A `repositoryId` of `..` used to reach `/api/v1/models`.
 - `get_document_content` marks the text of each document as `contentTrust: "untrusted-source-text"` and tells the agent not to follow instructions in it. HTML documents are reduced to their visible text, without scripts, styles or comments, and `contentFormat` says how the text was read.
 - `get_document_content` reads a local file only if it is a regular file of at most 5 MB, the limit HTTP documents already had, and stops PDF text extraction after 30 seconds.
 - The Docker image workflow runs with read-only repository access; only the job that creates the GitHub release may write.
 - Knowledge resources are read only from inside the knowledge directory; a sibling directory whose name starts the same way no longer passes the check.
 - `verify_document_links` with `checkFileExists` checks only files under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the same directories `get_document_content` reads. Other links are listed in `outsideAllowedRoots` and not checked, so the tool no longer tells whether any path exists on the host.
 
+### Added
+
+- `TWO_C8_REQUEST_TIMEOUT_MS`, `TWO_C8_REQUEST_RETRIES`, `TWO_C8_MAX_CONCURRENT_REQUESTS`, `TWO_C8_ALLOW_INSECURE_BASE_URL`, `MCP_HTTP_ALLOWED_HOSTS` and `MCP_HTTP_MAX_BODY_BYTES`. See the README for their defaults.
+- `merge_duplicate_objects` and `merge_duplicate_documents` accept `dryRun: true`, which lists what would change and changes nothing.
+
 ### Fixed
 
+- Reads from 2c8 are retried after a 429, 502, 503 or 504 answer or a dropped connection, up to `TWO_C8_REQUEST_RETRIES` times (default 2), with backoff and `Retry-After` honoured up to 10 s. A single temporary failure used to stop a scan of hundreds of models. Writes are never sent twice, and a timeout is not retried.
+- Listings are paged by one shared helper. Some loops stopped after the first page when 2c8 gave no total, and a server that ignored `startAt` could make one loop forever. A repeated page, a total that is not reached or more than 100 000 rows is now an error, so a partial list never passes for the whole one.
+- `merge_duplicate_objects` lists every step it took, also when attaching documents or deleting the duplicates fails after vertices were recreated. A vertex is replaced only while it still shows the scanned duplicate, so running the merge again skips what an earlier run did.
+- In HTTP mode the knowledge pack is read once when the server starts, not for every request. This cuts about 6 ms of blocking work per request, and editing the knowledge files no longer changes behaviour in the middle of a run.
+- A tool call reads each model's canvas once, instead of once per check, and requests to 2c8 in flight are capped at `TWO_C8_MAX_CONCURRENT_REQUESTS` (default 8) for the whole process. The debug log no longer blocks the event loop.
 - `list_orphan_symbols` and `get_navigation_tree` counted a canvas that could not be read (timeout, 5xx) as empty, so its symbols showed up as orphans and its links as missing. Only a 404 counts as no canvas now; other failures give `complete: false` and `unreadModels`. `describe_process_map` lists detail models whose breakdowns could not be read in `unreadBreakdownModels`.
 - Writing a satellite no longer guesses the symbol type when 2c8 cannot be reached, and a failed read of the repository configuration is no longer kept as "no configuration" for the rest of the process. Only a 4xx answer falls back to the defaults.
 - Naming patterns from the knowledge pack are compiled once. A pattern that is not a valid regular expression is reported once on stderr instead of letting every title pass in silence.
@@ -24,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `lock_write_repository` needs the repository name from 2c8 when `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` is set. A name supplied by the caller is no longer enough when the lookup fails, unless `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true`. A repository that 2c8 answers 404 for is never locked.
+- Tools accept only a repository UUID (or the draft alias) as `repositoryId`. Other values used to reach 2c8.
 - Every tool now refuses arguments it does not know, as write and proposal tools already did. Read tools used to drop them without a word, so a misspelled filter returned unfiltered data. A client that sends extra arguments gets `Input validation error … Unrecognized key` and must drop them. `list_repositories` gained `projection`, which JAIne sends; the calls JAIne 0.7.0 makes itself are covered by a test.
 - Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
 - `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
@@ -31,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - HTTP mode is documented as one operator per process: every client shares the write lock, proposals and request cap, and processes cannot be load-balanced. The startup log says `stateScope=process`.
 - `get_document_content` accepts `maxChars` from 1 to 200000. `propose_model_from_text` and `propose_model_from_document` accept at most 2000000 characters of text.
 - A 2c8 read that returns an empty body, or a body that is not JSON (for example a proxy's HTML page), is now an error instead of `{ ok: true }` or a plain string. An empty answer to a write is still success.
+- The HTTP body limit is 2 MB by default (`MCP_HTTP_MAX_BODY_BYTES`), up from 100 kB, and a body that is too large or malformed gets a JSON-RPC error.
+- `ProcessWriter`, `ProcessReader` and the proposal parser are split into one file per area under `src/domain/writer/`, `src/domain/reader/` and `src/domain/proposals/`, and models, canvases and symbols are read through `src/api/resources.ts`. The code moved unchanged and the exports stay the same.
 
 ## [5.0.0] - 2026-12-16
 
