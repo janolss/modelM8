@@ -227,7 +227,8 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         `/mt-backend/api/v1/repositories/${repositoryId}/models?startAt=0&maxResults=100&projection=ALL`,
       ]).toContain(request.url);
     }
-    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(5);
+    // Four reviews plus the failing one, whose 503 is retried twice (TWO_C8_REQUEST_RETRIES).
+    expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(7);
     expect(requests.filter((request) => request.url === configPath)).toHaveLength(4);
   } finally {
     try {

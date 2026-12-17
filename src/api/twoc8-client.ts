@@ -1,6 +1,7 @@
 import { appendFileSync, chmodSync } from "node:fs";
 import { safePathSegment } from "./path-segment.js";
 import { checkBody, limitQuery, withIgnoredQuery } from "./query-limits.js";
+import { READ_ONLY_POST_PATHS } from "./read-only-posts.js";
 import { BACKEND_REDIRECT_MODE } from "./redirect-policy.js";
 
 /**
@@ -77,10 +78,37 @@ export class TwoC8TimeoutError extends Error {
   }
 }
 
+/** Default number of retries after the first attempt of a request that only reads. */
+export const DEFAULT_REQUEST_RETRIES = 2;
+
+/** Answers that say "try again later"; only requests that only read are retried. */
+const RETRY_STATUSES = new Set([429, 502, 503, 504]);
+const MAX_RETRY_DELAY_MS = 10_000;
+
 export interface TwoC8ClientOptions {
-  /** Limit for one request, including reading the response. Default DEFAULT_REQUEST_TIMEOUT_MS. */
+  /** Limit for one attempt, including reading the response. Default DEFAULT_REQUEST_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** Retries after the first attempt for requests that only read. Default DEFAULT_REQUEST_RETRIES. */
+  retries?: number;
+  /** First retry delay before jitter; doubled for each retry. Default 500 ms. */
+  retryBaseDelayMs?: number;
 }
+
+/** GET and the POST endpoints that only read; a write is never sent twice by modelM8. */
+function onlyReads(method: string, path: string): boolean {
+  return method === "GET" || (method === "POST" && READ_ONLY_POST_PATHS.has(path));
+}
+
+/** Retry-After as seconds or an HTTP date, in milliseconds; undefined when absent or invalid. */
+function retryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(header);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -95,6 +123,8 @@ export class TwoC8Client {
   private beforeMutatingRequest?: (options: RequestOptions) => void;
 
   private readonly timeoutMs: number;
+  private readonly retries: number;
+  private readonly retryBaseDelayMs: number;
 
   constructor(
     private readonly baseUrl: string,
@@ -102,6 +132,15 @@ export class TwoC8Client {
     options: TwoC8ClientOptions = {},
   ) {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.retries = options.retries ?? DEFAULT_REQUEST_RETRIES;
+    this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
+  }
+
+  /** Delay before retry number `retry` (1-based): Retry-After if given, else backoff with jitter. */
+  private retryDelay(retry: number, retryAfter?: number): number {
+    const backoff = this.retryBaseDelayMs * 2 ** (retry - 1);
+    const jitter = Math.random() * this.retryBaseDelayMs * 0.5;
+    return Math.min(MAX_RETRY_DELAY_MS, retryAfter ?? backoff + jitter);
   }
 
   /** Optional safetynet (e.g. write-scope assert) before mutating API calls. */
@@ -160,29 +199,71 @@ export class TwoC8Client {
       }
     }
 
-    // One signal for the request and for reading the response, so a stalled body also times out.
-    const signal = AbortSignal.timeout(this.timeoutMs);
-    const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE, signal };
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
-      init.body = JSON.stringify(options.body);
     }
+    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+    const maxAttempts = 1 + (onlyReads(method, options.path) ? Math.max(0, this.retries) : 0);
 
-    const started = Date.now();
-    let response: Response;
-    try {
-      response = await fetch(url, init);
-    } catch (error) {
-      this.log({
-        kind: "2c8.request",
-        method,
-        url: url.toString(),
-        body: options.body,
-        error: error instanceof Error ? error.message : String(error),
-        ms: Date.now() - started,
-      });
-      throw this.requestError(error, signal, method, options.path);
+    for (let attempt = 1; ; attempt++) {
+      const canRetry = attempt < maxAttempts;
+      // One signal per attempt, for the request and for reading the response, so a stalled body
+      // also times out.
+      const signal = AbortSignal.timeout(this.timeoutMs);
+      const init: RequestInit = { method, headers, redirect: BACKEND_REDIRECT_MODE, signal, body };
+
+      const started = Date.now();
+      let response: Response;
+      try {
+        response = await fetch(url, init);
+      } catch (error) {
+        this.log({
+          kind: "2c8.request",
+          method,
+          url: url.toString(),
+          body: options.body,
+          attempt,
+          error: error instanceof Error ? error.message : String(error),
+          ms: Date.now() - started,
+        });
+        // A connection error is retried; a timeout is not, since waiting again would double it.
+        if (canRetry && !signal.aborted) {
+          await sleep(this.retryDelay(attempt));
+          continue;
+        }
+        throw this.requestError(error, signal, method, options.path);
+      }
+      if (!response.ok && canRetry && RETRY_STATUSES.has(response.status)) {
+        this.log({
+          kind: "2c8.request",
+          method,
+          url: url.toString(),
+          attempt,
+          status: response.status,
+          retry: true,
+          ms: Date.now() - started,
+        });
+        try {
+          await response.body?.cancel();
+        } catch {
+          // The next attempt does not depend on this body.
+        }
+        await sleep(this.retryDelay(attempt, retryAfterMs(response.headers.get("retry-after"))));
+        continue;
+      }
+      return this.finish<T>(response, signal, method, url, options, limited.ignored, started);
     }
+  }
+
+  private async finish<T>(
+    response: Response,
+    signal: AbortSignal,
+    method: string,
+    url: URL,
+    options: RequestOptions,
+    ignoredQuery: ReturnType<typeof limitQuery>["ignored"],
+    started: number,
+  ): Promise<T> {
     if (!response.ok) {
       let cleanupFailed = false;
       if (process.env.MODELM8_DEBUG_LOG) {
@@ -236,7 +317,7 @@ export class TwoC8Client {
     }
 
     try {
-      return withIgnoredQuery(JSON.parse(text) as T, limited.ignored, options.path);
+      return withIgnoredQuery(JSON.parse(text) as T, ignoredQuery, options.path);
     } catch {
       return text as T;
     }
