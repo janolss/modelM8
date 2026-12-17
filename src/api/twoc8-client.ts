@@ -108,6 +108,14 @@ export class TwoC8ResponseError extends Error {
   }
 }
 
+/**
+ * True for a 4xx answer: 2c8 says the thing is missing or not allowed. Callers may fall back on
+ * that; a timeout, 5xx or dropped connection says nothing about the data and must not.
+ */
+export function isClientError(error: unknown): boolean {
+  return error instanceof TwoC8ApiError && error.status >= 400 && error.status < 500;
+}
+
 /** Default number of retries after the first attempt of a request that only reads. */
 export const DEFAULT_REQUEST_RETRIES = 2;
 

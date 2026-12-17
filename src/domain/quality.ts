@@ -19,6 +19,11 @@ import { classifyResolvedDocumentLink, expandRelativeLinkAgainstRoots } from "./
 import type { DocumentsService } from "./documents.js";
 import type { ProcessReader } from "./process-reader.js";
 
+/** 404: the model has no canvas. Any other failure means the canvas was not read. */
+function hasNoCanvas(error: unknown): boolean {
+  return error instanceof TwoC8ApiError && error.status === 404;
+}
+
 const SWEDISH_CHARS = /[åäöÅÄÖ]/;
 
 function symbolIdOfVertex(vertex: { symbol?: string | { uuid?: string } }): string | undefined {
@@ -328,6 +333,8 @@ export class QualityService {
 
     const models = await this.listAllModels(args.repositoryId);
     const usedOnCanvas = new Set<string>();
+    // A symbol only on an unread canvas would look like an orphan: such a list is not safe to act on.
+    const unreadModels: string[] = [];
     const concurrency = 6;
     await mapWithConcurrency(models, concurrency, async (m) => {
       try {
@@ -342,8 +349,8 @@ export class QualityService {
           const sid = symbolIdOfVertex(v);
           if (sid) usedOnCanvas.add(sid);
         }
-      } catch {
-        // model without canvas
+      } catch (error) {
+        if (!hasNoCanvas(error)) unreadModels.push(m.uuid);
       }
     });
 
@@ -357,6 +364,8 @@ export class QualityService {
         orphanCount: orphans.length,
         orphans: orphans.slice(0, max),
         truncated: orphans.length > max,
+        complete: unreadModels.length === 0,
+        ...(unreadModels.length > 0 ? { unreadModels } : {}),
         scannedModels: models.length,
         scannedSymbols: allSymbols.length,
         usedOnCanvasCount: usedOnCanvas.size,
@@ -364,6 +373,11 @@ export class QualityService {
         note: "Canvas-only; documents panel / breakdowns may still reference symbols",
       },
       methodologyNotes: [
+        ...(unreadModels.length > 0
+          ? [
+              `${unreadModels.length} canvas(es) could not be read (unreadModels); symbols placed only there are listed as orphans. Do not delete from this list: call again.`,
+            ]
+          : []),
         "Orphans often include ZZ_UTGÅR leftovers after retarget/consolidation.",
         "Filter with titlePrefix (e.g. ZZ_) before delete_model / cleanup.",
         "Reuse-first: prefer search_symbols over creating when an orphan already matches the concept.",
@@ -691,6 +705,7 @@ export class QualityService {
     // symbolId → modelIds that place that symbol
     const symbolToModels = new Map<string, string[]>();
     const modelMeta = new Map(models.map((m) => [m.uuid, m] as const));
+    const unreadModels: string[] = [];
 
     // Load canvases in chunks to find which models host overview symbols
     const concurrency = 6;
@@ -710,8 +725,8 @@ export class QualityService {
           list.push(m.uuid);
           symbolToModels.set(sid, list);
         }
-      } catch {
-        // ignore models without canvas
+      } catch (error) {
+        if (!hasNoCanvas(error)) unreadModels.push(m.uuid);
       }
     });
 
@@ -836,8 +851,15 @@ export class QualityService {
         missingUpwardLinks: missingUnique,
         modelCount: models.length,
         linkCount: links.length,
+        complete: unreadModels.length === 0,
+        ...(unreadModels.length > 0 ? { unreadModels } : {}),
       },
       methodologyNotes: [
+        ...(unreadModels.length > 0
+          ? [
+              `${unreadModels.length} canvas(es) could not be read (unreadModels): links through them are missing and missingUpwardLinks may list models that are linked. Call again before relinking.`,
+            ]
+          : []),
         "Breakdowns are stored on DETAIL models (GET …/broken-down-from). get_breakdowns(overview) is often empty/404 — use this tree instead.",
         "Every model except L0 should have broken-down-from immediately after create (link_breakdown).",
         "missingUpwardLinks = details with breakdown symbol not found on any parent canvas, or no breakdown at all.",

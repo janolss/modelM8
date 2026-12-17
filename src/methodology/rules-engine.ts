@@ -1,4 +1,4 @@
-import type { TwoC8Client } from "../api/twoc8-client.js";
+import { isClientError, type TwoC8Client } from "../api/twoc8-client.js";
 import type { MethodologyPack, ObjectTypeDef } from "./loader.js";
 
 export interface NamingCheck {
@@ -148,16 +148,35 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
       objectTypeId,
     };
   }
-  try {
-    const re = new RegExp(pattern.regex, "u");
-    return {
-      pass: re.test(title.trim()),
-      hint,
-      objectTypeId,
-    };
-  } catch {
+  const re = compiledPattern(pattern.regex);
+  if (!re) {
     return { pass: true, hint: pattern?.hint, objectTypeId };
   }
+  return {
+    pass: re.test(title.trim()),
+    hint,
+    objectTypeId,
+  };
+}
+
+/** Knowledge-pack patterns compiled once; null for a pattern that is not a valid expression. */
+const compiledPatterns = new Map<string, RegExp | null>();
+
+export function compiledPattern(source: string): RegExp | null {
+  let re = compiledPatterns.get(source);
+  if (re === undefined) {
+    try {
+      re = new RegExp(source, "u");
+    } catch (error) {
+      re = null;
+      // The check is skipped for every title, so say so once instead of passing in silence.
+      console.error(
+        `modelM8: naming pattern ${JSON.stringify(source)} in the knowledge pack is not a valid regular expression (${error instanceof Error ? error.message : String(error)}); titles are not checked against it.`,
+      );
+    }
+    compiledPatterns.set(source, re);
+  }
+  return re;
 }
 
 const ONE_NAME_TYPE_IDS = new Set(["application", "core_document", "mt_document"]);
@@ -448,8 +467,10 @@ export async function loadRepoConfiguration(
       path: "/api/v1/repositories/{repositoryId}/configuration",
       pathParams: { repositoryId },
     });
-  } catch {
-    return null;
+  } catch (error) {
+    // No configuration (4xx) means defaults; an outage must not be cached as "no configuration".
+    if (isClientError(error)) return null;
+    throw error;
   }
 }
 

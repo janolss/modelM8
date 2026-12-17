@@ -912,6 +912,7 @@ export class ProcessReader {
 
     // Breakdowns live on DETAIL models (POST broken-down-from). Resolve via detailModelIds.
     let breakdowns = breakdownsResult.breakdowns;
+    const unreadBreakdownModels: string[] = [];
     if (
       args.detailModelIds?.length &&
       (!Array.isArray(breakdowns) || (breakdowns as unknown[]).length === 0)
@@ -928,7 +929,8 @@ export class ProcessReader {
             resolved.push({ detailModelId: detailId, breakdown: b });
           }
         } catch {
-          /* ignore missing */
+          // getBreakdowns already answers a 404 with an empty list; this is any other failure.
+          unreadBreakdownModels.push(detailId);
         }
       }
       breakdowns = resolved;
@@ -1109,6 +1111,7 @@ export class ProcessReader {
       })),
       sideLoops: sideLoopNarrative,
       breakdowns,
+      ...(unreadBreakdownModels.length > 0 ? { unreadBreakdownModels } : {}),
       scopeChecks,
       scopeViolations,
       scopeChecked: scopeChecks.some((c) => c.detailModelId),

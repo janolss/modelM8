@@ -10,10 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - `get_document_content` marks the text of each document as `contentTrust: "untrusted-source-text"` and tells the agent not to follow instructions in it. HTML documents are reduced to their visible text, without scripts, styles or comments, and `contentFormat` says how the text was read.
+- `get_document_content` reads a local file only if it is a regular file of at most 5 MB, the limit HTTP documents already had, and stops PDF text extraction after 30 seconds.
+- Knowledge resources are read only from inside the knowledge directory; a sibling directory whose name starts the same way no longer passes the check.
 - `verify_document_links` with `checkFileExists` checks only files under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the same directories `get_document_content` reads. Other links are listed in `outsideAllowedRoots` and not checked, so the tool no longer tells whether any path exists on the host.
 
 ### Fixed
 
+- `list_orphan_symbols` and `get_navigation_tree` counted a canvas that could not be read (timeout, 5xx) as empty, so its symbols showed up as orphans and its links as missing. Only a 404 counts as no canvas now; other failures give `complete: false` and `unreadModels`. `describe_process_map` lists detail models whose breakdowns could not be read in `unreadBreakdownModels`.
+- Writing a satellite no longer guesses the symbol type when 2c8 cannot be reached, and a failed read of the repository configuration is no longer kept as "no configuration" for the rest of the process. Only a 4xx answer falls back to the defaults.
+- Naming patterns from the knowledge pack are compiled once. A pattern that is not a valid regular expression is reported once on stderr instead of letting every title pass in silence.
 - A missing file under a document root reached through a symlink (such as `/var` on macOS) counted as outside the root. It is now reported as missing.
 
 ### Changed
@@ -21,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
 - `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
 - The client's last check before a write no longer looks for repository fields in the body. It uses a table of the write operations modelM8 calls, each with the place of its target repository (`src/api/write-operations.ts`), and refuses a write operation that is not in the table. `openapi-coverage.test.ts` fails when a write in `src/` has no row.
+- `get_document_content` accepts `maxChars` from 1 to 200000. `propose_model_from_text` and `propose_model_from_document` accept at most 2000000 characters of text.
 - A 2c8 read that returns an empty body, or a body that is not JSON (for example a proxy's HTML page), is now an error instead of `{ ok: true }` or a plain string. An empty answer to a write is still success.
 
 ## [5.0.0] - 2026-12-16

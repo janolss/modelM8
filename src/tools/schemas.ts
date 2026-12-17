@@ -6,6 +6,10 @@ export const MAX_RESOLVE_SYMBOL_IDS = 50;
 export const MAX_HANDOFF_AUTODISCOVER_MODELS = 20;
 export const MAX_UPDATE_TITLES_ITEMS = 100;
 export const MAX_DOCUMENT_KEYS = 50;
+/** Most text get_document_content returns per document. */
+export const MAX_DOCUMENT_CHARS = 200_000;
+/** Most characters of document text a proposal tool accepts; HTTP bodies stop at 2 MB by default. */
+export const MAX_TEXT_CHARS = 2_000_000;
 
 export const uuid = z.string().uuid().describe("UUID");
 
