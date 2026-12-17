@@ -5,9 +5,9 @@ on:
     tags:
       - "v*"
 
+# Read-only by default; each job asks only for what it writes.
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 env:
   IMAGE_NAME: modelm8
@@ -15,6 +15,11 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -51,6 +56,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  release:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -58,5 +69,5 @@ jobs:
           body: |
             ## Docker
             ```bash
-            docker pull ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
+            docker pull ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.version }}
             ```

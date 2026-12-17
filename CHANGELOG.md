@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `get_document_content` marks the text of each document as `contentTrust: "untrusted-source-text"` and tells the agent not to follow instructions in it. HTML documents are reduced to their visible text, without scripts, styles or comments, and `contentFormat` says how the text was read.
 - `get_document_content` reads a local file only if it is a regular file of at most 5 MB, the limit HTTP documents already had, and stops PDF text extraction after 30 seconds.
+- The Docker image workflow runs with read-only repository access; only the job that creates the GitHub release may write.
 - Knowledge resources are read only from inside the knowledge directory; a sibling directory whose name starts the same way no longer passes the check.
 - `verify_document_links` with `checkFileExists` checks only files under the repository's document roots and `TWO_C8_DOCUMENT_READ_ROOTS`, the same directories `get_document_content` reads. Other links are listed in `outsideAllowedRoots` and not checked, so the tool no longer tells whether any path exists on the host.
 
