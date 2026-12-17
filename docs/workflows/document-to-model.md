@@ -20,7 +20,7 @@ MCP prompt: `document_to_process_model`
 
 1. Start with `get_methodology(topic="document-to-model")`. Read every source to the end. Use `process-or-activity` to identify separate processes even in prose. Record the source location and model kind for each. Reconcile differences with the register. Consult `get_methodology` — `process`, `activity` (`descriptionGuidance`), `documents-on-process`, `document-roots`, `naming`, `reuse-first`
 2. If source documents share a base URL/folder: `list_document_roots` → propose/create a root with `create_document_root` (`key` + `value`)
-3. Call `propose_model_from_document` once per detail flow. Supply document contents in `text` (alias `documentText`, also the prompt argument). A bare path or URL is rejected. Extract the text first. `sourceUrl` is metadata.
+3. Call `propose_model_from_document` once per detail flow. Supply document contents in `text` (alias `documentText`, also the prompt argument), at most 2000000 characters. Over HTTP the whole request must also fit `MCP_HTTP_MAX_BODY_BYTES` (default 2000000 bytes; a larger body gets HTTP 413), so raise that limit for long documents. A bare path or URL is rejected. Extract the text first. `sourceUrl` is metadata.
 4. Present the proposal; rewrite status-like BOs into value/artefact titles
 5. `search_symbols` + `validate_against_methodology`
 6. After approval, pass [the proposal ID](../getting-started.md#proposal-lifetime) to `apply_model_proposal` and check `data.businessObjectCount > 0`. Inspect [recovery details](../troubleshooting.md#modelling) before retrying.

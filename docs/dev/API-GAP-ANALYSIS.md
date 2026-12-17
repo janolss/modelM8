@@ -31,7 +31,7 @@ The server is **methodology-driven**: domain tools for process consumption and
 text/document-to-model, plus analysis and quality gates. Admin / plugin / publishing remain
 intentionally out of scope.
 
-See [registration by flag](../getting-started.md#write-and-delete-tools). Scope tools appear when writes or deletes are enabled. The write gate includes `apply_model_proposal` and four corrective removals.
+See [registration by flag](../getting-started.md#write-and-delete-tools). Scope tools appear when writes or deletes are enabled. The write gate includes `apply_model_proposal`, which deletes the model it created when a later step fails, four corrective removals, and `merge_duplicate_objects` / `merge_duplicate_documents`, which delete duplicates and recreate their canvas nodes.
 
 ## Tool inventory (current source)
 

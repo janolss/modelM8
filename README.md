@@ -76,6 +76,7 @@ origin server may already have applied the change. Verify the backend state befo
 | `TWO_C8_REQUEST_RETRIES` | `2` | Retries (0–5) after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never retried |
 | `TWO_C8_MAX_CONCURRENT_REQUESTS` | `8` | Most requests (1–64) sent to 2c8 at the same time by this process, shared by every tool call and HTTP client |
 | `TWO_C8_DOCUMENT_READ_ROOTS` | *(empty)* | Extra dirs for `get_document_content` `file://` allowlist |
+| `KNOWLEDGE_DIR` | *(bundled)* | Directory of a custom methodology knowledge pack; must exist, or startup fails |
 | `MODELM8_DEBUG_LOG` | *(empty)* | Opt-in 2c8 request log file; can contain sensitive URLs and repository content |
 
 ```bash
@@ -87,7 +88,7 @@ Health: `GET /health` → `{ "ok": true }`
 
 ### Docker
 
-Base image: `node:26-alpine`. CI builds and pushes to GHCR on `v*` tags (e.g. `v1.2.0`).
+Base image: `node:26-alpine`. CI builds and pushes to GHCR on `v*` tags (e.g. `v5.1.0`).
 
 `POST /mcp` has no auth unless `MCP_HTTP_AUTH_TOKEN` is set. The image defaults to `HOST=127.0.0.1`; for port publishing set `HOST=0.0.0.0` **and** a Bearer token (and/or a reverse proxy) — do not expose an open `/mcp` on untrusted networks. Also set `MCP_HTTP_ALLOWED_HOSTS` to the names clients connect with: beyond loopback, without it, any `Host` header is accepted (DNS rebinding). `/health` stays reachable on any host name for container health checks.
 
@@ -106,7 +107,7 @@ docker run --rm -p 3000:3000 \
 GHCR (after a tag push):
 
 ```bash
-docker pull ghcr.io/<owner>/modelm8:1.2.0
+docker pull ghcr.io/<owner>/modelm8:<version>   # e.g. 5.1.0
 ```
 
 ## Features
@@ -114,7 +115,7 @@ docker pull ghcr.io/<owner>/modelm8:1.2.0
 - TypeScript MCP (`@modelcontextprotocol/sdk`), HTTP + stdio  
 - Domain tools (consume, propose/apply, quality gates) + analysis  
 - Resources `methodology://…`, prompts, server instructions  
-- Set both `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` to false for read-only use. Writes alone include four corrective removals.
+- Set both `TWO_C8_ALLOW_WRITES` and `TWO_C8_ALLOW_DELETES` to false for read-only use. Writes alone also remove things: four corrective removals, `merge_duplicate_*`, which deletes the duplicates and recreates their canvas nodes on the kept symbol, and `apply_model_proposal`, which deletes the model it created when a later step fails.
 - Runtime **write scope** (`lock_write_repository` / `get_write_scope` / `unlock_write_repository`) — by default, writes and deletes require a lock to one target repo per process; `create_repository` only when unlocked. Setting `TWO_C8_WRITE_REQUIRE_LOCK=false` permits unlocked mutations, except `delete_repository`, which always requires a lock.
 
 The packaged MCP STDIO tests exercise one description update against a synthetic loopback

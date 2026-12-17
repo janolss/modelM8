@@ -2,8 +2,9 @@
 
 ## Supported versions
 
-The supported-version policy is not specified. Contact the maintainers about support for a
-particular release and include the affected version when reporting an issue.
+Security fixes go into the latest release of the current major version (5.x). Older major
+versions do not receive fixes; upgrade to the latest release first. Include the affected version
+when reporting an issue.
 
 ## Reporting a vulnerability
 
