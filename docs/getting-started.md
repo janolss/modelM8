@@ -45,7 +45,7 @@ names the setting.
 | `PORT` / `HOST` | HTTP listen address (default `127.0.0.1:3000`) |
 | `MCP_HTTP_AUTH_TOKEN` | Optional. When set, `POST /mcp` requires `Authorization: Bearer <token>`. **Set this** if you bind `HOST` beyond loopback |
 | `MCP_HTTP_ALLOWED_HOSTS` | Optional. Comma-separated `Host` names accepted on `/mcp`. **Set this** too if you bind `HOST` beyond loopback; otherwise any `Host` header is accepted (DNS rebinding) |
-| `MCP_HTTP_MAX_BODY_BYTES` | Optional. Largest JSON body on `POST /mcp`, default 2000000 bytes. Large `documentText` over HTTP needs room here |
+| `MCP_HTTP_MAX_BODY_BYTES` | Optional. Largest JSON body on `POST /mcp`, default 2000000 bytes (range 1000–50000000). `text`/`documentText` for the proposal tools must fit in it as JSON, so raise it for long documents; a larger body gets HTTP 413 |
 | `TWO_C8_REQUEST_TIMEOUT_MS` | Optional. Limit for one 2c8 request, default 60000 ms. A write that times out has an unknown outcome: check before retrying |
 | `TWO_C8_REQUEST_RETRIES` | Optional. Retries (0–5, default 2) with backoff after 429, 502, 503, 504 or a dropped connection, for requests that only read. Writes are never sent twice |
 | `TWO_C8_MAX_CONCURRENT_REQUESTS` | Optional. Most requests (1–64, default 8) this process sends to 2c8 at the same time, shared by every tool call and HTTP client |
