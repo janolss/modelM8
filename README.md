@@ -53,7 +53,8 @@ origin server may already have applied the change. Verify the backend state befo
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `TWO_C8_BASE_URL` | *(required)* | MT backend |
+| `TWO_C8_BASE_URL` | *(required)* | MT backend, `https://`. Plain `http://` only for localhost |
+| `TWO_C8_ALLOW_INSECURE_BASE_URL` | `false` | `true` allows `http://` to another host; the API key then travels unencrypted |
 | `TWO_C8_API_KEY` | *(required)* | `x-api-key` |
 | `TWO_C8_ALLOW_WRITES` | `false` | Write tools including canvas, layer and breakdown removals (see [registration table](docs/getting-started.md#write-and-delete-tools)) |
 | `TWO_C8_ALLOW_DELETES` | `false` | Delete tools (`delete_model`, `delete_symbol`, `delete_mt_document`, `delete_relation`, `delete_matrix`, `delete_model_context`, `delete_document_type`, `delete_document_root`, `delete_description_type`) |

@@ -97,6 +97,17 @@ export class TwoC8TimeoutError extends Error {
   }
 }
 
+/**
+ * A 2xx answer that is not what the endpoint promises: an empty body where data was asked for, or
+ * a body that is not JSON (for example a proxy's HTML page). The body itself is not repeated.
+ */
+export class TwoC8ResponseError extends Error {
+  constructor(method: string, path: string, problem: string) {
+    super(`2c8 API ${method} ${path} returned ${problem}`);
+    this.name = "TwoC8ResponseError";
+  }
+}
+
 /** Default number of retries after the first attempt of a request that only reads. */
 export const DEFAULT_REQUEST_RETRIES = 2;
 
@@ -158,6 +169,8 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   headers?: Record<string, string | undefined>;
   body?: unknown;
+  /** "text" for the few endpoints that answer text/plain; default "json". */
+  responseType?: "json" | "text";
 }
 
 export class TwoC8Client {
@@ -421,17 +434,35 @@ export class TwoC8Client {
       ms: Date.now() - started,
     });
 
-    // Empty HTTP 200/204 is success for many PATCH/DELETE endpoints.
-    // Returning undefined breaks MCP jsonResult (text: undefined → client validation error).
+    if (options.responseType === "text") {
+      return text as T;
+    }
+
+    // An empty 200/204 is how many PATCH/DELETE endpoints say "done"; a read must return data.
     if (!text) {
+      if (onlyReads(method, options.path)) {
+        throw new TwoC8ResponseError(
+          method,
+          options.path,
+          `an empty response (HTTP ${response.status})`,
+        );
+      }
       return { ok: true } as T;
     }
 
+    // A body that does not parse is never data: typically a proxy's login or error page.
+    let parsed: T;
     try {
-      return withIgnoredQuery(JSON.parse(text) as T, ignoredQuery, options.path);
+      parsed = JSON.parse(text) as T;
     } catch {
-      return text as T;
+      const contentType = response.headers.get("content-type") ?? "no content type";
+      throw new TwoC8ResponseError(
+        method,
+        options.path,
+        `a response that is not JSON (${contentType})`,
+      );
     }
+    return withIgnoredQuery(parsed, ignoredQuery, options.path);
   }
 
   private requestError(error: unknown, signal: AbortSignal, method: string, path: string): Error {
