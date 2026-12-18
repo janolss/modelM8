@@ -50,6 +50,8 @@ export interface VertexView {
   outputs?: unknown[];
   breakdowns?: unknown[];
   hasDocument?: boolean;
+  /** True on the vertex in the symbol's home model. */
+  owningDataObject?: boolean;
   [key: string]: unknown;
 }
 

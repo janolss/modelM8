@@ -15,7 +15,21 @@ Read from the OpenAPI specification that the test server publishes itself (`GET 
 
 Everything below was seen against that build. After a 2c8 update, compare `x-2c8-build.version` and check each entry again.
 
-The entries up to and including "A symbol's home model and \"used in\" through lists" were checked again on 2026-12-18 in new sandbox repositories, through the API and in the 2c8 Modeling Tool 2026.1.12. The specification still said 2026.1-u4; the Modeling Tool reported the server as `2026.1-u3`.
+The entries up to and including "A symbol's home model and the models it is in" were checked again on 2026-12-18 in new sandbox repositories, through the API and in the 2c8 Modeling Tool 2026.1.12. The specification still said 2026.1-u4; the Modeling Tool reported the server as `2026.1-u3`.
+
+## Status from 2c8
+
+From 2c8 support, December 2026.
+
+| Entry | Status |
+|---|---|
+| Template's export data not imported | By design: import and export stay in the Modeling Tool. Planned change: `withDefaultData: true` creates some predefined description types and layer types. |
+| `templateRepository` with `languages` gives 500 | Confirmed bug (MTB-517). |
+| Default description type | By design: the client creates it when the repository is opened. Planned change: `uuid` can be set when a description type is created. |
+| `refinement` of description types | Confirmed bug, including the dropdown that keeps only its last alternative (MTB-516, MTB-520). Data and input types will be validated. |
+| Home model and "used in" | Not a bug: use `overrideResultContext`. |
+| Lists cannot be created | Not supported. Writing plugin data works but depends on the client's internal format. |
+| Matrices | Confirmed bug: the XML structure, the 500s without `hideEmpty` or `iconURLByLanguage`, and icons that ignore the language (MTB-515, MTB-518, MTB-519). Avoid `PATCH` of existing matrices until fixed. |
 
 ## A repository created from a configuration template does not get the template's export data
 
@@ -78,16 +92,22 @@ A repository created through the API has no publish profile, and the rich text e
 
 **What works:** `POST …/relations` creates a custom relation that **shows in the UI** (the flag `uiGenerated` must be sent, otherwise 400 "UI generated flag must be provided"), and `POST …/relations/check` compiles a script. Lists are created as plugin-data (see below) and **do** show in the UI.
 
-**Consequence for modelM8:** never send `refinement`. Only kinds that need none (text, rich text) come out usable. `create_repository` leaves out the default content's Status (dropdown) and Kategori (checklist), which would get no alternatives, and lists them in `skipped` to be added in the UI. A relation field or a dropdown must be finished in the UI. The workaround for "which models is a symbol used in" is described in the entry below.
+**Consequence for modelM8:** never send `refinement`. Only kinds that need none (text, rich text) come out usable. `create_repository` leaves out the default content's Status (dropdown) and Kategori (checklist), which would get no alternatives, and lists them in `skipped` to be added in the UI. A relation field or a dropdown must be finished in the UI.
 
-## A symbol's home model and "used in" through lists
+## A symbol's home model and the models it is in
 
-The API has no field for the home model of a symbol and no listing of the models a symbol is in. A saved list can be executed (`POST …/lists/{listId}/execute`) and gives:
+The API has no field on a symbol for its home model or the models it is in, but `POST …/lists/execute` (and `…/lists/{listId}/execute`) gives both when asked. The field that does it, `overrideResultContext`, is in the specification (`MtbExecuteListDto`, also `MtbExecuteQueryDto`) without a description.
 
-- column `home-model`: the home model, set by hand or when the symbol was created in a model in the UI. It works.
-- column `usages` ("Used in" in the UI): **empty for all rows through the API**, whatever `language` or `includeInitialVersions` is sent (`approvedVersions: true` gives no rows at all). Checked again on 2026-12-18: for an activity whose "Används i" tab in the UI shows its model, `POST …/lists/execute` with the columns `title`, `usages`, `home-model` gives the title, an empty `usages` and the model as home model; in Lättkrängt IMS `usages` is empty on all 57 rows of "Processer och aktiviteter". Columns that are an attribute (`attr.<description type uuid>`) are returned.
-- `columns` in the request body replaces the list's own columns, and `POST …/lists/execute` runs a query that is not saved (`queryXML`).
-- `filterOnModel` (a model UUID) limits the result to the symbols of that model.
+Checked on 2026-12-18 (build 2026.1-u4):
+
+- `overrideResultContext: ["MODEL"]` adds `contexts` to each row: one entry per model the symbol is placed in, with `type: MODEL`, the model's `uuid`, `title` and `icon` (such as `icon:model/PROCESS_MODEL`). The column `usages` ("Used in" in the UI) is then filled too. Without the field both are empty, which is what was reported earlier. `["SYMBOL"]` gives no models.
+- In Lättkrängt IMS one query over all symbols (no `symbol-types`) gave 265 rows in about 200 ms. For every symbol the models in `contexts` were exactly the models whose canvas holds it (all 28 canvases read for comparison). Symbols in no model are included with empty `contexts`.
+- The column `home-model` gives only the title of the home model. The home model is the model where the symbol's vertex has `owningDataObject: true` (in `GET …/canvas` and `…/canvas/vertices`). For all 68 rows of "Processer och aktiviteter" this agreed with `home-model`; no symbol had more than one, and 19 had none.
+- `approvedVersions: true` limits the result to approved versions, so a repository without approved versions gives no rows. `false` and leaving it out give the same result.
+- With an unsaved `queryXML`, leaving out `columns` answers 500. Send at least one column; an empty array works.
+- `columns` replaces the list's own columns, and `filterOnModel` (a model UUID) limits the result to the symbols of that model.
+
+**Consequence for modelM8:** `find_symbol_usage` asks one list query over all symbols with `overrideResultContext: ["MODEL"]` and reads only the canvases of the models it names, where it reads RACI and marks the home model from `owningDataObject`. If the server refuses the query, or gives no models for any symbol, it reads every model as before; `foundBy` says which way was used.
 
 ## Lists cannot be created
 
@@ -122,6 +142,6 @@ The API reads both forms, the UI only the first.
 
 **Also seen:** `POST …/matrices` answers 500 when `hideEmpty` is left out, or when a relation has no `iconURLByLanguage` (an empty object is enough). `PATCH …/matrices/{matrixId}` rewrites the stored XML in the API's form, also for a matrix made in the UI, which then no longer shows correctly in the UI. `PATCH …/plugin-data/{pluginDataId}` can change only `content` and `textContent`; `root` stays as it was created. The API stores a matrix it creates under a plugin-data entry with the matrix's own UUID; the UI uses another UUID for the entry.
 
-**Consequence for modelM8:** `create_matrix` sends `POST …/matrices` (which checks the matrix and turns language UUIDs into the locales of the icons), reads the entry it stored, deletes it and writes the matrix again as plugin-data in the UI's form, with `root: true` and the same matrix UUID. `update_matrix` sends `PATCH …/matrices/{matrixId}` and then rewrites the entry in the UI's form; with no fields it only rewrites a matrix made through the API earlier. `create_repository` writes the matrices of the default content as plugin-data in the UI's form. Checked in the 2c8 UI on 2026-12-18: matrices made by `create_matrix`, changed by `update_matrix`, repaired by `update_matrix` without fields, and the default content's matrices all show with their relations and titles.
+**Consequence for modelM8:** `create_matrix` sends `POST …/matrices` (which checks the matrix and turns language UUIDs into the locales of the icons), reads the entry it stored, deletes it and writes the matrix again as plugin-data in the UI's form, with `root: true` and the same matrix UUID. `update_matrix` sends `PATCH …/matrices/{matrixId}` and then always rewrites the entry in the UI's form; with no fields it only rewrites a matrix made through the API earlier. `create_repository` writes the matrices of the default content as plugin-data in the UI's form. Checked in the 2c8 UI on 2026-12-18: matrices made by `create_matrix`, changed by `update_matrix`, repaired by `update_matrix` without fields, and the default content's matrices all show with their relations and titles.
 
 See also [dev/API-GAP-ANALYSIS.md](dev/API-GAP-ANALYSIS.md) for what is known so far.

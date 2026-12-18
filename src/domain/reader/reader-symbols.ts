@@ -23,6 +23,17 @@ import {
   toWildcardFilter,
 } from "./vertex-utils.js";
 
+interface ListResult {
+  rows?: Array<{
+    uuid?: string;
+    contexts?: Array<{ type?: string; uuid?: string; title?: string; icon?: string }>;
+  }>;
+}
+
+/** Every symbol in the repository, the ones in no model included. */
+const ALL_SYMBOLS_QUERY =
+  '<?xml version="1.0" encoding="UTF-8"?><query><sub-query query-type="se.conciliate.mt.store.MTSymbolQueryImpl" result-type="se.conciliate.extensions.store.MTSymbol"><contexts/><select-all>true</select-all><select-unused>true</select-unused><only-locked-revisions>false</only-locked-revisions><include-initial-revisions>false</include-initial-revisions></sub-query></query>';
+
 /**
  * Symbols and roles: search, usage across models, documents and role descriptions.
  */
@@ -255,14 +266,27 @@ export abstract class ReaderSymbols extends ReaderModels {
       repositoryId: args.repositoryId,
       maxResults: String(Number.MAX_SAFE_INTEGER),
     });
+    // One list query names the models the symbol is in; without it every model is read.
+    const listed = await this.modelsUsingSymbol(args.repositoryId, symbolId);
+    const candidates = listed
+      ? listed.map((found) => {
+          const known = models.models.find((m) => String(m.uuid) === found.uuid);
+          return {
+            ...known,
+            uuid: found.uuid,
+            title: known?.title ?? found.title,
+            modelType: known?.modelType ?? found.modelType,
+          };
+        })
+      : models.models;
 
     const usages: Array<Record<string, unknown>> = [];
     // Processes first, so that other kinds of model cannot push them out of the budget.
     const isProcess = (m: Record<string, unknown>) =>
       isProcessLike(m.modelType as string | undefined);
     const wanted = args.processOnly
-      ? models.models.filter(isProcess)
-      : [...models.models].sort((a, b) => Number(isProcess(b)) - Number(isProcess(a)));
+      ? candidates.filter(isProcess)
+      : [...candidates].sort((a, b) => Number(isProcess(b)) - Number(isProcess(a)));
     const modelList = wanted.slice(0, maxModels);
     const overBudget = modelList.length < wanted.length;
     let stoppedEarly = false;
@@ -337,6 +361,9 @@ export abstract class ReaderSymbols extends ReaderModels {
           objectType: roleStep?.objectType ?? objectTypeOf(match),
           vertexId: match.uuid,
         },
+        isHomeModel: vertices.some(
+          (v) => symbolIdOf(v) === symbolId && v.owningDataObject === true,
+        ),
         responsibleForActivities: responsibleFor,
       });
     });
@@ -345,22 +372,26 @@ export abstract class ReaderSymbols extends ReaderModels {
       stoppedEarly = true;
     }
 
-    const unread = models.totalKnown && !models.complete;
+    // The list query names every model, so a short listing of models leaves nothing out.
+    const unread = !listed && models.totalKnown && !models.complete;
     const truncated = overBudget || stoppedEarly || unread;
+    const home = usages.find((u) => u.isHomeModel === true);
 
     return {
       symbol: symbolMeta,
       usageCount: usages.length,
       enrich,
+      foundBy: listed ? "listQuery" : "modelScan",
       scannedModels: modelList.length,
       modelsInRepository: models.models.length,
+      ...(home ? { homeModel: { modelId: home.modelId, modelTitle: home.modelTitle } } : {}),
       // Only when it mattered: beside a smaller count it reads as models that were left out.
       ...(truncated ? { maxModels } : {}),
       truncated,
       ...(truncated
         ? { stoppedBy: stoppedEarly ? "maxUsages" : overBudget ? "budget" : "unreadModels" }
         : {}),
-      modelScanComplete: models.complete && !truncated,
+      modelScanComplete: (listed !== undefined || models.complete) && !truncated,
       usages,
       methodologyNotes: [
         "Usages are models of every type where the symbol is placed on the canvas; modelType says which kind.",
@@ -376,10 +407,54 @@ export abstract class ReaderSymbols extends ReaderModels {
                   ? `${modelList.length} of ${models.models.length} models were scanned (maxModels=${maxModels}, hard max ${USAGE_SCAN_BUDGET})`
                   : "the list of models could not be read to its end"
             }.`
-          : `All ${modelList.length} models were scanned.`,
+          : listed
+            ? `The symbol is in ${listed.length} model(s), found with one list query; ${modelList.length} of them were read.`
+            : `All ${modelList.length} models were scanned.`,
+        "isHomeModel marks the model that owns the symbol (owningDataObject on its vertex); a symbol can have none.",
       ],
       nextSuggestedTools: ["describe_model", "describe_role", "describe_process"],
     };
+  }
+
+  /**
+   * The models a symbol is placed in, from one list query over all symbols with
+   * `overrideResultContext: ["MODEL"]`. Undefined when the server cannot answer
+   * that way: then the caller reads every model instead.
+   */
+  private async modelsUsingSymbol(
+    repositoryId: string,
+    symbolId: string,
+  ): Promise<Array<{ uuid: string; title?: string; modelType?: string }> | undefined> {
+    let result: ListResult;
+    try {
+      result = await this.client.request<ListResult>({
+        method: "POST",
+        path: "/api/v1/repositories/{repositoryId}/lists/execute",
+        pathParams: { repositoryId },
+        // Without columns the server answers 500.
+        body: {
+          queryXML: ALL_SYMBOLS_QUERY,
+          columns: ["title"],
+          overrideResultContext: ["MODEL"],
+          approvedVersions: false,
+        },
+      });
+    } catch {
+      return undefined;
+    }
+    const rows = Array.isArray(result?.rows) ? result.rows : [];
+    const row = rows.find((r) => r.uuid === symbolId);
+    // A server that ignores overrideResultContext gives no contexts on any row.
+    if (!row || !Array.isArray(row.contexts) || !rows.some((r) => r.contexts?.length)) {
+      return undefined;
+    }
+    return row.contexts
+      .filter((c) => c.type === "MODEL" && typeof c.uuid === "string")
+      .map((c) => ({
+        uuid: c.uuid as string,
+        title: c.title,
+        modelType: c.icon?.match(/^icon:model\/(.+)$/)?.[1],
+      }));
   }
 
   async describeRole(args: {

@@ -75,7 +75,7 @@ Many PATCH responses return an empty body. modelM8 treats that as `{ ok: true }`
 | `verify_handoffs` no exact title | Pass `symbolId` or an **exact** BO title — first search hit is never used. |
 | `verify_handoffs` autoDiscover truncated | Max 20 `modelIds` — use `contract[]` for larger sets. |
 | Huge MCP tool response / truncated JSON | Narrow query / lower `maxResults` (cap 500); `jsonResult` truncates ~400k chars. |
-| `find_symbol_usage` truncated | `maxModels` is 300 by default and at most; inspect `stoppedBy` for `budget`, `maxUsages` or `unreadModels` (listing ended early). Read `methodologyNotes`, `truncated` and `modelScanComplete`. With incomplete coverage report “no usage found in the scanned part” only. |
+| `find_symbol_usage` truncated | `maxModels` (300 by default and at most) caps the models read. With `foundBy: "listQuery"` only the models the symbol is in are read, so the cap rarely matters; with `foundBy: "modelScan"` (the server refused the list query) every model is read. Inspect `stoppedBy` for `budget`, `maxUsages` or `unreadModels` (listing ended early). Read `methodologyNotes`, `truncated` and `modelScanComplete`. With incomplete coverage report “no usage found in the scanned part” only. |
 | 400 after moving symbols (`Control point end must lie within the to-vertex bounds`) | Use `move_canvas_vertices` only — it patches **vertices + attached edges together**. Do not `update_canvas_edges` before/after a separate move; that chicken-and-egg fails validation. |
 
 ## Developer docs
