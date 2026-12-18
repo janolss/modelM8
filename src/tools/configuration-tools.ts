@@ -44,6 +44,92 @@ const actionObject = z
     "Object kind the relation starts from, e.g. ROLE, INDIVIDUAL, PROCESS (as in get_relation)",
   );
 
+const RELATION_KINDS = [
+  "RELATIONS",
+  "CUSTOM_RELATIONS",
+  "PARTICIPATES_IN",
+  "CONNECTED_TO",
+  "MAINTAINER",
+  "REVIEWER",
+  "APPROVER",
+] as const;
+
+const matrixRelation = z.object({
+  type: z
+    .enum(RELATION_KINDS)
+    .describe(
+      "RELATIONS: an edge type in the models; CUSTOM_RELATIONS: a custom relation; PARTICIPATES_IN: both in the same model",
+    ),
+  edgeType: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "For RELATIONS: the edge type, e.g. RACI_RESPONSIBLE, RACI_ACCOUNTABLE, RACI_CONSULTANT, RACI_INFORMED",
+    ),
+  list: uuid
+    .optional()
+    .describe("For CUSTOM_RELATIONS: the custom relation's UUID (list_relations)"),
+  iconURLByLanguage: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe("Mark per language, a letter or an icon: { [languageId]: 'U' } (list_languages)"),
+  defaultIcon: z
+    .boolean()
+    .optional()
+    .describe("Use 2c8's default mark; default true when iconURLByLanguage is not given"),
+});
+
+const grouping = z
+  .enum(["NONE", "MODEL", "FILTER_BY_MODEL"])
+  .optional()
+  .describe("MODEL groups the axis by the model each item is in");
+
+function matrixInput(required: boolean) {
+  const need = <T extends z.ZodType>(schema: T) => (required ? schema : schema.optional());
+  return {
+    repositoryId,
+    titles: need(
+      z
+        .record(z.string(), z.string().min(1))
+        .describe("Title per language: { [languageId]: title } (list_languages)"),
+    ),
+    xlist: need(uuid.describe("Saved list on the X axis (get_lists)")),
+    ylist: need(uuid.describe("Saved list on the Y axis (get_lists)")),
+    relations: need(z.array(matrixRelation).min(1).describe("What gives a mark, in order")),
+    xqueryGrouping: grouping,
+    yqueryGrouping: grouping,
+    hideEmpty: z
+      .boolean()
+      .optional()
+      .describe("Hide rows and columns without marks (default true on create)"),
+    xcolors: z.array(z.string()).optional().describe("Colours of the X groups, e.g. #FABB00"),
+    ycolors: z.array(z.string()).optional(),
+  };
+}
+
+/** The body of POST/PATCH …/matrices, with the mark settings each relation needs. */
+function matrixBody(input: Record<string, unknown>): Record<string, unknown> {
+  const body = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+  if (Array.isArray(body.relations)) {
+    body.relations = (body.relations as Array<z.infer<typeof matrixRelation>>).map((r) => {
+      if (r.type === "RELATIONS" && !r.edgeType) {
+        throw new Error("a relation of type RELATIONS needs edgeType");
+      }
+      if (r.type === "CUSTOM_RELATIONS" && !r.list) {
+        throw new Error("a relation of type CUSTOM_RELATIONS needs list (the custom relation)");
+      }
+      // 2c8 answers 500 to a relation without iconURLByLanguage.
+      return {
+        ...r,
+        defaultIcon: r.defaultIcon ?? !r.iconURLByLanguage,
+        iconURLByLanguage: r.iconURLByLanguage ?? {},
+      };
+    });
+  }
+  return body;
+}
+
 const VERTEX_FIELD_HINT = acceptedNames(
   "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas/vertices",
   "fields",
@@ -298,11 +384,34 @@ export function registerConfigurationWriteTools(server: ToolRegistrar, ctx: Tool
       runMutatingTool(ctx, id, () => svc.updateRelation({ repositoryId: id, ...args })),
   );
 
-  // create_matrix and update_matrix are not registered. Matrices written through
-  // POST/PATCH …/matrices are not readable in the 2c8 UI (MT 2026.1-u4): it shows
-  // "Ny matris" without relations, and saving there drops the API's titles and
-  // relations. ConfigurationService.createMatrix/updateMatrix stay for when 2c8
-  // fixes this. See docs/dev/API-ALIGNMENT-PLAN.md.
+  // A matrix written through POST/PATCH …/matrices alone is not readable in the 2c8 UI
+  // (MT 2026.1-u4). These tools store it again as plugin data in the UI's form; see
+  // matrix-storage.ts and docs/known-issues-2c8-api.md.
+  server.registerTool(
+    "create_matrix",
+    {
+      description:
+        "Create a matrix: two saved lists (get_lists) against each other, with a mark where a relation joins a row and a column, e.g. activities × roles with RACI_RESPONSIBLE. Stored so that the 2c8 UI shows it (the API alone does not). Returns the matrix as get_matrix gives it; check it with execute_matrix.",
+      inputSchema: matrixInput(true),
+    },
+    async ({ repositoryId: id, ...matrix }) =>
+      runMutatingTool(ctx, id, () =>
+        svc.createMatrix({ repositoryId: id, matrix: matrixBody(matrix) }),
+      ),
+  );
+
+  server.registerTool(
+    "update_matrix",
+    {
+      description:
+        "Change a matrix (partial update: only the fields given change; relations and titles are replaced whole). The result is stored so that the 2c8 UI shows it. With no fields it only rewrites a matrix made through the API earlier in the form the UI reads.",
+      inputSchema: { matrixId: uuid, ...matrixInput(false) },
+    },
+    async ({ repositoryId: id, matrixId, ...matrix }) =>
+      runMutatingTool(ctx, id, () =>
+        svc.updateMatrix({ repositoryId: id, matrixId, matrix: matrixBody(matrix) }),
+      ),
+  );
 
   server.registerTool(
     "create_model_context",

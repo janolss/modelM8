@@ -15,14 +15,14 @@ The saved specification has 214 operations across 128 paths. Run `npm run docs:c
 <!-- counts:start -->
 | Metric | Historical baseline | Main (generated) |
 |---|---:|---:|
-| Registered MCP tools (all gates) | 135 | 138 |
+| Registered MCP tools (all gates) | 135 | 140 |
 | Read-only tools | 77 | 78 |
 | MCP prompts | 5 | 5 |
 | Resources (methodology + diagnostic) | 29 (28 + 1) | 30 (29 + 1) |
 | Knowledge object types / model types / rules | 19 / 14 / 14 | 19 / 14 / 15 |
-| Internal operations (unique method/path pairs) | — | 106 |
-| Static matches in OpenAPI | 101 (GET 50, POST 24, PATCH 13, DELETE 13, PUT 1) | 105 (GET 52, POST 26, PATCH 13, DELETE 13, PUT 1) |
-| Static call sites | — | 173 |
+| Internal operations (unique method/path pairs) | — | 109 |
+| Static matches in OpenAPI | 101 (GET 50, POST 24, PATCH 13, DELETE 13, PUT 1) | 108 (GET 53, POST 26, PATCH 14, DELETE 14, PUT 1) |
+| Static call sites | — | 180 |
 <!-- counts:end -->
 
 Registered tools are measured through MCP. Internal operations count distinct normalized HTTP method and path pairs found in request objects with literal or locally resolved paths. Static matches are the subset present in the saved specification. Multiple call sites may use the same operation. The scan includes unregistered code and cannot establish runtime reachability or detect every dynamically constructed request. The documented exception below explains the difference.
@@ -98,11 +98,11 @@ Scope reporting and unlocking are local. Locking attempts GET on the repository 
 
 Writes go directly to the target repository, with a lock required by default. If `TWO_C8_WRITE_REQUIRE_LOCK=false`, unlocked mutations are permitted; an active lock still restricts the target. The write scope refuses every mutating call to the 2c8 Lite draft repository.
 
-### Configuration write — when `ALLOW_WRITES` (8)
+### Configuration write — when `ALLOW_WRITES` (10)
 
-`update_repository` (name only), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_model_context`, `update_model_context`
+`update_repository` (name only), `update_document_type`, `update_document_root`, `update_description_type`, `create_relation`, `update_relation`, `create_matrix`, `update_matrix`, `create_model_context`, `update_model_context`
 
-Matrices are not created or changed: see [Disabled](#disabled-backend-limitation).
+Matrices are stored again as plugin-data after the API call: see [Worked around](#worked-around-backend-limitation).
 
 ### Delete — when `ALLOW_DELETES` (9 + 1)
 
@@ -148,12 +148,12 @@ Matrices are not created or changed: see [Disabled](#disabled-backend-limitation
 
 ### Uncovered, in scope
 
-None. The areas listed here before 3.0.0 (model contexts, timestamps, configuration templates, writing custom relations, changing and deleting the repository, single document types, document roots and description types, single canvas vertices) have tools now, except creating and changing matrices (see below). See [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) for what the backend does that the spec does not say.
+None. The areas listed here before 3.0.0 (model contexts, timestamps, configuration templates, writing custom relations, changing and deleting the repository, single document types, document roots and description types, single canvas vertices) have tools now. See [API-ALIGNMENT-PLAN.md](API-ALIGNMENT-PLAN.md) for what the backend does that the spec does not say.
 
-### Disabled (backend limitation)
+### Worked around (backend limitation)
 
-- **Matrix create/update** — `POST …/matrices` and `PATCH …/matrices/{matrixId}` work in the API, but the 2c8 UI (MT 2026.1-u4) does not read what they write. It shows such a matrix as "Ny matris" without relations, even after only the title was patched, and saving it in the UI drops the titles and relations. A `PATCH` with `titles` also replaces the whole title map. `ConfigurationService.createMatrix` / `updateMatrix` exist but are not registered as tools; enable them when 2c8 fixes this. Reading, executing and deleting matrices work.
-- **Lists** — the spec has no operation to create or change saved lists, only read and execute. Matrices therefore depend on lists made in the UI.
+- **Matrix create/update** — `POST …/matrices` and `PATCH …/matrices/{matrixId}` work in the API, but they store XML that the 2c8 UI (MT 2026.1-u4) does not read: it shows the matrix without relations and with wrong titles. `create_matrix` and `update_matrix` store the matrix again as plugin-data in the form the UI writes (`src/domain/matrix-storage.ts`). A `PATCH` with `titles` replaces the whole title map. See [known issues](../known-issues-2c8-api.md).
+- **Lists** — `POST …/lists` answers 405, so saved lists cannot be created through the API. `create_repository` writes the lists of the default content as plugin-data; there is no tool that creates other lists.
 
 ### Partially covered / incomplete
 

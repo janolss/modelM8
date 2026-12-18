@@ -1,7 +1,15 @@
+import { readAllPages } from "../api/paginate.js";
 import type { RequestOptions, TwoC8Client } from "../api/twoc8-client.js";
 import type { LocalizedTitle, Page } from "../api/types.js";
 import { pickTitle } from "../util/titles.js";
 import { normalizeDocumentRootValue } from "./document-paths.js";
+import {
+  isUiMatrixXml,
+  MATRIX_KEY,
+  MATRIX_PLUGIN,
+  matrixUuidOf,
+  toUiMatrixXml,
+} from "./matrix-storage.js";
 import { normalizeRepositoryId } from "./write-scope.js";
 
 function sameRepositoryId(a: string | undefined, b: string): boolean {
@@ -621,6 +629,12 @@ export class ConfigurationService {
     }
   }
 
+  /**
+   * Creates a matrix that the 2c8 UI can read. POST …/matrices checks the matrix and turns
+   * language UUIDs into the locales of the icons, but stores XML that the UI cannot read (see
+   * matrix-storage.ts). So that entry is read, removed and written again as plugin data in the
+   * UI's form, as the UI itself stores a matrix. The matrix keeps its UUID.
+   */
   async createMatrix(args: { repositoryId: string; matrix: Record<string, unknown> }) {
     const m = args.matrix;
     if (typeof m.xlist !== "string" || typeof m.ylist !== "string") {
@@ -630,27 +644,138 @@ export class ConfigurationService {
       throw new Error("relations must contain at least one entry");
     }
     await this.assertListsExist(args.repositoryId, m);
-    return this.client.request({
+    const { repositoryId } = args;
+    const made = await this.client.request<{ uuid?: string }>({
       method: "POST",
       path: "/api/v1/repositories/{repositoryId}/matrices",
-      pathParams: { repositoryId: args.repositoryId },
-      body: { ...m, uuid: undefined },
+      pathParams: { repositoryId },
+      // 2c8 answers 500 to a matrix without hideEmpty.
+      body: { hideEmpty: true, ...m, uuid: undefined },
     });
+    const matrixId = made?.uuid;
+    if (!matrixId) throw new Error("2c8 answered without the UUID of the new matrix");
+    let removed = false;
+    try {
+      const entry = await this.findMatrixEntry(repositoryId, matrixId);
+      const xml = toUiMatrixXml(entry.xml);
+      await this.client.request({
+        method: "DELETE",
+        path: "/api/v1/repositories/{repositoryId}/plugin-data/{pluginDataId}",
+        pathParams: { repositoryId, pluginDataId: entry.uuid },
+      });
+      removed = true;
+      await this.client.request({
+        method: "POST",
+        path: "/api/v1/repositories/{repositoryId}/plugin-data",
+        pathParams: { repositoryId },
+        body: { plugin: MATRIX_PLUGIN, key: MATRIX_KEY, root: true, textContent: xml },
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (removed) {
+        throw new Error(
+          `The matrix was not created: storing it for the 2c8 UI failed (${reason}).`,
+        );
+      }
+      const cleanup = await this.client
+        .request({
+          method: "DELETE",
+          path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}",
+          pathParams: { repositoryId, matrixId },
+        })
+        .then(
+          () => "It was removed again.",
+          () => `It could not be removed: delete matrix ${matrixId} by hand.`,
+        );
+      throw new Error(
+        `The matrix was created through the API but could not be stored in the form the 2c8 UI reads (${reason}). ${cleanup}`,
+      );
+    }
+    return { ...(await this.getMatrix(repositoryId, matrixId)), storedForUi: true };
   }
 
+  /**
+   * Changes a matrix (partial update) and stores the result again in the UI's form: PATCH
+   * …/matrices rewrites the stored XML in the form the UI cannot read, also for a matrix that
+   * was made in the UI.
+   */
   async updateMatrix(args: {
     repositoryId: string;
     matrixId: string;
     matrix: Record<string, unknown>;
   }) {
-    await this.assertListsExist(args.repositoryId, args.matrix);
-    const result = await this.client.request({
+    const { repositoryId, matrixId } = args;
+    await this.assertListsExist(repositoryId, args.matrix);
+    await this.client.request({
       method: "PATCH",
       path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}",
-      pathParams: { repositoryId: args.repositoryId, matrixId: args.matrixId },
+      pathParams: { repositoryId, matrixId },
       body: { ...args.matrix, uuid: undefined },
     });
-    return { updated: true, result };
+    const storedForUi = await this.storeMatrixForUi(repositoryId, matrixId);
+    return { updated: true, storedForUi, matrix: await this.getMatrix(repositoryId, matrixId) };
+  }
+
+  /** Rewrites a stored matrix in the UI's form. False when it already was in that form. */
+  async storeMatrixForUi(repositoryId: string, matrixId: string): Promise<boolean> {
+    const entry = await this.findMatrixEntry(repositoryId, matrixId);
+    if (isUiMatrixXml(entry.xml)) return false;
+    await this.client.request({
+      method: "PATCH",
+      path: "/api/v1/repositories/{repositoryId}/plugin-data/{pluginDataId}",
+      pathParams: { repositoryId, pluginDataId: entry.uuid },
+      body: { textContent: toUiMatrixXml(entry.xml) },
+    });
+    return true;
+  }
+
+  private getMatrix(repositoryId: string, matrixId: string) {
+    return this.client.request<Record<string, unknown>>({
+      path: "/api/v1/repositories/{repositoryId}/matrices/{matrixId}",
+      pathParams: { repositoryId, matrixId },
+    });
+  }
+
+  private matrixText(repositoryId: string, pluginDataId: string) {
+    return this.client.request<string>({
+      path: "/api/v1/repositories/{repositoryId}/plugin-data/{pluginDataId}/text-content",
+      pathParams: { repositoryId, pluginDataId },
+      headers: { Accept: "text/plain" },
+      responseType: "text",
+    });
+  }
+
+  /**
+   * The plugin data entry that stores a matrix. The API stores a matrix it creates under the
+   * matrix's own UUID; the UI uses another, so the other entries are searched as well.
+   */
+  private async findMatrixEntry(
+    repositoryId: string,
+    matrixId: string,
+  ): Promise<{ uuid: string; xml: string }> {
+    const holds = (xml: string) => {
+      try {
+        return matrixUuidOf(xml)?.toLowerCase() === matrixId.toLowerCase();
+      } catch {
+        return false;
+      }
+    };
+    try {
+      const xml = await this.matrixText(repositoryId, matrixId);
+      if (holds(xml)) return { uuid: matrixId, xml };
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
+    const entries = await readAllPages<{ uuid?: string; key?: string; plugin?: string }>(
+      this.client as TwoC8Client,
+      { path: "/api/v1/repositories/{repositoryId}/plugin-data", pathParams: { repositoryId } },
+    );
+    for (const entry of entries) {
+      if (entry.key !== MATRIX_KEY || !entry.uuid || entry.uuid === matrixId) continue;
+      const xml = await this.matrixText(repositoryId, entry.uuid);
+      if (holds(xml)) return { uuid: entry.uuid, xml };
+    }
+    throw new Error(`the stored data of matrix ${matrixId} was not found`);
   }
 
   async deleteMatrix(args: { repositoryId: string; matrixId: string }) {

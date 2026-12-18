@@ -70,6 +70,8 @@ export const WRITE_OPERATIONS: ReadonlyMap<string, WriteOperation> = new Map([
   ["PATCH /api/v1/repositories/{repositoryId}/mt-documents/{documentId}", PATH],
   ["DELETE /api/v1/repositories/{repositoryId}/mt-documents/{documentId}", PATH],
   ["POST /api/v1/repositories/{repositoryId}/plugin-data", PATH],
+  ["PATCH /api/v1/repositories/{repositoryId}/plugin-data/{pluginDataId}", PATH],
+  ["DELETE /api/v1/repositories/{repositoryId}/plugin-data/{pluginDataId}", PATH],
   ["POST /api/v1/repositories/{repositoryId}/relations", PATH],
   ["PATCH /api/v1/repositories/{repositoryId}/relations/{relationId}", PATH],
   ["DELETE /api/v1/repositories/{repositoryId}/relations/{relationId}", PATH],
