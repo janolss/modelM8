@@ -1,14 +1,16 @@
 /**
- * The default content of a new repository: description types, document types, layer types
- * and saved queries. The 2c8 UI adds it when a repository is created; the API does not, so
+ * The default content of a new repository: description types, document types, layer types,
+ * saved queries (lists) and matrices. The 2c8 UI adds it when a repository is created; the API does not, so
  * this does. It comes from the export data of the repository's configuration, or, when the
  * configuration has none, from the content that the `standard-4.5` configuration holds
  * (`knowledge/default-content/standard-4.5.zip`).
  *
  * Titles are made for the languages of the new repository: each language gets the title
  * that the content has in that language, and a language the content does not have gets the
- * English one. Matrices are not created (the API does not make them usable) and publish
- * profiles cannot be created through the API.
+ * English one. Description types that need settings (a dropdown, a checklist) are left out,
+ * since the API cannot set them (see docs/known-issues-2c8-api.md). Lists and matrices are written as plugin data in the form the UI stores them:
+ * the API cannot create lists, and the UI cannot read the matrices that it creates (see
+ * docs/known-issues-2c8-api.md). Publish profiles cannot be created through the API.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +22,7 @@ import { readZip } from "../util/zip.js";
 export type ExportData = { value?: string; name?: string; createLanguages?: boolean };
 export type ContentLanguage = { uuid: string; name: string; locale?: string };
 
-export type Kind = "descriptionType" | "documentType" | "layerType" | "query";
+export type Kind = "descriptionType" | "documentType" | "layerType" | "query" | "matrix";
 export type ContentReport = {
   applied: boolean;
   /** `configuration` when the configuration holds the content, otherwise `standard-4.5`. */
@@ -34,12 +36,16 @@ export type ContentReport = {
 
 export const BUNDLED_CONTENT = path.join("default-content", "standard-4.5.zip");
 
+/** Kinds of description type that work without `refinement`, the only ones the API can make. */
+const WITHOUT_REFINEMENT = new Set(["se.conciliate.rich.text", "se.conciliate.simple.text"]);
+
 const key = (text: string | undefined) => (text ?? "").trim().toLowerCase();
 const zeroes = (): Record<Kind, number> => ({
   descriptionType: 0,
   documentType: 0,
   layerType: 0,
   query: 0,
+  matrix: 0,
 });
 
 /** The language code that a language name or locale stands for. */
@@ -119,6 +125,10 @@ export async function applyDefaultContent(
         t.text,
       ]),
     );
+    return titlesFrom(byZip);
+  };
+  /** The titles for the repository's languages, from titles by language of the content. */
+  const titlesFrom = (byZip: Map<string, string>): Record<string, string> => {
     const fallback = (english && byZip.get(english.uuid)) || [...byZip.values()][0] || "";
     const titles: Record<string, string> = {};
     for (const language of languages) {
@@ -127,6 +137,24 @@ export async function applyDefaultContent(
     }
     return titles;
   };
+  /**
+   * Plugin data text (a list or a matrix) with one title for each language of the repository,
+   * and none for a language the repository does not have. Values stay as escaped in the XML.
+   */
+  const retitled = (text: string): string =>
+    text.replace(/<titles>([\s\S]*?)<\/titles>/, (_whole, inner: string) => {
+      const byZip = new Map<string, string>();
+      for (const [, attrs = ""] of inner.matchAll(/<title\b([^>]*?)\/?>/g)) {
+        const language = /\blanguage="([^"]*)"/.exec(attrs)?.[1];
+        const value = /\bvalue="([^"]*)"/.exec(attrs)?.[1];
+        if (language && value !== undefined) byZip.set(language, value);
+      }
+      if (byZip.size === 0) return `<titles>${inner}</titles>`;
+      const titles = Object.entries(titlesFrom(byZip))
+        .map(([language, value]) => `<title language="${language}" value="${value}"/>`)
+        .join("");
+      return `<titles>${titles}</titles>`;
+    });
   const withTitles = (titles: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(titles).map(([language, title]) => [language, { title, translated: true }]),
@@ -244,10 +272,17 @@ export async function applyDefaultContent(
     }
   };
 
-  // Description types. The summary is left out: the server refuses it on some types.
+  // Description types. The summary is left out: the server refuses it on some types. Kinds
+  // that need their settings (`refinement`: alternatives, a relation, an object type) are left
+  // out too: the API refuses or damages them, and the UI then shows only "Val 0" or fails.
   const descriptionTypes = await list("description-types");
+  const unusable: string[] = [];
   for (const node of xmlFiles(zip, "description-types")) {
     const titles = titlesOf(node);
+    if (!WITHOUT_REFINEMENT.has(node.attrs["data-type"] ?? "")) {
+      unusable.push(Object.values(titles)[0] ?? node.attrs.uuid ?? "");
+      continue;
+    }
     await make("descriptionType", "description-types", node, titles, descriptionTypes, {
       titles: withTitles(titles),
       dataType: node.attrs["data-type"],
@@ -292,36 +327,43 @@ export async function applyDefaultContent(
     );
   }
 
-  // Saved queries refer to the others by UUID, so they come last.
-  const hasQueries = (await list("plugin-data")).some((entry) => entry.key === "query");
-  if (hasQueries) {
-    report.reused.query = xmlFiles(zip, "query").length;
-  } else {
-    for (const node of xmlFiles(zip, "query")) {
+  // Lists refer to the others by UUID, and matrices to the lists, so they come last.
+  const pluginData = await list("plugin-data");
+  const writePluginData = async (kind: "query" | "matrix", folder: string) => {
+    const nodes = xmlFiles(zip, folder);
+    if (pluginData.some((entry) => entry.key === kind)) {
+      report.reused[kind] = nodes.length;
+      return;
+    }
+    for (const node of nodes) {
       const entry = descend(node, "plugin-data", "plugin-data-entry");
-      let text = descend(entry ?? node, "text-content")?.text ?? "";
+      let text = retitled(descend(entry ?? node, "text-content")?.text ?? "");
       for (const [from, to] of uuidMap) text = text.split(from).join(to);
       try {
         await post("plugin-data", {
           plugin: entry?.attrs["provider-uuid"],
-          key: descend(entry ?? node, "key")?.text ?? "query",
+          key: descend(entry ?? node, "key")?.text ?? kind,
           root: descend(entry ?? node, "root")?.text === "true",
           textContent: text,
         });
-        report.created.query++;
+        report.created[kind]++;
       } catch (error) {
         report.failed.push({
-          kind: "query",
+          kind,
           title: entry?.attrs.uuid ?? "",
           error: error instanceof Error ? error.message : String(error),
         });
       }
     }
-  }
+  };
+  await writePluginData("query", "query");
+  await writePluginData("matrix", "matrix");
 
-  const matrices = [...zip.keys()].filter((n) => n.startsWith("matrix/") && n.endsWith(".xml"));
-  if (matrices.length)
-    report.skipped.push(`${matrices.length} matrices (not created through the API)`);
+  if (unusable.length) {
+    report.skipped.push(
+      `${unusable.length} description type(s) whose settings the API cannot set: ${unusable.join(", ")} (add them in the 2c8 UI)`,
+    );
+  }
   const profiles = [...zip.keys()].filter(
     (n) => n.startsWith("publish-profiles/") && n.endsWith(".xml"),
   );

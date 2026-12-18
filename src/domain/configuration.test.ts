@@ -211,6 +211,81 @@ describe("matrices", () => {
       svc.createMatrix({ repositoryId: REPO, matrix: { xlist: "x", ylist: "y", relations: [] } }),
     ).rejects.toThrow(/relations must contain/);
   });
+
+  const API_XML = `<matrix><field-value name="uuid" value="${M1}"/><title value="A" language="sv"/><relation type="RELATIONS" edgeType="RACI_RESPONSIBLE" icon="U"/></matrix>`;
+  const matrix = { xlist: "x", ylist: "y", relations: [{ type: "RELATIONS" }] };
+
+  it("stores a new matrix again as plugin data in the UI's form, under the same UUID", async () => {
+    const client = fakeClient({
+      [`GET ${P}/lists/{listId}`]: {},
+      [`POST ${P}/matrices`]: { uuid: M1 },
+      [`GET ${P}/plugin-data/{pluginDataId}/text-content`]: API_XML,
+      [`DELETE ${P}/plugin-data/{pluginDataId}`]: undefined,
+      [`POST ${P}/plugin-data`]: { uuid: "entry" },
+      [`GET ${P}/matrices/{matrixId}`]: { uuid: M1 },
+    });
+    const out = await new ConfigurationService(client).createMatrix({ repositoryId: REPO, matrix });
+    expect(out).toEqual({ uuid: M1, storedForUi: true });
+    const steps = client.calls.map((c) => `${c.method ?? "GET"} ${c.path.replace(P, "")}`);
+    expect(steps.slice(2)).toEqual([
+      "POST /matrices",
+      "GET /plugin-data/{pluginDataId}/text-content",
+      "DELETE /plugin-data/{pluginDataId}",
+      "POST /plugin-data",
+      "GET /matrices/{matrixId}",
+    ]);
+    expect(client.calls[4]?.pathParams?.pluginDataId).toBe(M1);
+    const body = client.calls[5]?.body as Record<string, unknown>;
+    expect(body).toMatchObject({ key: "matrix", root: true });
+    expect(String(body.textContent)).toMatch(
+      /^<\?xml[^>]*\?><entity><annotated>.*<custom><titles>/,
+    );
+  });
+
+  it("removes a new matrix again when it cannot be stored for the UI", async () => {
+    const client = fakeClient({
+      [`GET ${P}/lists/{listId}`]: {},
+      [`POST ${P}/matrices`]: { uuid: M1 },
+      [`GET ${P}/plugin-data/{pluginDataId}/text-content`]: "<oops/>",
+      [`GET ${P}/plugin-data`]: { data: [] },
+      [`DELETE ${P}/matrices/{matrixId}`]: undefined,
+    });
+    await expect(
+      new ConfigurationService(client).createMatrix({ repositoryId: REPO, matrix }),
+    ).rejects.toThrow(/could not be stored in the form the 2c8 UI reads.*It was removed again/);
+  });
+
+  it("finds a matrix made in the UI by the UUID in its data, and rewrites it after a change", async () => {
+    const uiMade = API_XML.replace(M1, M2);
+    const client = fakeClient({
+      [`PATCH ${P}/matrices/{matrixId}`]: undefined,
+      [`GET ${P}/plugin-data/{pluginDataId}/text-content`]: (o: RequestOptions) => {
+        if (o.pathParams?.pluginDataId === M2) notFound();
+        return o.pathParams?.pluginDataId === "e2" ? uiMade : API_XML;
+      },
+      [`GET ${P}/plugin-data`]: {
+        total: 3,
+        data: [
+          { uuid: "q", key: "query" },
+          { uuid: "e1", key: "matrix" },
+          { uuid: "e2", key: "matrix" },
+        ],
+      },
+      [`PATCH ${P}/plugin-data/{pluginDataId}`]: undefined,
+      [`GET ${P}/matrices/{matrixId}`]: { uuid: M2 },
+    });
+    const out = await new ConfigurationService(client).updateMatrix({
+      repositoryId: REPO,
+      matrixId: M2,
+      matrix: { hideEmpty: false },
+    });
+    expect(out).toEqual({ updated: true, storedForUi: true, matrix: { uuid: M2 } });
+    const patch = client.calls.find(
+      (c) => c.method === "PATCH" && c.path.endsWith("{pluginDataId}"),
+    );
+    expect(patch?.pathParams?.pluginDataId).toBe("e2");
+    expect(String((patch?.body as Record<string, unknown> | undefined)?.textContent)).toContain(M2);
+  });
 });
 
 describe("repository", () => {

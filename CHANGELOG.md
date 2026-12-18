@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `TWO_C8_REQUEST_TIMEOUT_MS`, `TWO_C8_REQUEST_RETRIES`, `TWO_C8_MAX_CONCURRENT_REQUESTS`, `TWO_C8_ALLOW_INSECURE_BASE_URL`, `MCP_HTTP_ALLOWED_HOSTS` and `MCP_HTTP_MAX_BODY_BYTES`. See the README for their defaults.
 - `merge_duplicate_objects` and `merge_duplicate_documents` accept `dryRun: true`, which lists what would change and changes nothing.
+- `create_matrix` and `update_matrix` (`TWO_C8_ALLOW_WRITES`). 2c8 stores a matrix written through `POST` or `PATCH …/matrices` in a form that its UI shows without relations and with wrong titles, so the tools store it again as plugin data in the form the UI writes. `update_matrix` with no fields rewrites a matrix made through the API earlier.
+- `create_repository` creates the matrices of the default content, as plugin data in the form the UI writes. Before, they were skipped.
 
 ### Fixed
 
@@ -36,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Writing a satellite no longer guesses the symbol type when 2c8 cannot be reached, and a failed read of the repository configuration is no longer kept as "no configuration" for the rest of the process. Only a 4xx answer falls back to the defaults.
 - Naming patterns from the knowledge pack are compiled once. A pattern that is not a valid regular expression is reported once on stderr instead of letting every title pass in silence.
 - A missing file under a document root reached through a symlink (such as `/var` on macOS) counted as outside the root. It is now reported as missing.
+- `create_repository` no longer creates the default content's Status and Kategori fields. The API cannot set their alternatives, so the 2c8 UI showed them with only "Val 0". They are listed in `skipped`, to be added in the UI.
+- The lists that `create_repository` adds have a title for each language of the repository and none for languages it does not have. They used to keep titles for two languages of the template that no repository has.
 
 ### Changed
 

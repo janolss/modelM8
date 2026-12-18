@@ -157,7 +157,7 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
           .boolean()
           .optional()
           .describe(
-            "Default true: add the default content that the 2c8 UI adds to a new repository (description types, document types, layer types, saved queries), titled in the repository's languages. False leaves the repository without it.",
+            "Default true: add the default content that the 2c8 UI adds to a new repository (description types, document types, layer types, lists, matrices), titled in the repository's languages. Fields whose alternatives the API cannot set (such as Status and Kategori) and publish profiles are left out and listed in skipped. False leaves the repository without it.",
           ),
         owner: uuid.optional(),
         directory: uuid.optional(),
