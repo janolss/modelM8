@@ -99,6 +99,127 @@ describe("findSymbolUsage", () => {
   });
 });
 
+describe("findSymbolUsage with a list query", () => {
+  /** Models m0..m(n-1); the list query places symbol s in the given models. */
+  function listed(
+    n: number,
+    placed: string[],
+    options: { served?: number; fails?: boolean; noContexts?: boolean; home?: string } = {},
+  ) {
+    const models = Array.from({ length: n }, (_, i) => ({
+      uuid: `m${i}`,
+      modelType: i % 2 ? "PROCESS_MODEL" : "ORGANISATION_MODEL",
+      titles: { sv: { title: `Modell ${i}` } },
+    }));
+    const read: string[] = [];
+    const bodies: unknown[] = [];
+    const client = {
+      request: async (request: {
+        path: string;
+        body?: unknown;
+        query?: Record<string, string>;
+        pathParams?: { modelId?: string };
+      }) => {
+        if (request.path.endsWith("/lists/execute")) {
+          bodies.push(request.body);
+          if (options.fails) throw new Error("400");
+          const context = (id: string) => ({
+            type: "MODEL",
+            uuid: id,
+            title: `Listad ${id}`,
+            icon: "icon:model/PROCESS_MODEL",
+          });
+          return {
+            rows: [
+              { uuid: "s", contexts: options.noContexts ? [] : placed.map(context) },
+              { uuid: "other", contexts: options.noContexts ? [] : [context("m0")] },
+            ],
+          };
+        }
+        if (request.path.endsWith("/models")) {
+          const start = Number(request.query?.startAt ?? 0);
+          const size = Number(request.query?.maxResults ?? 100);
+          const served = models.slice(0, options.served ?? n);
+          return { total: n, data: served.slice(start, start + size) };
+        }
+        if (request.path.endsWith("/canvas")) {
+          const id = request.pathParams?.modelId ?? "";
+          read.push(id);
+          return {
+            vertices: placed.includes(id)
+              ? [{ uuid: `v-${id}`, symbol: "s", owningDataObject: options.home === id }]
+              : [],
+            edges: [],
+          };
+        }
+        return { total: 0, data: [] };
+      },
+    } as unknown as TwoC8Client;
+    return { reader: new ProcessReader(client), read, bodies };
+  }
+
+  it("reads only the models the list query names", async () => {
+    const { reader, read, bodies } = listed(50, ["m3", "m8"]);
+    const result = await search(reader);
+    expect(read.sort()).toEqual(["m3", "m8"]);
+    expect(bodies[0]).toMatchObject({
+      overrideResultContext: ["MODEL"],
+      approvedVersions: false,
+      columns: ["title"],
+    });
+    expect(result).toMatchObject({
+      foundBy: "listQuery",
+      usageCount: 2,
+      scannedModels: 2,
+      truncated: false,
+      modelScanComplete: true,
+    });
+  });
+
+  it("names the home model from owningDataObject", async () => {
+    const { reader } = listed(10, ["m1", "m2"], { home: "m2" });
+    const result = await search(reader);
+    expect(result.homeModel).toEqual({ modelId: "m2", modelTitle: "Modell 2" });
+    const usages = result.usages as Array<{ modelId: string; isHomeModel: boolean }>;
+    expect(usages.find((u) => u.modelId === "m1")?.isHomeModel).toBe(false);
+    expect(usages.find((u) => u.modelId === "m2")?.isHomeModel).toBe(true);
+  });
+
+  it("is complete even when the listing of models ends early", async () => {
+    const { reader } = listed(30, ["m25"], { served: 10 });
+    const result = await search(reader);
+    expect(result).toMatchObject({ truncated: false, modelScanComplete: true, usageCount: 1 });
+    expect(result.usages).toEqual([
+      expect.objectContaining({
+        modelId: "m25",
+        modelTitle: "Listad m25",
+        modelType: "PROCESS_MODEL",
+      }),
+    ]);
+  });
+
+  it("finds no usage without reading any model when the symbol is in none", async () => {
+    const { reader, read } = listed(20, []);
+    const result = await search(reader);
+    expect(read).toEqual([]);
+    expect(result).toMatchObject({ foundBy: "listQuery", usageCount: 0, modelScanComplete: true });
+  });
+
+  it("reads every model when the server refuses the list query", async () => {
+    const { reader, read } = listed(12, ["m3"], { fails: true });
+    const result = await search(reader);
+    expect(read).toHaveLength(12);
+    expect(result).toMatchObject({ foundBy: "modelScan", usageCount: 1, modelScanComplete: true });
+  });
+
+  it("reads every model when the server ignores overrideResultContext", async () => {
+    const { reader, read } = listed(12, ["m3"], { noContexts: true });
+    const result = await search(reader);
+    expect(read).toHaveLength(12);
+    expect(result).toMatchObject({ foundBy: "modelScan", usageCount: 1 });
+  });
+});
+
 describe("findModels", () => {
   it("lists models of every type unless one type is asked for", async () => {
     const reader = repository(3, 2);

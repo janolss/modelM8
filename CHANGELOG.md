@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `merge_duplicate_objects` and `merge_duplicate_documents` accept `dryRun: true`, which lists what would change and changes nothing.
 - `create_matrix` and `update_matrix` (`TWO_C8_ALLOW_WRITES`). 2c8 stores a matrix written through `POST` or `PATCH …/matrices` in a form that its UI shows without relations and with wrong titles, so the tools store it again as plugin data in the form the UI writes. `update_matrix` with no fields rewrites a matrix made through the API earlier.
 - `create_repository` creates the matrices of the default content, as plugin data in the form the UI writes. Before, they were skipped.
+- `find_symbol_usage` marks the symbol's home model: `isHomeModel` on each usage and `homeModel` in the result, from `owningDataObject` on the symbol's vertex.
 
 ### Fixed
 
@@ -42,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The lists that `create_repository` adds have a title for each language of the repository and none for languages it does not have. They used to keep titles for two languages of the template that no repository has.
 
 ### Changed
+
+- `find_symbol_usage` finds the models a symbol is in with one list query (`overrideResultContext: ["MODEL"]`) and reads only those, instead of reading the canvas of every model. In a repository of 28 models a role in four of them now takes 7 requests instead of about 30. If the server refuses the query, or gives no models for any symbol, every model is read as before; `foundBy` says which way was used.
 
 - `lock_write_repository` needs the repository name from 2c8 when `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` is set. A name supplied by the caller is no longer enough when the lookup fails, unless `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true`. A repository that 2c8 answers 404 for is never locked.
 - Tools accept only a repository UUID (or the draft alias) as `repositoryId`. Other values used to reach 2c8.

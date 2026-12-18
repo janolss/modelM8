@@ -296,7 +296,7 @@ export function registerConsumeTools(server: ToolRegistrar, ctx: ToolContext): v
     "find_symbol_usage",
     {
       description:
-        "Where is this symbol used? Scans models of every type for a role/object (symbolId or titleQuery) and lists activities it is RACI-responsible for. Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. Default and hard max maxModels=300. On truncation inspect stoppedBy (budget, maxUsages, unreadModels) and modelScanComplete.",
+        "Where is this symbol used? Finds the models of every type a role/object (symbolId or titleQuery) is placed in with one list query, reads only those, marks the home model (isHomeModel, homeModel) and lists activities it is RACI-responsible for. If the server cannot answer the list query, every model is scanned instead (foundBy says which). Prefer this over calling get_roles_and_responsibilities on many models. enrich=full adds same-model inputs/outputs/controlledBy refs per activity. maxModels (default and hard max 300) caps the models read. On truncation inspect stoppedBy (budget, maxUsages, unreadModels) and modelScanComplete.",
       inputSchema: {
         repositoryId,
         symbolId: uuid.optional(),
@@ -307,7 +307,7 @@ export function registerConsumeTools(server: ToolRegistrar, ctx: ToolContext): v
           .positive()
           .max(USAGE_SCAN_BUDGET)
           .optional()
-          .describe(`Max models to scan (default and max ${USAGE_SCAN_BUDGET})`),
+          .describe(`Max models to read (default and max ${USAGE_SCAN_BUDGET})`),
         maxUsages: z
           .number()
           .int()
