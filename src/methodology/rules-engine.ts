@@ -1186,6 +1186,63 @@ export function titleForm(pack: MethodologyPack, title: string, language: string
 
 const FORM_TYPES = new Set(["process", "activity", "aktivitet", "processteg"]);
 
+/** A title that fails a naming rule, with the rule and what to do. */
+export type TitleIssue = { title: string; objectType: string; rule: NamingRule; hint: string };
+
+/**
+ * Every naming rule that applies to a title, for titles that are not written yet (a process
+ * register, a list of names): the object type's pattern and length, the verb form of a process
+ * or activity, and the language of the model. A process or activity title that joins two
+ * names with '/' or '&' is two in one. Only failing titles are returned.
+ */
+export function checkTitles(
+  pack: MethodologyPack,
+  titles: Array<{ title: string; objectType: string }>,
+  language?: string,
+): TitleIssue[] {
+  const out: TitleIssue[] = [];
+  const seen = new Set<string>();
+  const add = (issue: TitleIssue) => {
+    const key = `${issue.objectType}|${issue.title}|${issue.rule}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(issue);
+    }
+  };
+  for (const t of titles) {
+    const naming = checkNaming(pack, t.objectType, t.title);
+    if (!naming.pass) {
+      add({
+        title: t.title,
+        objectType: t.objectType,
+        rule: naming.rule ?? "title-length",
+        hint: naming.hint ?? "",
+      });
+    }
+    if (FORM_TYPES.has(t.objectType.toLowerCase()) && /\s\/\s|&/u.test(t.title)) {
+      add({
+        title: t.title,
+        objectType: t.objectType,
+        rule: "title-length",
+        hint: ruleHint(
+          pack,
+          "title-length",
+          "A title is a short name; '/' or '&' joins two names in one.",
+        ),
+      });
+    }
+  }
+  if (language) {
+    for (const c of [
+      ...titleFormChecks(pack, titles, language),
+      ...titleLanguageChecks(pack, titles, language),
+    ]) {
+      add({ title: c.title, objectType: c.objectType, rule: c.rule, hint: c.hint });
+    }
+  }
+  return out;
+}
+
 /** `title-verb-form` checks for process and activity titles; other object types are skipped. */
 export function titleFormChecks(
   pack: MethodologyPack,

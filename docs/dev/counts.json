@@ -4,21 +4,21 @@
       "allowWrites": false,
       "allowDeletes": false,
       "allowRepositoryDelete": false,
-      "tools": 78,
+      "tools": 79,
       "removals": []
     },
     {
       "allowWrites": false,
       "allowDeletes": false,
       "allowRepositoryDelete": true,
-      "tools": 78,
+      "tools": 79,
       "removals": []
     },
     {
       "allowWrites": false,
       "allowDeletes": true,
       "allowRepositoryDelete": false,
-      "tools": 90,
+      "tools": 91,
       "removals": [
         "delete_description_type",
         "delete_document_root",
@@ -35,7 +35,7 @@
       "allowWrites": false,
       "allowDeletes": true,
       "allowRepositoryDelete": true,
-      "tools": 91,
+      "tools": 92,
       "removals": [
         "delete_description_type",
         "delete_document_root",
@@ -53,7 +53,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": false,
-      "tools": 130,
+      "tools": 131,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -65,7 +65,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": true,
-      "tools": 130,
+      "tools": 131,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -77,7 +77,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": false,
-      "tools": 139,
+      "tools": 140,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -98,7 +98,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": true,
-      "tools": 140,
+      "tools": 141,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -123,7 +123,7 @@
   "rules": 15,
   "objectTypes": 19,
   "modelTypes": 14,
-  "registeredTools": 140,
+  "registeredTools": 141,
   "internalOperations": 109,
   "staticMatches": 108,
   "callSites": 181,

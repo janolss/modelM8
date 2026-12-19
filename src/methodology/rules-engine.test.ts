@@ -3,6 +3,7 @@ import { loadMethodologyPack } from "./loader.js";
 import {
   checkBusinessObjectValue,
   checkNaming,
+  checkTitles,
   classifyUsedBy,
   compiledPattern,
   documentWordKind,
@@ -338,5 +339,48 @@ describe("knowledge-pack naming patterns", () => {
     } finally {
       stderr.mockRestore();
     }
+  });
+});
+
+describe("checkTitles", () => {
+  const pack = loadMethodologyPack();
+  const process = (title: string) => ({ title, objectType: "process" });
+
+  it("reports process names that are nouns, in another language or two in one", () => {
+    const issues = checkTitles(
+      pack,
+      [
+        process("Lead Generation"),
+        process("Rekrytering och anställning"),
+        process("Proposal Submission / Presentation"),
+        process("Generera leads"),
+        process("Rekrytera och anställa"),
+      ],
+      "sv",
+    );
+    const failing = (title: string) => issues.filter((i) => i.title === title).map((i) => i.rule);
+    expect(failing("Lead Generation")).toContain("title-verb-form");
+    expect(failing("Rekrytering och anställning")).toContain("title-verb-form");
+    expect(failing("Proposal Submission / Presentation")).toContain("title-length");
+    expect(failing("Generera leads")).toEqual([]);
+    expect(failing("Rekrytera och anställa")).toEqual([]);
+  });
+
+  it("reports a Swedish name in an English model", () => {
+    const issues = checkTitles(
+      pack,
+      [process("Hantera avtal och leveranser"), process("Manage contracts")],
+      "en",
+    );
+    expect(issues.map((i) => [i.title, i.rule])).toEqual([
+      ["Hantera avtal och leveranser", "title-language"],
+    ]);
+  });
+
+  it("without a language checks only the pattern and the length", () => {
+    expect(checkTitles(pack, [process("Lead Generation")])).toEqual([]);
+    expect(
+      checkTitles(pack, [process("Ta fram och skicka offert till kund")]).map((i) => i.rule),
+    ).toEqual(["title-length"]);
   });
 });
