@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CanvasDto, FlowStep } from "../api/types.js";
-import { reviewProcessCanvas } from "./process-review.js";
+import { ownProcessSymbolFindings, reviewProcessCanvas } from "./process-review.js";
 import { buildFlowFromCanvas } from "./reader/flow-from-canvas.js";
 
 function vertex(
@@ -135,6 +135,16 @@ describe("reviewProcessCanvas", () => {
   it("accepts a minimal BO → activity → BO chain with performer", () => {
     const steps: FlowStep[] = [
       {
+        vertexId: "v-proc",
+        symbolId: "s-proc",
+        objectType: "process",
+        title: "Orderhantering",
+        x: 20,
+        y: 20,
+        width: 75,
+        height: 50,
+      },
+      {
         vertexId: "v-in",
         objectType: "businessObject",
         title: "Kundbehov",
@@ -178,6 +188,7 @@ describe("reviewProcessCanvas", () => {
     ];
     const canvas: CanvasDto = {
       vertices: [
+        vertex("v-proc", "process", 20, 20, "Orderhantering"),
         vertex("v-in", "businessObject", 80, 135, "Kundbehov"),
         vertex("v-act", "activity", 200, 119, "Registrera order"),
         vertex("v-out", "businessObject", 320, 135, "Order"),
@@ -595,5 +606,59 @@ describe("reviewProcessCanvas", () => {
     expect(overlaps).toHaveLength(1);
     expect(overlaps[0]?.titles?.[0]).toBe("Tredje");
     expect(overlaps[0]?.vertexIds).toEqual(["a3", "role", "app"]);
+  });
+});
+
+describe("ownProcessSymbolFindings", () => {
+  const chevron = (vertexId: string, x: number, y: number, symbolId = "own"): FlowStep => ({
+    vertexId,
+    symbolId,
+    objectType: "process",
+    title: "Lead Generation",
+    x,
+    y,
+  });
+  const ids = (processes: FlowStep[], hasActivities = true) =>
+    ownProcessSymbolFindings(processes, hasActivities).map((f) => [f.id, f.severity]);
+
+  it("accepts the process symbol once in the top-left corner", () => {
+    expect(ids([chevron("corner", 20, 20)])).toEqual([]);
+  });
+
+  it("reports the same process symbol placed twice, with both placements", () => {
+    const findings = ownProcessSymbolFindings(
+      [chevron("corner", 20, 20), chevron("second", 140, 20)],
+      true,
+    );
+    expect(findings.map((f) => [f.id, f.severity])).toEqual([["process-symbol-repeated", "error"]]);
+    expect(findings[0]?.vertexIds).toEqual(["corner", "second"]);
+  });
+
+  it("reports a detail model without its process symbol, or with it outside the corner", () => {
+    expect(ids([])).toEqual([["process-symbol-missing", "error"]]);
+    expect(ids([chevron("away", 300, 20)])).toEqual([["process-symbol-not-top-left", "error"]]);
+  });
+
+  it("leaves models without activities to the process map rules", () => {
+    expect(ids([], false)).toEqual([]);
+    expect(ids([chevron("a", 100, 100), chevron("b", 100, 100)], false)).toEqual([]);
+  });
+
+  it("is part of the review of a detail model", () => {
+    const canvas: CanvasDto = {
+      vertices: [
+        vertex("corner", "process", 20, 20, "Lead Generation"),
+        vertex("second", "process", 140, 20, "Lead Generation"),
+        vertex("act", "activity", 200, 120, "Registrera leads"),
+      ],
+      edges: [],
+    };
+    const steps = buildFlowFromCanvas({ model: null, canvas }).steps.map((s) =>
+      s.objectType === "process" ? { ...s, symbolId: "own" } : s,
+    );
+    const found = reviewProcessCanvas({ canvas, steps, modelKind: "process" }).findings.map(
+      (f) => f.id,
+    );
+    expect(found).toContain("process-symbol-repeated");
   });
 });

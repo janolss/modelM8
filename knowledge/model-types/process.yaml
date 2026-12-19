@@ -27,6 +27,7 @@ modelingGuidance:
   - Prefer reuse of existing symbols before creating duplicates
   - Overview/process map canvases use process chevrons (not activities) — see process-map methodology topic
   - Detail models under a process use activities with performers; link via breakdown
+  - A detail model shows the process it details exactly once, as its process symbol in the top-left corner (about x=20, y=20). The symbol is clickable in the web UI the models are read in, so it tells the reader which process the flow belongs to and leads to it. Never place that symbol a second time; when a model is revised, keep the one in the corner (review_process_model reports process-symbol-repeated, process-symbol-missing and process-symbol-not-top-left)
   - Exclusive/parallel branching uses Regel (Eller/Och) only — NEVER Join/Förbinda. See topic gateways / resolve_branching_object_type; not on process maps
   - Documents under activities must be step-specific (CONTROLS = styrning, IS_USED_BY = mall/stöd). Process-wide docs go on the process/model — see documents-on-process
   - Activity descriptions (update_symbol_description): short purpose / why / caveats from sources only — do not restate RACI, documents, or BO in/out (see get_methodology topic activity → descriptionGuidance). Skip if sources lack that text.
