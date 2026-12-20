@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
 import { activityIndex } from "../mcp/activity-index.js";
 import {
+  checkTitles,
   extractAllowedTypes,
   getMethodologyTopic,
   loadRepoConfiguration,
@@ -144,6 +145,30 @@ export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext
             ? ["search_symbols", "add_process_step"]
             : ["get_methodology"],
         };
+      }),
+  );
+
+  server.registerTool(
+    "check_titles",
+    {
+      description:
+        "Check titles that are not written yet (a process register, a list of names) against the naming rules: the object type's pattern and length, the infinitive verb of a process or activity, and the model's language. Returns only the titles that fail, each with its rule and hint.",
+      inputSchema: {
+        titles: z
+          .array(z.object({ title: z.string().min(1), objectType: z.string().min(1) }))
+          .min(1)
+          .max(500),
+        language: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("The model's primary language, e.g. sv, en or sv_SE"),
+      },
+    },
+    async ({ titles, language }) =>
+      runTool(async () => {
+        const issues = checkTitles(ctx.pack, titles, language?.replace(/[_-].*$/u, ""));
+        return { ok: issues.length === 0, checked: titles.length, issues };
       }),
   );
 

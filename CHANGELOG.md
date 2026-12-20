@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-20
+
+### Breaking
+
+- `lock_write_repository` needs the repository name from 2c8 when `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` is set. A name supplied by the caller is no longer enough when the lookup fails, unless `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true`. A repository that 2c8 answers 404 for is never locked.
+- Tools accept only a repository UUID (or the draft alias) as `repositoryId`. Other values used to reach 2c8.
+- Every tool now refuses arguments it does not know, as write and proposal tools already did. Read tools used to drop them without a word, so a misspelled filter returned unfiltered data. A client that sends extra arguments gets `Input validation error … Unrecognized key` and must drop them. `list_repositories` gained `projection`, which JAIne sends; the calls JAIne 0.7.0 makes itself are covered by a test.
+- Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
+- `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
+- A 2c8 read that returns an empty body, or a body that is not JSON (for example a proxy's HTML page), is now an error instead of `{ ok: true }` or a plain string. An empty answer to a write is still success.
+
 ### Security
 
 - The write scope compares repository IDs regardless of letter case. 2c8 resolves a repository UUID written in capitals, so a denied ID in capitals could be locked and written to.
@@ -22,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `check_titles` checks names against modelM8's naming rules before they are written: the rules for each object type and, with `language`, whether a title is in the language of the model. It returns each name that breaks a rule with the rule and a hint, and writes nothing.
 - `TWO_C8_REQUEST_TIMEOUT_MS`, `TWO_C8_REQUEST_RETRIES`, `TWO_C8_MAX_CONCURRENT_REQUESTS`, `TWO_C8_ALLOW_INSECURE_BASE_URL`, `MCP_HTTP_ALLOWED_HOSTS` and `MCP_HTTP_MAX_BODY_BYTES`. See the README for their defaults.
 - `merge_duplicate_objects` and `merge_duplicate_documents` accept `dryRun: true`, which lists what would change and changes nothing.
 - `create_matrix` and `update_matrix` (`TWO_C8_ALLOW_WRITES`). 2c8 stores a matrix written through `POST` or `PATCH …/matrices` in a form that its UI shows without relations and with wrong titles, so the tools store it again as plugin data in the form the UI writes. `update_matrix` with no fields rewrites a matrix made through the API earlier.
@@ -30,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `apply_model_proposal` with `modelId` keeps the process symbol that the model already shows in its top-left corner. It used to place the symbol a second time, beside the first, whenever a model was revised. A detail model shows its process once: the symbol is clickable in the web UI, tells the reader which process the flow belongs to and leads to it. `review_process_model` reports a detail model that shows its process symbol more than once (`process-symbol-repeated`), not at all (`process-symbol-missing`) or outside the top-left corner (`process-symbol-not-top-left`), as errors.
 - Reads from 2c8 are retried after a 429, 502, 503 or 504 answer or a dropped connection, up to `TWO_C8_REQUEST_RETRIES` times (default 2), with backoff and `Retry-After` honoured up to 10 s. A single temporary failure used to stop a scan of hundreds of models. Writes are never sent twice, and a timeout is not retried.
 - Listings are paged by one shared helper. Some loops stopped after the first page when 2c8 gave no total, and a server that ignored `startAt` could make one loop forever. A repeated page, a total that is not reached or more than 100 000 rows is now an error, so a partial list never passes for the whole one.
 - `merge_duplicate_objects` lists every step it took, also when attaching documents or deleting the duplicates fails after vertices were recreated. A vertex is replaced only while it still shows the scanned duplicate, so running the merge again skips what an earlier run did.
@@ -44,17 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The title language check knows English business words (such as manager, sales, owner, contract and review), which tell wherever they stand in a title, also beside Swedish words. `in`, `per` and `via` no longer count as English, so Swedish titles that use them pass. The hint names the words it found.
+- `main-process-map` keeps the management band narrow: administration of the management system itself (documents, incidents, risks, improvement, environment) is support, also when the source places it in management. The management band holds planning of the business and following it up.
 - `find_symbol_usage` finds the models a symbol is in with one list query (`overrideResultContext: ["MODEL"]`) and reads only those, instead of reading the canvas of every model. In a repository of 28 models a role in four of them now takes 7 requests instead of about 30. If the server refuses the query, or gives no models for any symbol, every model is read as before; `foundBy` says which way was used.
 
-- `lock_write_repository` needs the repository name from 2c8 when `TWO_C8_WRITE_DENY_REPOSITORY_NAMES` is set. A name supplied by the caller is no longer enough when the lookup fails, unless `TWO_C8_WRITE_ALLOW_UNKNOWN_REPOSITORY_NAME=true`. A repository that 2c8 answers 404 for is never locked.
-- Tools accept only a repository UUID (or the draft alias) as `repositoryId`. Other values used to reach 2c8.
-- Every tool now refuses arguments it does not know, as write and proposal tools already did. Read tools used to drop them without a word, so a misspelled filter returned unfiltered data. A client that sends extra arguments gets `Input validation error … Unrecognized key` and must drop them. `list_repositories` gained `projection`, which JAIne sends; the calls JAIne 0.7.0 makes itself are covered by a test.
-- Settings are checked strictly at startup. An unrecognised boolean (such as `TWO_C8_ALLOW_WRITES=ture`), `TWO_C8_WRITE_UNLOCK_MODE` or `MCP_TRANSPORT` value, a `PORT` that is not a whole number from 1 to 65535, and a `TWO_C8_BASE_URL` with credentials, a query or a fragment now stop the server with an error naming the setting. Before, most of them fell back to the default without a word. `modelm8 doctor` names the setting without repeating its value.
-- `TWO_C8_BASE_URL` must use `https://`. `http://` is accepted for localhost, and for another host only with `TWO_C8_ALLOW_INSECURE_BASE_URL=true`.
 - The client's last check before a write no longer looks for repository fields in the body. It uses a table of the write operations modelM8 calls, each with the place of its target repository (`src/api/write-operations.ts`), and refuses a write operation that is not in the table. `openapi-coverage.test.ts` fails when a write in `src/` has no row.
 - HTTP mode is documented as one operator per process: every client shares the write lock, proposals and request cap, and processes cannot be load-balanced. The startup log says `stateScope=process`.
 - `get_document_content` accepts `maxChars` from 1 to 200000. `propose_model_from_text` and `propose_model_from_document` accept at most 2000000 characters of text.
-- A 2c8 read that returns an empty body, or a body that is not JSON (for example a proxy's HTML page), is now an error instead of `{ ok: true }` or a plain string. An empty answer to a write is still success.
 - The HTTP body limit is 2 MB by default (`MCP_HTTP_MAX_BODY_BYTES`), up from 100 kB, and a body that is too large or malformed gets a JSON-RPC error.
 - `ProcessWriter`, `ProcessReader` and the proposal parser are split into one file per area under `src/domain/writer/`, `src/domain/reader/` and `src/domain/proposals/`, and models, canvases and symbols are read through `src/api/resources.ts`. The code moved unchanged and the exports stay the same.
 

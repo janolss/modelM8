@@ -21,6 +21,16 @@ const activity = {
   height: 50,
   labels: { lang: { title: "Registrera order" } },
 };
+// The process the model details, once in the top-left corner.
+const chevron = {
+  uuid: "chevron",
+  objectType: "process",
+  x: 20,
+  y: 20,
+  width: 75,
+  height: 50,
+  labels: { lang: { title: "Order" } },
+};
 
 it("reviews a synthetic model over MCP stdio and reports backend failures", async () => {
   const requests: Array<{ method?: string; url?: string; key?: string | string[] }> = [];
@@ -55,6 +65,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
           JSON.stringify({
             vertices: complete
               ? [
+                  chevron,
                   {
                     uuid: "input",
                     objectType: "businessObject",
@@ -84,7 +95,7 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
                     labels: { lang: { title: "Handläggare" } },
                   },
                 ]
-              : [activity],
+              : [chevron, activity],
             edges: complete
               ? [
                   { uuid: "in", edgeType: "flow", fromVertex: "input", toVertex: activity.uuid },

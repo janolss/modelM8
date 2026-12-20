@@ -248,7 +248,11 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
             .record(z.string(), uuid)
             .optional()
             .describe("Optional top-level title→symbolId map merged into proposal.reuseHints"),
-          modelId: uuid.optional().describe("Existing model to append to; otherwise creates new"),
+          modelId: uuid
+            .optional()
+            .describe(
+              "Existing model to append to; otherwise creates new. The process symbol already in the model is kept: a detail model shows its process once, in the top-left corner.",
+            ),
           permissionGroup: permissionGroupHeader,
           owner: uuid.optional(),
           group: uuid.optional(),

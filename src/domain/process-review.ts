@@ -264,6 +264,69 @@ function attachSide(
   return "bottom";
 }
 
+/** Top-left corner where a detail model shows the process symbol of the process it details. */
+const OWN_PROCESS_CORNER = 80;
+
+function inOwnProcessCorner(p: { x?: number; y?: number }): boolean {
+  return (p.x ?? 0) < OWN_PROCESS_CORNER && (p.y ?? 0) < OWN_PROCESS_CORNER;
+}
+
+/**
+ * A detail model shows the process it details exactly once, in the top-left corner. The symbol
+ * is clickable in the web UI that the models are read in: it tells the reader which process the
+ * flow belongs to and leads to it. A second placement of the same symbol says nothing new and
+ * makes the reader wonder which one to follow.
+ */
+export function ownProcessSymbolFindings(
+  processes: FlowStep[],
+  hasActivities: boolean,
+): ReviewFinding[] {
+  if (!hasActivities) return [];
+  const findings: ReviewFinding[] = [];
+  const bySymbol = new Map<string, FlowStep[]>();
+  for (const p of processes) {
+    const key = p.symbolId || `vertex:${p.vertexId ?? ""}`;
+    bySymbol.set(key, [...(bySymbol.get(key) ?? []), p]);
+  }
+  for (const placements of bySymbol.values()) {
+    if (placements.length < 2) continue;
+    const title = placements[0]?.title ?? "?";
+    findings.push({
+      id: "process-symbol-repeated",
+      severity: "error",
+      category: "methodology",
+      message: `Process symbol "${title}" is placed ${placements.length} times on the detail model; the model shows its process once, in the top-left corner.`,
+      suggestion:
+        "Keep the placement in the top-left corner and delete the others (delete_canvas_vertex). When adding to an existing model, apply_model_proposal reuses the process symbol that is already there.",
+      titles: [title],
+      vertexIds: compactIds(...placements.map((p) => p.vertexId)),
+    });
+  }
+  if (processes.length === 0) {
+    findings.push({
+      id: "process-symbol-missing",
+      severity: "error",
+      category: "methodology",
+      message:
+        "The detail model does not show the process it details: its process symbol belongs once in the top-left corner.",
+      suggestion:
+        "Place the process symbol at the top left (about x=20, y=20), reusing the symbol of the process on the overview.",
+    });
+  } else if (!processes.some(inOwnProcessCorner)) {
+    const first = processes[0];
+    findings.push({
+      id: "process-symbol-not-top-left",
+      severity: "error",
+      category: "layout",
+      message: `Process symbol "${first?.title ?? "?"}" is not in the top-left corner of the detail model (x=${Math.round(first?.x ?? 0)}, y=${Math.round(first?.y ?? 0)}).`,
+      suggestion: "Move it to the top left (about x=20, y=20), where the reader looks for it.",
+      titles: [first?.title ?? ""],
+      vertexIds: compactIds(first?.vertexId),
+    });
+  }
+  return findings;
+}
+
 export type ReviewLayoutMode = "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
 
 export function reviewProcessCanvas(args: {
@@ -459,6 +522,7 @@ export function reviewProcessCanvas(args: {
         });
       }
     }
+    findings.push(...ownProcessSymbolFindings(processes, activities.length > 0));
   } else {
     // Side-loop detection from BO spine midY (not average of all processes)
     const boMids = bos.map((b) => midY(b));

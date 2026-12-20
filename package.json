@@ -1,6 +1,6 @@
 {
   "name": "modelm8",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "modelM8 — methodology-driven MCP server for consuming and creating 2c8 process models",
   "type": "module",
   "main": "dist/index.js",
@@ -67,7 +67,7 @@
     "@types/pdf-parse": "^1.1.5",
     "rolldown": "^1.5.0",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.1"
   },
   "allowScripts": {

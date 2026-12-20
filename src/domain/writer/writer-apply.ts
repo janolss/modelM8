@@ -4,6 +4,7 @@ import { type ModelProposal, normalizeProposal } from "../proposals.js";
 import { groupSpineNodes } from "./canvas-geometry.js";
 import {
   BRANCH_BELOW_ACTIVITY_GAP,
+  type CachedCanvasVertex,
   MAP_LEFT_MARGIN,
   SPINE_START_X,
   Y_ACTIVITY,
@@ -12,6 +13,15 @@ import {
 } from "./constants.js";
 import { toApiObjectType } from "./object-type-map.js";
 import { WriterProcessMap } from "./writer-process-map.js";
+
+function vertexSymbolId(v: CachedCanvasVertex): string | undefined {
+  return typeof v.symbol === "string" ? v.symbol : v.symbol?.uuid;
+}
+
+function vertexObjectType(v: CachedCanvasVertex): string {
+  const type = v.objectType ?? (typeof v.symbol === "object" ? v.symbol?.objectType : undefined);
+  return (type ?? "").trim().toLowerCase();
+}
 
 /**
  * apply_model_proposal: a reviewed proposal written as a new model, rolled back on failure.
@@ -80,6 +90,8 @@ export abstract class WriterApply extends WriterProcessMap {
       symbolId: string;
       vertexId: string;
       kind?: string;
+      /** Already on the canvas before this apply; never an orphan of it. */
+      reused?: boolean;
     }> = [];
 
     if (!modelId) {
@@ -121,14 +133,15 @@ export abstract class WriterApply extends WriterProcessMap {
       }
       // Existing modelId: API has no transaction — surface partial progress for recovery.
       const msg = err instanceof Error ? err.message : String(err);
+      const added = placed.filter((p) => !p.reused);
       const progress =
-        placed.length > 0
-          ? ` Partial apply on existing model ${modelId}: ${placed.length} vertex/vertices already placed (${placed
+        added.length > 0
+          ? ` Partial apply on existing model ${modelId}: ${added.length} vertex/vertices already placed (${added
               .slice(0, 8)
               .map((p) => p.title)
               .join(
                 ", ",
-              )}${placed.length > 8 ? ", …" : ""}). Review canvas, delete orphans, or re-apply after fix — no automatic rollback.`
+              )}${added.length > 8 ? ", …" : ""}). Review canvas, delete orphans, or re-apply after fix — no automatic rollback.`
           : ` Apply failed on existing model ${modelId}; no vertices were recorded as placed. Inspect canvas before retry.`;
       throw new Error(`${msg}${progress}`, { cause: err });
     }
@@ -156,6 +169,8 @@ export abstract class WriterApply extends WriterProcessMap {
       symbolId: string;
       vertexId: string;
       kind?: string;
+      /** Already on the canvas before this apply; never an orphan of it. */
+      reused?: boolean;
     }>;
   }) {
     const proposal = args.proposal;
@@ -196,38 +211,52 @@ export abstract class WriterApply extends WriterProcessMap {
     const repoConfig = await this.getRepoConfig(args.repositoryId);
     const { distance } = this.layoutGaps(repoConfig);
 
-    // Process chevron (top-left)
+    // Process chevron (top-left). A detail model shows its process once: clickable in the web
+    // UI, it tells the reader which process the flow belongs to. Adding to an existing model
+    // keeps the chevron that is already there instead of placing the symbol a second time.
     const processTitle = proposal.processTitle ?? proposal.title;
     const processSize = this.sizeFor(repoConfig, "process");
-    const processSymbolId = await this.resolveOrCreateSymbol({
-      repositoryId: args.repositoryId,
-      languageId: args.languageId,
-      title: processTitle,
-      objectType: "process",
-      owner: args.owner,
-      group: args.group,
-      cache: symbolCache,
-      preferredSymbolId: proposal.reuseHints?.[processTitle],
-    });
-    const processVertex = await this.placeVertex({
-      repositoryId: args.repositoryId,
-      modelId,
-      symbolId: processSymbolId,
-      languageId: args.languageId,
-      title: processTitle,
-      objectType: "process",
-      x: 20,
-      y: 20,
-      width: processSize.width,
-      height: processSize.height,
-      reserved,
-    });
+    const canvasNow = await this.getCanvas(args.repositoryId, modelId, { force: true });
+    const vertices = canvasNow.vertices ?? [];
+    const processChevrons = vertices.filter((v) => vertexObjectType(v) === "process");
+    let existingChevron: CachedCanvasVertex | undefined =
+      processChevrons.find((v) => (v.x ?? 0) < 80 && (v.y ?? 0) < 80) ?? processChevrons[0];
+    let processSymbolId = existingChevron ? vertexSymbolId(existingChevron) : undefined;
+    if (!processSymbolId) {
+      processSymbolId = await this.resolveOrCreateSymbol({
+        repositoryId: args.repositoryId,
+        languageId: args.languageId,
+        title: processTitle,
+        objectType: "process",
+        owner: args.owner,
+        group: args.group,
+        cache: symbolCache,
+        preferredSymbolId: proposal.reuseHints?.[processTitle],
+      });
+      existingChevron = vertices.find((v) => vertexSymbolId(v) === processSymbolId);
+    }
+    const processVertex = existingChevron?.uuid
+      ? existingChevron
+      : await this.placeVertex({
+          repositoryId: args.repositoryId,
+          modelId,
+          symbolId: processSymbolId,
+          languageId: args.languageId,
+          title: processTitle,
+          objectType: "process",
+          x: 20,
+          y: 20,
+          width: processSize.width,
+          height: processSize.height,
+          reserved,
+        });
     placed.push({
       title: processTitle,
       objectType: "process",
       symbolId: processSymbolId,
       vertexId: String(processVertex.uuid),
       kind: "process",
+      ...(existingChevron?.uuid ? { reused: true } : {}),
     });
     results.push({ processChevron: processVertex });
 
