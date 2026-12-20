@@ -1071,7 +1071,12 @@ type LanguageCheck = {
   rule: NamingRule;
 };
 
-type LanguageDef = { names?: string[]; functionWords?: string[]; letters?: string };
+type LanguageDef = {
+  names?: string[];
+  functionWords?: string[];
+  letters?: string;
+  words?: string[];
+};
 
 function languageDefs(pack: MethodologyPack): Record<string, LanguageDef> {
   const rule = pack.rules["title-language"] as
@@ -1090,15 +1095,17 @@ export function resolveTitleLanguage(pack: MethodologyPack, language: string): s
 }
 
 /**
- * Which other language a title clearly belongs to ('sv' for 'Skapa offert och avtal'), when it
- * carries function words or letters of another language and none of the primary one. A title
- * without such markers (a product name, 'Account plan') is never reported.
+ * Which other language a title clearly belongs to ('sv' for 'Skapa offert och avtal'), and the
+ * words that tell. A word of another language's own vocabulary ('Manager', 'Review') tells
+ * wherever it stands, also in a title that is otherwise in the primary language; function words
+ * and letters tell only when the title carries none of the primary language. A title without
+ * such markers (a product name, 'Cinode CRM') is never reported.
  */
-export function foreignTitleLanguage(
+export function foreignTitleMarkers(
   pack: MethodologyPack,
   title: string,
   primary: string,
-): string | undefined {
+): { language: string; words: string[] } | undefined {
   const defs = languageDefs(pack);
   const own = defs[primary];
   if (!own) return undefined;
@@ -1106,6 +1113,11 @@ export function foreignTitleLanguage(
     .toLowerCase()
     .split(/[^\p{L}]+/u)
     .filter(Boolean);
+  for (const [key, def] of Object.entries(defs)) {
+    if (key === primary) continue;
+    const vocabulary = [...new Set(words.filter((w) => (def.words ?? []).includes(w)))];
+    if (vocabulary.length > 0) return { language: key, words: vocabulary };
+  }
   const markers = (def: LanguageDef) =>
     words.filter((w) => (def.functionWords ?? []).includes(w)).length +
     (def.letters
@@ -1113,9 +1125,18 @@ export function foreignTitleLanguage(
       : 0);
   if (markers(own) > 0) return undefined;
   for (const [key, def] of Object.entries(defs)) {
-    if (key !== primary && markers(def) > 0) return key;
+    if (key !== primary && markers(def) > 0) return { language: key, words: [] };
   }
   return undefined;
+}
+
+/** The language of {@link foreignTitleMarkers}, without the words. */
+export function foreignTitleLanguage(
+  pack: MethodologyPack,
+  title: string,
+  primary: string,
+): string | undefined {
+  return foreignTitleMarkers(pack, title, primary)?.language;
 }
 
 /** `title-language` checks for every title in a proposal. */
@@ -1133,13 +1154,14 @@ export function titleLanguageChecks(
     const key = `${t.objectType}|${t.title.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const other = foreignTitleLanguage(pack, t.title, primary);
+    const other = foreignTitleMarkers(pack, t.title, primary);
     if (other) {
+      const said = other.words.length ? ` (${other.words.join(", ")})` : "";
       out.push({
         title: t.title,
         objectType: t.objectType,
         pass: false,
-        hint: `Looks ${other}, the model is ${primary}. ${hint}`,
+        hint: `Looks ${other.language}${said}, the model is ${primary}. ${hint}`,
         rule: "title-language",
       });
     }

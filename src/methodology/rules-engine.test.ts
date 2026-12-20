@@ -377,6 +377,35 @@ describe("checkTitles", () => {
     ]);
   });
 
+  it("reports English business words in a Swedish model, also beside Swedish words", () => {
+    const titles = [
+      { title: "Account Manager", objectType: "role" },
+      { title: "Quality Manager", objectType: "role" },
+      { title: "Sales", objectType: "role" },
+      process("Genomföra management review"),
+      { title: "Signed Contract", objectType: "businessObject" },
+      { title: "Kundansvarig", objectType: "role" },
+      { title: "Cinode CRM", objectType: "application" },
+      { title: "Samla in eftermarknadsinformation", objectType: "activity" },
+      { title: "Logga in i KLASSA", objectType: "activity" },
+      { title: "Besluta via digital signering", objectType: "activity" },
+      { title: "Bedöma legal risk", objectType: "activity" },
+      process("Generera leads"),
+    ];
+    const language = checkTitles(pack, titles, "sv")
+      .filter((i) => i.rule === "title-language")
+      .map((i) => i.title);
+    expect(language).toEqual([
+      "Account Manager",
+      "Quality Manager",
+      "Sales",
+      "Genomföra management review",
+      "Signed Contract",
+    ]);
+    const hint = checkTitles(pack, [process("Genomföra management review")], "sv")[0]?.hint;
+    expect(hint).toContain("(management, review)");
+  });
+
   it("without a language checks only the pattern and the length", () => {
     expect(checkTitles(pack, [process("Lead Generation")])).toEqual([]);
     expect(

@@ -6,8 +6,9 @@ summary: >
 guidance:
   - "Translate the source's terms into the primary language; do not mix languages in one model."
   - "A proper name stays as written, also when it contains words of another language."
-  - "The check only reports a title when it carries clear markers of another language and none of the primary one; a name without function words is never reported."
-# Function words and letters that mark a language. Only words that do not exist in the other language.
+  - "The check reports a title when it carries function words or letters of another language and none of the primary one, or a word of the other language's own vocabulary (Manager, Sales, Review) wherever it stands; a name without such markers is never reported."
+# Function words and letters that mark a language, and words of its own vocabulary that mark it
+# also inside a title of the other language. Only words that do not exist in the other language.
 languages:
   sv:
     names: [sv, swe, svenska, swedish, sv-se]
@@ -15,5 +16,32 @@ languages:
     letters: "åäö"
   en:
     names: [en, eng, engelska, english, en-gb, en-us]
-    functionWords: [and, the, of, for, with, to, from, in, on, by, or, an, per, via, as, at]
+    # Not "in", "per" or "via": Swedish has them too ("Samla in", "per kund", "via e-post").
+    functionWords: [and, the, of, for, with, to, from, on, by, or, an, as, at]
     letters: ""
+    # Business words that a Swedish title does not contain. Not loanwords Swedish uses as they
+    # are (team, support, service, incident, problem, risk, plan, process, design, leads,
+    # legal, initial, presentation, generation).
+    words: [
+      manager, managers, management, sales, account, accounts, owner, owners, ownership,
+      review, reviews, reviewer, development, engagement, qualification, proposal,
+      proposals, submission, negotiate, negotiation, finalize, finalise, handover,
+      improvement, improvements, evaluation, requirement, requirements, interested, parties,
+      continuity, supplier, suppliers, vendor, vendors, performance, monitoring, measurement,
+      corrective, preventive, officer, head, chief, director, board, customer, customers,
+      request, requests, assessment, approval, approve, planning, training, purchasing,
+      purchase, procurement, invoice, invoices, invoicing, payment, payments, payroll,
+      recruitment, hiring, employee, employees, staff, personnel, delivery, deliveries, deliver,
+      report, reports, reporting, change, changes, document, documents, documentation,
+      template, templates, guideline, guidelines, handbook, audit, audits, auditor, internal,
+      external, business, finance, financial, sustainability, environmental, crisis,
+      emergency, quality, security, safety, health, privacy, contract, contracts, agreement,
+      agreements, quotation, pricing, cost, costs, estimate, solution, solutions, create,
+      manage, handle, perform, conduct, identify, define, prepare, update, develop, maintain,
+      measure, execute, implement, implementation, closing, signing, follow, ensure,
+      provide, receive, send, collect, analyse, analyze, analysis, schedule, scheduling,
+      communication, processes, services, incidents, problems, risks, opportunity,
+      opportunities, record, records, decision, decisions, meeting, meetings, action, actions,
+      task, tasks, goal, goals, objective, objectives, group, groups, managing, responsible,
+      acquisition, talent, over,
+    ]
