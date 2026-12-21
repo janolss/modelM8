@@ -14,8 +14,16 @@ function client(stored: Array<Record<string, unknown>>) {
   return {
     posted,
     client: {
-      async request(call: { method?: string; body?: Record<string, unknown> }) {
-        if (call.method !== "POST") return { data: stored };
+      async request(call: {
+        method?: string;
+        path: string;
+        pathParams?: Record<string, string>;
+        body?: Record<string, unknown>;
+      }) {
+        if (call.path.endsWith("/text-content")) {
+          return stored.find((e) => e.uuid === call.pathParams?.pluginDataId)?.textContent;
+        }
+        if (call.method !== "POST") return { data: stored.map(({ textContent, ...e }) => e) };
         posted.push(call.body as Record<string, unknown>);
         stored.push({ uuid: "new", ...call.body });
         return { uuid: "new" };
@@ -35,8 +43,14 @@ describe("the saved list of a document type", () => {
 
   it("is created once", async () => {
     const { client: fake, posted } = client([]);
-    expect(await createDocumentList(fake, args)).toEqual({ uuid: "new", reused: false });
-    expect(await createDocumentList(fake, args)).toEqual({ uuid: "new", reused: true });
+    expect(await createDocumentList(fake, args)).toEqual({
+      uuid: "new",
+      reused: false,
+    });
+    expect(await createDocumentList(fake, args)).toEqual({
+      uuid: "new",
+      reused: true,
+    });
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ key: "query", root: true });
   });

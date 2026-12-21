@@ -55,7 +55,7 @@ export function documentListContent(
   ].join("");
 }
 
-type PluginData = { uuid?: string; key?: string; textContent?: string };
+type PluginData = { uuid?: string; key?: string };
 
 /** Creates the list, unless a saved list of this document type is already there. */
 export async function createDocumentList(
@@ -75,10 +75,20 @@ export async function createDocumentList(
     query: { maxResults: 200 },
   });
   const wanted = `with-document-types&gt;${args.documentTypeId}&lt;`;
-  const existing = (Array.isArray(page) ? page : (page.data ?? [])).find(
-    (entry) => entry.key === "query" && entry.textContent?.includes(wanted),
-  );
-  if (existing) return { uuid: existing.uuid, reused: true };
+  // The list of entries does not carry their content; it is read entry by entry.
+  for (const entry of (Array.isArray(page) ? page : (page.data ?? [])).filter(
+    (entry) => entry.key === "query" && entry.uuid,
+  )) {
+    const text = await client.request<string>({
+      path: `${path}/{pluginDataId}/text-content`,
+      pathParams: { ...pathParams, pluginDataId: entry.uuid as string },
+      responseType: "text",
+      headers: { Accept: "*/*" },
+    });
+    if (typeof text === "string" && text.includes(wanted)) {
+      return { uuid: entry.uuid, reused: true };
+    }
+  }
   const made = await client.request<{ uuid?: string }>({
     method: "POST",
     path,
