@@ -26,20 +26,22 @@ export function documentListContent(
 ): string {
   const language = `${sortBy.uuid}|${sortBy.locale.slice(0, 2)}`;
   const element = (name: string, value: string) => `<${name}>${escapeXml(value)}</${name}>`;
+  // The form of the lists that 2c8 itself makes for a new repository.
   const query = [
     '<?xml version="1.0" encoding="UTF-8"?><query><sub-query',
-    ' query-type="se.conciliate.mt.store.MTDocumentQueryImpl"',
-    ' result-type="se.conciliate.extensions.store.MTDocument">',
+    ' query-type="se.conciliate.mt.store.MTDocumentSourceQueryImpl"',
+    ' result-type="se.conciliate.extensions.documents.Document">',
     "<contexts/>",
     element("select-all", "true"),
     element("select-unused", "false"),
-    element("with-document-types", documentTypeId),
     element("include-no-document-types", "false"),
     element("title-language", language),
-    element("sort-column", "TITLE"),
     element("ascending", "true"),
     element("sort-language", language),
     element("sort-locale", sortBy.locale.replace("_", "-")),
+    element("sources", "mt.documents"),
+    element("sort-by", "mt.title"),
+    `<document-filter filter-type="mt.filter.docTypes">${escapeXml(documentTypeId)}</document-filter>`,
     "</sub-query></query>",
   ].join("");
   const names = Object.entries(titles)
@@ -48,11 +50,23 @@ export function documentListContent(
   return [
     '<?xml version="1.0" encoding="UTF-8"?><entity><annotated>',
     '<field-value name="columnIdFilter" value="title"/>',
-    '<field-value name="sortColumn"/>',
     `<field-value name="queryXML" value="${escapeXml(query)}"/>`,
     `<field-value name="uuid" value="${randomUUID()}"/>`,
     `</annotated><custom><titles>${names}</titles></custom></entity>`,
   ].join("");
+}
+
+/** Whether a stored list selects the documents of the type, in the form 2c8 or JAIne wrote it. */
+function selectsType(stored: string, documentTypeId: string): boolean {
+  const text = stored
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#34;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">");
+  return (
+    text.includes(`mt.filter.docTypes">${documentTypeId}<`) ||
+    text.includes(`<with-document-types>${documentTypeId}<`)
+  );
 }
 
 type PluginData = { uuid?: string; key?: string };
@@ -74,7 +88,6 @@ export async function createDocumentList(
     pathParams,
     query: { maxResults: 200 },
   });
-  const wanted = `with-document-types&gt;${args.documentTypeId}&lt;`;
   // The list of entries does not carry their content; it is read entry by entry.
   for (const entry of (Array.isArray(page) ? page : (page.data ?? [])).filter(
     (entry) => entry.key === "query" && entry.uuid,
@@ -85,7 +98,7 @@ export async function createDocumentList(
       responseType: "text",
       headers: { Accept: "*/*" },
     });
-    if (typeof text === "string" && text.includes(wanted)) {
+    if (typeof text === "string" && selectsType(text, args.documentTypeId)) {
       return { uuid: entry.uuid, reused: true };
     }
   }

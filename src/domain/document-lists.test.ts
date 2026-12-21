@@ -35,10 +35,19 @@ function client(stored: Array<Record<string, unknown>>) {
 describe("the saved list of a document type", () => {
   it("selects only the documents of the type, sorted by title", () => {
     const content = documentListContent("type-1", args.titles, args.sortBy);
-    expect(content).toContain("with-document-types&gt;type-1&lt;/with-document-types");
+    expect(content).toContain("mt.filter.docTypes&#34;&gt;type-1&lt;/document-filter");
+    expect(content).toContain("sort-by&gt;mt.title&lt;");
     expect(content).toContain("include-no-document-types&gt;false&lt;");
     expect(content).toContain("sort-locale&gt;sv-SE&lt;");
     expect(content).toContain('<title language="en" value="Work instructions"/>');
+  });
+
+  it("reuses a list that 2c8 made itself", async () => {
+    const own =
+      '<entity><annotated><field-value name="queryXML" value="&lt;sub-query&gt;&lt;document-filter filter-type=&quot;mt.filter.docTypes&quot;&gt;type-1&lt;/document-filter&gt;&lt;/sub-query&gt;"/></annotated></entity>';
+    const { client: fake, posted } = client([{ uuid: "default", key: "query", textContent: own }]);
+    expect(await createDocumentList(fake, args)).toEqual({ uuid: "default", reused: true });
+    expect(posted).toHaveLength(0);
   });
 
   it("is created once", async () => {
