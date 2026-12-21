@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `title-verb-form` accepts Swedish compound infinitives that do not end in -a, such as `utse`, `förse`, `uppge`, `genomgå`, `bistå` and `föreslå`. They were reported as nouns, so a correct title could not be written.
+
 ## [6.0.0] - 2026-12-20
 
 ### Breaking
