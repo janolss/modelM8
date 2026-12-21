@@ -4,9 +4,15 @@ summary: >
   that cannot be judged is never reported. The rules are about word shape, not a list of verbs.
 languages:
   sv:
-    # An infinitive ends in -a ('hantera', 'göra', 'ta'), except for this small closed group.
+    # An infinitive ends in -a ('hantera', 'göra', 'ta'), except for this small closed group
+    # and its compounds with a prefix ('utse', 'uppge', 'genomgå'). The whole word is matched.
     infinitiveEnding: a
-    shortInfinitives: [se, ge, bo, gå, stå, slå, få, nå, bli, tro, sy, le, dö, ske, be, må]
+    shortInfinitives: [se, ge, bo, gå, stå, slå, få, nå, bli, tro, sy, le, dö, ske, be, må,
+      anse, avse, förse, förutse, inse, överse, tillse, utse,
+      ange, avge, medge, tillge, uppge, utge, överge,
+      avgå, begå, föregå, genomgå, ingå, pågå, undgå, uppgå, utgå, övergå,
+      avstå, bestå, bistå, förstå, uppstå,
+      avslå, fastslå, föreslå, uppnå, förnå, förmå]
     # Any other first word that does not end in -a is an imperative ('Följ upp', 'Godkänn') or a noun.
     otherIsNotInfinitive: true
     # Endings that almost always make a noun. -ing covers -ning and -ering ('handläggning', 'hantering').
