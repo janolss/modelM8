@@ -54,6 +54,7 @@ const BASE_TOOLS: Record<Activity, string[]> = {
     "verify_document_links",
     "create_document_root",
     "create_document_type",
+    "create_document_list",
     "list_document_roots",
     "list_document_types",
     "list_description_types",
