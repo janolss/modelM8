@@ -1265,6 +1265,33 @@ export function checkTitles(
   return out;
 }
 
+/**
+ * For a title that starts with another form of a verb, such as the imperative 'Genomför': the
+ * infinitive to write instead, where the language makes it by adding the ending.
+ */
+function infinitiveHint(
+  pack: MethodologyPack,
+  title: string,
+  language: string,
+): string | undefined {
+  const key = resolveTitleLanguage(pack, language);
+  const defs = (
+    pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined
+  )?.languages;
+  const def = key ? defs?.[key] : undefined;
+  const ending = def?.infinitiveEnding;
+  const word = plainTitle(title)
+    .replace(/^[\d.\s)\-–]+/u, "")
+    .split(/[^\p{L}]+/u)
+    .find(Boolean);
+  if (!ending || !word || word.length < 2 || /[aeiouyåäö]$/iu.test(word)) return undefined;
+  const lower = word.toLowerCase();
+  if ((def?.nounEndings ?? []).some((e) => lower.length > e.length + 1 && lower.endsWith(e))) {
+    return undefined;
+  }
+  return `'${word}' is not the infinitive (it reads as the imperative). Write '${word}${ending}' and keep the rest of the title.`;
+}
+
 /** `title-verb-form` checks for process and activity titles; other object types are skipped. */
 export function titleFormChecks(
   pack: MethodologyPack,
@@ -1284,7 +1311,7 @@ export function titleFormChecks(
         title: t.title,
         objectType: t.objectType,
         pass: false,
-        hint,
+        hint: infinitiveHint(pack, t.title, language) ?? hint,
         rule: "title-verb-form",
       });
     }

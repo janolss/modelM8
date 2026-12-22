@@ -12,6 +12,7 @@ import {
   isCompoundPerformerTitle,
   isJointName,
   isPlaceholderPerformer,
+  titleFormChecks,
 } from "./rules-engine.js";
 
 describe("rules-engine naming", () => {
@@ -411,5 +412,19 @@ describe("checkTitles", () => {
     expect(
       checkTitles(pack, [process("Ta fram och skicka offert till kund")]).map((i) => i.rule),
     ).toEqual(["title-length"]);
+  });
+});
+
+describe("the hint for a verb in the imperative", () => {
+  const hintFor = (title: string) =>
+    titleFormChecks(loadMethodologyPack(), [{ title, objectType: "activity" }], "sv")[0]?.hint;
+
+  it("gives the infinitive to write", () => {
+    expect(hintFor("Genomför workshop")).toContain("Write 'Genomföra'");
+    expect(hintFor("Håll workshop")).toContain("Write 'Hålla'");
+  });
+
+  it("keeps the general hint for a noun", () => {
+    expect(hintFor("Uppföljning av resultat")).not.toContain("imperative");
   });
 });
