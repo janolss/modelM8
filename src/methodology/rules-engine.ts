@@ -254,7 +254,7 @@ export function titleLengthIssue(
 }
 
 const BO_VALUE_HINT =
-  "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y').";
+  "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y'). Another inflection of the same verb is still the echo ('Bekräftat' and 'Bekräftade' both echo 'Bekräfta'): name the result as a noun instead, such as a plan, report, decision, list, basis or requirement set ('Testresultat' after 'Testa', 'Behovsunderlag' after 'Bekräfta behov').";
 
 /** Strip soft hyphens / ¬ for comparison. */
 function plainTitle(title: string): string {
