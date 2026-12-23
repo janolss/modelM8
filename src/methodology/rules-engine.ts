@@ -101,6 +101,11 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
   const objectTypeId = def?.id;
   const hint = pattern?.hint ?? def?.naming;
 
+  // A document is called what it is called: no naming rule asks for another name.
+  if (objectTypeId && DOCUMENT_TYPE_IDS.has(objectTypeId)) {
+    return { pass: title.trim().length > 0, hint, objectTypeId };
+  }
+
   if (objectTypeId && PERFORMER_TYPE_IDS.has(objectTypeId) && isPlaceholderPerformer(title)) {
     return {
       pass: false,
@@ -118,7 +123,7 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
     };
   }
 
-  // One symbol, one name: systems and documents follow the same rule as roles.
+  // One symbol, one name: systems follow the same rule as roles.
   if (objectTypeId && ONE_NAME_TYPE_IDS.has(objectTypeId) && isJointName(title)) {
     return {
       pass: false,
@@ -179,10 +184,11 @@ export function compiledPattern(source: string): RegExp | null {
   return re;
 }
 
-const ONE_NAME_TYPE_IDS = new Set(["application", "core_document", "mt_document"]);
+const DOCUMENT_TYPE_IDS = new Set(["core_document", "mt_document"]);
+const ONE_NAME_TYPE_IDS = new Set(["application"]);
 
 const JOINT_NAME_HINT =
-  "One symbol, one name: 'A och B', 'A / B' or 'A, B' in one title makes two symbols in one. Use one symbol per system or document and list them separately (the 'used by' list takes several).";
+  "One symbol, one name: 'A och B', 'A / B' or 'A, B' in one title makes two symbols in one. Use one symbol per system and list them separately (the 'used by' list takes several).";
 
 const DOCUMENT_AS_APPLICATION_HINT =
   "This is a document, not a system. A template, form or checklist is a document symbol below the activity (is used by); a policy, guideline or procedure is a document symbol above it (controls).";
@@ -1231,7 +1237,10 @@ export function checkTitles(
       out.push(issue);
     }
   };
-  for (const t of titles) {
+  const named = titles.filter(
+    (t) => !DOCUMENT_TYPE_IDS.has(findObjectType(pack, t.objectType)?.id ?? ""),
+  );
+  for (const t of named) {
     const naming = checkNaming(pack, t.objectType, t.title);
     if (!naming.pass) {
       add({
@@ -1256,8 +1265,8 @@ export function checkTitles(
   }
   if (language) {
     for (const c of [
-      ...titleFormChecks(pack, titles, language),
-      ...titleLanguageChecks(pack, titles, language),
+      ...titleFormChecks(pack, named, language),
+      ...titleLanguageChecks(pack, named, language),
     ]) {
       add({ title: c.title, objectType: c.objectType, rule: c.rule, hint: c.hint });
     }

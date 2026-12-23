@@ -108,6 +108,17 @@ describe("method checks that used to live in the calling tool", () => {
     expect(checkNaming(pack, "application", "Cinode CRM").pass).toBe(true);
   });
 
+  it("leaves the name of a document as it is", () => {
+    for (const title of [
+      "Mall Verifiering och valideringsplan",
+      "Rutin för inköp / upphandling",
+      "Anvisning för klassificering och kvalificering av medicintekniska produkter (MDR)",
+    ]) {
+      expect(checkNaming(pack, "core_document", title).pass, title).toBe(true);
+      expect(checkTitles(pack, [{ title, objectType: "core_document" }], "sv")).toEqual([]);
+    }
+  });
+
   it("flags a document filed as an application", () => {
     const c = checkNaming(pack, "application", "Offer template");
     expect(c.pass).toBe(false);

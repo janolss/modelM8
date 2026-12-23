@@ -60,7 +60,8 @@ rules:
     severity: warning
     description: >
       One symbol, one name. 'A och B', 'A and B', 'A / B' or 'A, B' in one title makes two symbols in
-      one. This applies to roles, positions, organisations, applications and documents alike. A
+      one. This applies to roles, positions, organisations and applications alike. A document is
+      called what it is called, also when its name holds 'and' or a slash. A
       coordinated compound is one name ('Hälso- och sjukvårdschef', 'Health and Safety Manager').
       'A / B' in a source is two actors, each named as the source writes it (splitting is not
       renaming); one title only when the source says it is one position. Never drop the performer.
