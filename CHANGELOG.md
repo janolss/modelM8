@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `create_document_list` creates the saved list of the documents of one document type (such as Mallar), as plugin data in the form the 2c8 UI stores lists. An existing list of the type is reused.
+
 ### Fixed
 
 - `title-verb-form` accepts Swedish compound infinitives that do not end in -a, such as `utse`, `förse`, `uppge`, `genomgå`, `bistå` and `föreslå`. They were reported as nouns, so a correct title could not be written.

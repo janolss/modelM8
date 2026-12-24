@@ -101,6 +101,11 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
   const objectTypeId = def?.id;
   const hint = pattern?.hint ?? def?.naming;
 
+  // A document is called what it is called: no naming rule asks for another name.
+  if (objectTypeId && DOCUMENT_TYPE_IDS.has(objectTypeId)) {
+    return { pass: title.trim().length > 0, hint, objectTypeId };
+  }
+
   if (objectTypeId && PERFORMER_TYPE_IDS.has(objectTypeId) && isPlaceholderPerformer(title)) {
     return {
       pass: false,
@@ -118,7 +123,7 @@ export function checkNaming(pack: MethodologyPack, objectType: string, title: st
     };
   }
 
-  // One symbol, one name: systems and documents follow the same rule as roles.
+  // One symbol, one name: systems follow the same rule as roles.
   if (objectTypeId && ONE_NAME_TYPE_IDS.has(objectTypeId) && isJointName(title)) {
     return {
       pass: false,
@@ -179,10 +184,11 @@ export function compiledPattern(source: string): RegExp | null {
   return re;
 }
 
-const ONE_NAME_TYPE_IDS = new Set(["application", "core_document", "mt_document"]);
+const DOCUMENT_TYPE_IDS = new Set(["core_document", "mt_document"]);
+const ONE_NAME_TYPE_IDS = new Set(["application"]);
 
 const JOINT_NAME_HINT =
-  "One symbol, one name: 'A och B', 'A / B' or 'A, B' in one title makes two symbols in one. Use one symbol per system or document and list them separately (the 'used by' list takes several).";
+  "One symbol, one name: 'A och B', 'A / B' or 'A, B' in one title makes two symbols in one. Use one symbol per system and list them separately (the 'used by' list takes several).";
 
 const DOCUMENT_AS_APPLICATION_HINT =
   "This is a document, not a system. A template, form or checklist is a document symbol below the activity (is used by); a policy, guideline or procedure is a document symbol above it (controls).";
@@ -254,7 +260,7 @@ export function titleLengthIssue(
 }
 
 const BO_VALUE_HINT =
-  "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y').";
+  "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y'). Another inflection of the same verb is still the echo ('Bekräftat' and 'Bekräftade' both echo 'Bekräfta'): name the result as a noun instead, such as a plan, report, decision, list, basis or requirement set ('Testresultat' after 'Testa', 'Behovsunderlag' after 'Bekräfta behov').";
 
 /** Strip soft hyphens / ¬ for comparison. */
 function plainTitle(title: string): string {
@@ -1231,7 +1237,10 @@ export function checkTitles(
       out.push(issue);
     }
   };
-  for (const t of titles) {
+  const named = titles.filter(
+    (t) => !DOCUMENT_TYPE_IDS.has(findObjectType(pack, t.objectType)?.id ?? ""),
+  );
+  for (const t of named) {
     const naming = checkNaming(pack, t.objectType, t.title);
     if (!naming.pass) {
       add({
@@ -1256,13 +1265,40 @@ export function checkTitles(
   }
   if (language) {
     for (const c of [
-      ...titleFormChecks(pack, titles, language),
-      ...titleLanguageChecks(pack, titles, language),
+      ...titleFormChecks(pack, named, language),
+      ...titleLanguageChecks(pack, named, language),
     ]) {
       add({ title: c.title, objectType: c.objectType, rule: c.rule, hint: c.hint });
     }
   }
   return out;
+}
+
+/**
+ * For a title that starts with another form of a verb, such as the imperative 'Genomför': the
+ * infinitive to write instead, where the language makes it by adding the ending.
+ */
+function infinitiveHint(
+  pack: MethodologyPack,
+  title: string,
+  language: string,
+): string | undefined {
+  const key = resolveTitleLanguage(pack, language);
+  const defs = (
+    pack.rules["title-form"] as { languages?: Record<string, TitleFormDef> } | undefined
+  )?.languages;
+  const def = key ? defs?.[key] : undefined;
+  const ending = def?.infinitiveEnding;
+  const word = plainTitle(title)
+    .replace(/^[\d.\s)\-–]+/u, "")
+    .split(/[^\p{L}]+/u)
+    .find(Boolean);
+  if (!ending || !word || word.length < 2 || /[aeiouyåäö]$/iu.test(word)) return undefined;
+  const lower = word.toLowerCase();
+  if ((def?.nounEndings ?? []).some((e) => lower.length > e.length + 1 && lower.endsWith(e))) {
+    return undefined;
+  }
+  return `'${word}' is not the infinitive (it reads as the imperative). Write '${word}${ending}' and keep the rest of the title.`;
 }
 
 /** `title-verb-form` checks for process and activity titles; other object types are skipped. */
@@ -1284,7 +1320,7 @@ export function titleFormChecks(
         title: t.title,
         objectType: t.objectType,
         pass: false,
-        hint,
+        hint: infinitiveHint(pack, t.title, language) ?? hint,
         rule: "title-verb-form",
       });
     }

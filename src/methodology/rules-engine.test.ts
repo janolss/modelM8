@@ -12,6 +12,7 @@ import {
   isCompoundPerformerTitle,
   isJointName,
   isPlaceholderPerformer,
+  titleFormChecks,
 } from "./rules-engine.js";
 
 describe("rules-engine naming", () => {
@@ -105,6 +106,17 @@ describe("method checks that used to live in the calling tool", () => {
     expect(checkNaming(pack, "application", "CRM och ERP").rule).toBe("joint-name");
     expect(checkNaming(pack, "application", "Offertmall och prislista").pass).toBe(false);
     expect(checkNaming(pack, "application", "Cinode CRM").pass).toBe(true);
+  });
+
+  it("leaves the name of a document as it is", () => {
+    for (const title of [
+      "Mall Verifiering och valideringsplan",
+      "Rutin för inköp / upphandling",
+      "Anvisning för klassificering och kvalificering av medicintekniska produkter (MDR)",
+    ]) {
+      expect(checkNaming(pack, "core_document", title).pass, title).toBe(true);
+      expect(checkTitles(pack, [{ title, objectType: "core_document" }], "sv")).toEqual([]);
+    }
   });
 
   it("flags a document filed as an application", () => {
@@ -411,5 +423,19 @@ describe("checkTitles", () => {
     expect(
       checkTitles(pack, [process("Ta fram och skicka offert till kund")]).map((i) => i.rule),
     ).toEqual(["title-length"]);
+  });
+});
+
+describe("the hint for a verb in the imperative", () => {
+  const hintFor = (title: string) =>
+    titleFormChecks(loadMethodologyPack(), [{ title, objectType: "activity" }], "sv")[0]?.hint;
+
+  it("gives the infinitive to write", () => {
+    expect(hintFor("Genomför workshop")).toContain("Write 'Genomföra'");
+    expect(hintFor("Håll workshop")).toContain("Write 'Hålla'");
+  });
+
+  it("keeps the general hint for a noun", () => {
+    expect(hintFor("Uppföljning av resultat")).not.toContain("imperative");
   });
 });

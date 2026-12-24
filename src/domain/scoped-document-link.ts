@@ -1,5 +1,8 @@
 import { USAGE_SCAN_BUDGET } from "./process-reader.js";
-/** Attach existing documents only when a symbol belongs exclusively to the approved model. */
+/**
+ * Attach existing documents only when a symbol belongs exclusively to the approved model, or
+ * is a process symbol placed in it (process symbols also appear in the maps that lead to them).
+ */
 export async function linkDocumentsToExclusiveModelSymbol(
   reader: {
     findSymbolUsage(args: {
@@ -28,7 +31,14 @@ export async function linkDocumentsToExclusiveModelSymbol(
       "Cannot establish all model usages of the symbol. No document link was changed.",
     );
   }
-  if (usage.usages.length !== 1 || usage.usages[0]?.modelId !== args.modelId) {
+  const usages = usage.usages as Array<{ modelId?: string; placedAs?: { objectType?: string } }>;
+  // A process symbol is also placed in the maps that lead to it, so it is never exclusive;
+  // it is the approved model's own when it is placed there and everywhere as a process.
+  const navigation =
+    usages.some((u) => u.modelId === args.modelId) &&
+    usages.every((u) => String(u.placedAs?.objectType).toUpperCase() === "PROCESS");
+  const exclusive = usages.length === 1 && usages[0]?.modelId === args.modelId;
+  if (!navigation && !exclusive) {
     throw new Error(
       "The symbol is not exclusive to the approved model. No document link was changed.",
     );

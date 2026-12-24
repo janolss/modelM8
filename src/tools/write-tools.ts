@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
 import { addDefaultContent } from "../domain/default-content.js";
+import { createDocumentList } from "../domain/document-lists.js";
 import { buildAbsoluteDocumentBody } from "../domain/document-paths.js";
 import { NOTHING_WRITTEN, runImsDocumentSmoke } from "../domain/ims-document-smoke.js";
 import { completeRepository, listLanguages } from "../domain/repository-setup.js";
@@ -421,6 +422,30 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
         }
         return ctx.duplicates.mergeDuplicateDocuments(args, writer);
       }),
+  );
+
+  server.registerTool(
+    "create_document_list",
+    {
+      description:
+        "Create the saved list of the documents of one document type (such as Mallar) in the 2c8 UI. Reuses a list that already selects the type. titles holds the name of the list per languageId.",
+      inputSchema: {
+        repositoryId,
+        documentTypeId: uuid,
+        titles: z.record(z.string(), z.string().min(1)),
+        languageId: languageId.describe("The language the list is sorted by"),
+        locale: z.string().min(2).describe("The locale of that language, such as sv_SE"),
+      },
+    },
+    async (args) =>
+      runMutatingTool(ctx, args.repositoryId, () =>
+        createDocumentList(ctx.client, {
+          repositoryId: args.repositoryId,
+          documentTypeId: args.documentTypeId,
+          titles: args.titles,
+          sortBy: { uuid: args.languageId, locale: args.locale },
+        }),
+      ),
   );
 
   server.registerTool(

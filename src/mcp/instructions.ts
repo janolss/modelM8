@@ -318,7 +318,7 @@ export const INSTRUCTION_BLOCKS: InstructionBlock[] = [
   {
     id: "workflow-top-map",
     activities: ["overview"],
-    text: `- L0 (which band: get_methodology main-process-map): create_process_map({ layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds } }) — coreDetail = linear shared-BO spine; coreProcessIds = peer L1 on core band without FLOW; ledning/stöd = band ids without FLOW. Peers without shared BO → coreProcessIds (L0) or peerRows L1. Append bands: create_process_map({ modelId: L0, layout: { mode: "threeBand", coreProcessIds / supportProcessIds } }) without chain. → get_navigation_tree → review
+    text: `- L0 (get_methodology main-process-map: name, general model, core flow or grouping, support areas, bands): first create_process_model modelType general, then create_process_map with its modelId: create_process_map({ layout: { mode: "threeBand", coreDetailModelIds, coreProcessIds, managementProcessIds, supportProcessIds } }) — coreDetail = linear shared-BO spine; coreProcessIds = peer L1 on core band without FLOW; ledning/stöd = band ids without FLOW. Peers without shared BO → coreProcessIds (L0) or peerRows L1. Append bands: create_process_map({ modelId: L0, layout: { mode: "threeBand", coreProcessIds / supportProcessIds } }) without chain. → get_navigation_tree → review
 `,
   },
   {

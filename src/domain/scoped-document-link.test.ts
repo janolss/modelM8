@@ -18,6 +18,37 @@ describe("linkDocumentsToExclusiveModelSymbol", () => {
     expect(reader.findSymbolUsage).toHaveBeenCalledOnce();
   });
 
+  it("links a process symbol that the maps also show", async () => {
+    const as = (objectType: string) => ({ objectType });
+    const reader = {
+      findSymbolUsage: vi.fn().mockResolvedValue({
+        modelScanComplete: true,
+        usages: [
+          { modelId: "pilot", placedAs: as("PROCESS") },
+          { modelId: "map", placedAs: as("process") },
+        ],
+      }),
+    };
+    const documents = { linkDocumentsToSymbol: vi.fn().mockResolvedValue({ ok: true }) };
+    await linkDocumentsToExclusiveModelSymbol(reader, documents, args);
+    expect(documents.linkDocumentsToSymbol).toHaveBeenCalledOnce();
+  });
+
+  it("does not link an activity placed in another model too", async () => {
+    const as = (objectType: string) => ({ objectType });
+    const reader = {
+      findSymbolUsage: vi.fn().mockResolvedValue({
+        modelScanComplete: true,
+        usages: [
+          { modelId: "pilot", placedAs: as("ACTIVITY") },
+          { modelId: "other", placedAs: as("ACTIVITY") },
+        ],
+      }),
+    };
+    const documents = { linkDocumentsToSymbol: vi.fn() };
+    await expect(linkDocumentsToExclusiveModelSymbol(reader, documents, args)).rejects.toThrow();
+  });
+
   it.each([
     { modelScanComplete: false, usages: [{ modelId: "pilot" }] },
     { modelScanComplete: true, usages: [{ modelId: "pilot" }, { modelId: "other" }] },

@@ -5,8 +5,8 @@ title:
 summary: >
   The main process map is the top level: management, core and support processes and how they
   relate, readable by the whole organisation. Each process is broken down to a lower level.
-  It has no activities. Build it with create_process_map layout.mode "threeBand" after the
-  detail models exist.
+  It has no activities. It is always called "Huvudprocesskarta" (in the repository's language),
+  is a model of type general, and is built after the models under it exist.
 source: >
   2c8 Help center, "Huvudprocesskarta" (https://support.2c8.com/hc/sv/articles/20825108975773-Huvudprocesskarta).
   The definitions and the examples come from the article. The placement rule and the core chain
@@ -38,6 +38,28 @@ bands:
       core processes work well and efficiently.
     examples: HR, arbetsmiljö, IT, ekonomi
     createWith: supportProcessIds (no FLOW)
+form:
+  coreFlow: >
+    Prefer a core flow. When the sources carry what one core process hands over to the next,
+    the core processes stand left to right with a business object between each pair, one before
+    the first (what starts the chain) and one after the last (what the receiver gets), joined
+    by FLOW. Review it with overviewKind "flow" and layoutMode "threeBand"; no detailModelIds
+    are needed for a main process map.
+  grouped: >
+    When the sources give no clear business objects, do not invent them: build a grouped
+    overview without business objects and FLOW, and still place the core processes left to
+    right in flow order, so that whoever continues the work can add the handovers. Review it
+    with overviewKind "grouping".
+supportAreas: >
+  Support processes are grouped into areas by what they support (for example purchasing, work
+  environment or finance). Each area has its own symbol in the third band, broken down to a
+  level 1 model of its own that holds the area's processes (at most about 15). Never gather all
+  support under one symbol. A support process that belongs to no area has its own symbol in
+  the third band, broken down directly to its model.
+build: >
+  Create the model with create_process_model modelType "general". Give every box a symbol of
+  its own (create_symbol forceCreate, reuse_symbol), never the symbol of a process inside the
+  model below it, and break it down to that model with link_breakdown.
 pdca: >
   Management plans, checks and acts (Plan, Check, Act). Core and support processes do (Do).
 coreChain: >
@@ -56,10 +78,6 @@ placement:
   - Otherwise, with an internal receiver, it is support.
   - When the sources do not settle it, say so and ask; do not guess.
 notes:
-  - >
-    The main process map is a flow map when its core processes hand over business objects, and
-    a grouped overview when they do not. Decide which (get_methodology overview-kinds) before
-    building it and review it with overviewKind.
   - >
     The article divides management into planning and following up. Both may be placed in the
     management band when the source supports the division; threeBand has one management band, so

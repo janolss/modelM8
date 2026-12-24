@@ -53,7 +53,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": false,
-      "tools": 131,
+      "tools": 132,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -65,7 +65,7 @@
       "allowWrites": true,
       "allowDeletes": false,
       "allowRepositoryDelete": true,
-      "tools": 131,
+      "tools": 132,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -77,7 +77,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": false,
-      "tools": 140,
+      "tools": 141,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -98,7 +98,7 @@
       "allowWrites": true,
       "allowDeletes": true,
       "allowRepositoryDelete": true,
-      "tools": 141,
+      "tools": 142,
       "removals": [
         "delete_breakdown",
         "delete_canvas_edge",
@@ -123,10 +123,10 @@
   "rules": 15,
   "objectTypes": 19,
   "modelTypes": 14,
-  "registeredTools": 141,
+  "registeredTools": 142,
   "internalOperations": 109,
   "staticMatches": 108,
-  "callSites": 181,
+  "callSites": 183,
   "methods": {
     "GET": 53,
     "POST": 26,
