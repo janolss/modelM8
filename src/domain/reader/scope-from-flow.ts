@@ -50,9 +50,15 @@ export function scopeFromFlow(
   const primaryX = sortedTerminals[0]?.x ?? 0;
   const processOutputs = sortedTerminals.filter((bo) => Math.abs((bo.x ?? 0) - primaryX) < 40);
   const secondaryOutputs = sortedTerminals.filter((bo) => Math.abs((bo.x ?? 0) - primaryX) >= 40);
-  const processChevron = steps.find(
-    (s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)) && (s.x ?? 999) < 100,
-  );
+  // A model that holds processes and no activities is an overview: its boxes are the processes
+  // inside it, and none of them stands for the model itself. Taking one as the model's own
+  // symbol would turn the breakdown tree upside down.
+  const overview =
+    !steps.some((s) => ACTIVITY_TYPES.has(normType(s.objectType))) &&
+    steps.some((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)));
+  const processChevron = overview
+    ? undefined
+    : steps.find((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)) && (s.x ?? 999) < 100);
   const processTitle = processChevron?.title ?? flow.modelTitle ?? "Okänd process";
   return {
     modelId,

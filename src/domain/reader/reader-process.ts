@@ -251,7 +251,16 @@ export abstract class ReaderProcess extends ReaderProcessMap {
           : "unknown";
 
     const grouping = args.overviewKind === "grouping" && modelKind === "process-map";
-    const layoutMode = grouping ? "threeBand" : (args.layoutMode ?? "auto");
+    // A main process map is a general model. Its core flow hands over between areas, whose own
+    // models are grouped: there is no detail scope to compare it with. Management and support
+    // stand in their bands without FLOW.
+    const mainMap = String((loaded.model as Record<string, unknown>)?.modelType ?? "")
+      .toUpperCase()
+      .startsWith("GENERAL");
+    const layoutMode =
+      grouping || (mainMap && args.overviewKind === "flow")
+        ? "threeBand"
+        : (args.layoutMode ?? "auto");
     const base = reviewProcessCanvas({
       steps: flow.steps,
       canvas,
@@ -270,7 +279,7 @@ export abstract class ReaderProcess extends ReaderProcessMap {
           "Choose overviewKind flow with detailModelIds for handovers or grouping without BO and FLOW.",
       });
     }
-    if (args.overviewKind === "flow" && !args.detailModelIds?.length) {
+    if (args.overviewKind === "flow" && !args.detailModelIds?.length && !mainMap) {
       scopeFindings.push({
         id: "flow-details-missing",
         severity: "error",
