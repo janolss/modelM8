@@ -21,6 +21,8 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
     modelId: string;
     /** When true, treat multi-row processes with own I/O as peer tracks (not sideLoops). */
     peerRows?: boolean;
+    /** A flow map drawn from handovers: compare each process with its own detail by title. */
+    handovers?: boolean;
     /**
      * Optional detail model UUIDs (same order as main-chain processes left→right)
      * to verify overview I/O against detail scopes.
@@ -197,7 +199,61 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
       // A one-sided FLOW connection still requires validation.
       const linked = mainProcesses.filter((p) => p.inputs?.length || p.outputs?.length);
       const scoped = linked.length && !inferPeerRows ? linked : mainProcesses;
-      if (inferPeerRows) {
+      if (args.handovers) {
+        const details = await mapWithConcurrency(
+          detailModelIds,
+          USAGE_SCAN_CONCURRENCY,
+          async (modelId) => ({
+            modelId,
+            scope: await this.getDetailProcessScope({
+              repositoryId: args.repositoryId,
+              modelId,
+            }),
+          }),
+        );
+        for (const p of processes) {
+          if (isCornerIcon(p)) continue;
+          const detail = details.find(
+            (d) =>
+              (p.symbolId && d.scope.processSymbolId === p.symbolId) ||
+              this.normTitle(d.scope.processTitle) === this.normTitle(p.title ?? ""),
+          );
+          if (!detail) {
+            scopeViolations.push(`"${p.title}" has no detail model among detailModelIds.`);
+            continue;
+          }
+          const titles = (items: typeof p.inputs) =>
+            (items ?? [])
+              .filter((x) => BUSINESS_OBJECT_TYPES.has(normType(x.objectType)))
+              .map((x) => x.title ?? "");
+          const inputs = titles(p.inputs);
+          const outputs = titles(p.outputs);
+          if (inputs.length || outputs.length) {
+            if (!inputs.length || !outputs.length) {
+              scopeViolations.push(`"${p.title}" takes part in the flow on one side only.`);
+            }
+            const takes = new Set(detail.scope.inputs.map((x) => this.normTitle(x.title)));
+            const gives = new Set(
+              [...detail.scope.outputs, ...detail.scope.secondaryOutputs].map((x) =>
+                this.normTitle(x.title),
+              ),
+            );
+            for (const title of inputs.filter((x) => !takes.has(this.normTitle(x)))) {
+              scopeViolations.push(`"${title}" into "${p.title}" is not an input of its detail.`);
+            }
+            for (const title of outputs.filter((x) => !gives.has(this.normTitle(x)))) {
+              scopeViolations.push(
+                `"${title}" out of "${p.title}" is not an output of its detail.`,
+              );
+            }
+          }
+          scopeChecks.push({
+            process: p.title,
+            detailModelId: detail.modelId,
+            mode: "handovers",
+          });
+        }
+      } else if (inferPeerRows) {
         // Match each chevron to its own detail (Y then X order) — not linear handoff chain
         const orderedPeers = mainProcesses.toSorted(
           (a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0),
@@ -299,7 +355,10 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
         scopeViolations = validation.errors;
       }
       const compared = scopeChecks.filter((c) => c.detailModelId).length;
-      if (!compared || compared !== detailModelIds.length || compared !== scoped.length)
+      if (
+        !args.handovers &&
+        (!compared || compared !== detailModelIds.length || compared !== scoped.length)
+      )
         scopeViolations.push("Provide one detailModelId per process on FLOW.");
       if (scopeViolations.length) {
         summaryLines.push("SCOPE-AVVIKELSER:");
@@ -371,17 +430,17 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
     modelId: string;
     processTitle: string;
     processSymbolId?: string;
-    inputs: Array<{ title: string; symbolId?: string }>;
+    inputs: Array<{ title: string; titles?: string[]; symbolId?: string }>;
     /** Primary (main-path) outputs — use for overview spine / handoffs. */
-    outputs: Array<{ title: string; symbolId?: string }>;
+    outputs: Array<{ title: string; titles?: string[]; symbolId?: string }>;
     /** Branch/side terminal BOs — optional stacked extras, not handoff spine. */
-    secondaryOutputs: Array<{ title: string; symbolId?: string }>;
+    secondaryOutputs: Array<{ title: string; titles?: string[]; symbolId?: string }>;
     rule: string;
     methodologyNotes: string[];
     nextSuggestedTools: string[];
   }> {
     // Scope only needs FLOW I/O — skip full describe_process narrative.
-    const flow = await this.getFlow(args);
+    const flow = await this.getFlow({ ...args, includeDocuments: false, allTitles: true });
     const scoped = scopeFromFlow(args.modelId, flow);
     const { processTitle, inputs, outputs, secondaryOutputs } = scoped;
 

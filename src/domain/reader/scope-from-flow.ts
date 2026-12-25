@@ -8,13 +8,16 @@ import {
 } from "../../util/model-type-sets.js";
 import { normType } from "./vertex-utils.js";
 
+/** A business object of the scope. `titles` holds its name in every language. */
+export type ScopeObject = { title: string; titles?: string[]; symbolId?: string };
+
 export type DetailProcessScopeCore = {
   modelId: string;
   processTitle: string;
   processSymbolId?: string;
-  inputs: Array<{ title: string; symbolId?: string }>;
-  outputs: Array<{ title: string; symbolId?: string }>;
-  secondaryOutputs: Array<{ title: string; symbolId?: string }>;
+  inputs: ScopeObject[];
+  outputs: ScopeObject[];
+  secondaryOutputs: ScopeObject[];
 };
 
 /** Derive process I/O scope from a flow (no narrative / no extra overview fetch). */
@@ -66,12 +69,12 @@ export function scopeFromFlow(
     processSymbolId: processChevron?.symbolId,
     inputs: processInputs
       .filter((i): i is FlowStep & { title: string } => Boolean(i.title))
-      .map((i) => ({ title: i.title, symbolId: i.symbolId })),
+      .map((i) => ({ title: i.title, titles: i.titles, symbolId: i.symbolId })),
     outputs: processOutputs
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
-      .map((o) => ({ title: o.title, symbolId: o.symbolId })),
+      .map((o) => ({ title: o.title, titles: o.titles, symbolId: o.symbolId })),
     secondaryOutputs: secondaryOutputs
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
-      .map((o) => ({ title: o.title, symbolId: o.symbolId })),
+      .map((o) => ({ title: o.title, titles: o.titles, symbolId: o.symbolId })),
   };
 }

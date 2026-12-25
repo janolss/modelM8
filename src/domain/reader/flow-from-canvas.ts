@@ -15,7 +15,7 @@ import {
   RESPONSIBILITY_TYPES,
 } from "../../util/model-type-sets.js";
 import { pickTitle } from "../../util/titles.js";
-import { normType, objectTypeOf, symbolIdOf, titleOf } from "./vertex-utils.js";
+import { allTitlesOf, normType, objectTypeOf, symbolIdOf, titleOf } from "./vertex-utils.js";
 
 const APPLICATION_EDGE_TYPES = new Set([
   "is_used_by",
@@ -29,7 +29,12 @@ const APPLICATION_EDGE_TYPES = new Set([
  * Build ordered FLOW steps + edge summaries from an already-loaded model+canvas.
  * Document enrichment is left to the caller.
  */
-export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: CanvasDto }): {
+export function buildFlowFromCanvas(args: {
+  model: ModelView | null;
+  canvas: CanvasDto;
+  /** Also give each step its title in every language; only asked for when names are matched. */
+  allTitles?: boolean;
+}): {
   steps: FlowStep[];
   edges: Array<Record<string, unknown>>;
   swimlaneSettings: unknown;
@@ -119,6 +124,7 @@ export function buildFlowFromCanvas(args: { model: ModelView | null; canvas: Can
       symbolId: symbolIdOf(v),
       objectType: ot,
       title: titleOf(v),
+      ...(args.allTitles ? { titles: allTitlesOf(v) } : {}),
       x: v.x,
       y: v.y,
       width: v.width,

@@ -9,10 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_process_map` accepts `handovers` (sending and receiving detail model, and the business object). It draws a flow map with several senders or receivers: each business object gets FLOW out of the process that creates it and into the one that receives it, and processes in no handover stand beside the map. `review_process_model` and `describe_process_map` check such a map with `layoutMode` `handovers`.
+- `apply_model_proposal` accepts `renames` { old name: new name }, so that only wrong names have to be corrected instead of proposing the model again.
+- The flow map method says how to judge a handover that is worded differently in two sources, and where processes outside the chain stand.
 - `create_document_list` creates the saved list of the documents of one document type (such as Mallar), as plugin data in the form the 2c8 UI stores lists. An existing list of the type is reused.
+
+### Changed
+
+- Development dependency `rolldown` 1.6.
 
 ### Fixed
 
+- A handover is found when it is named in another of the repository's languages than the one the detail models are read in. `get_detail_process_scope` lists a business object's names in `titles` when it has more than one.
 - `title-verb-form` accepts Swedish compound infinitives that do not end in -a, such as `utse`, `förse`, `uppge`, `genomgå`, `bistå` and `föreslå`. They were reported as nouns, so a correct title could not be written.
 
 ## [6.0.0] - 2026-12-20

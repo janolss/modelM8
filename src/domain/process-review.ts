@@ -327,7 +327,8 @@ export function ownProcessSymbolFindings(
   return findings;
 }
 
-export type ReviewLayoutMode = "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
+export type ReviewLayoutMode =
+  "linear" | "parallelTracks" | "peerRows" | "threeBand" | "handovers" | "auto";
 
 export function reviewProcessCanvas(args: {
   steps: FlowStep[];
@@ -403,6 +404,7 @@ export function reviewProcessCanvas(args: {
   const multiRowLayout =
     layoutMode === "peerRows" ||
     layoutMode === "parallelTracks" ||
+    layoutMode === "handovers" ||
     (layoutMode === "auto" && isMap && withFlow.length >= 2 && yBandCount(withFlow) >= 2);
   const threeBandLayout =
     layoutMode === "threeBand" ||
@@ -559,7 +561,11 @@ export function reviewProcessCanvas(args: {
       const isSideLoop =
         !multiRowLayout && !threeBandLayout && Math.abs(midY(p) - mapSpineMid) > 55;
       // L0 three-band: management/support chevrons intentionally have no FLOW
-      const bandException = threeBandLayout && flowIn.length === 0 && flowOut.length === 0;
+      // Beside a handover map a process stands without FLOW on purpose.
+      const bandException =
+        (threeBandLayout || layoutMode === "handovers") &&
+        flowIn.length === 0 &&
+        flowOut.length === 0;
       if (flowIn.length === 0) {
         findings.push({
           id: bandException ? "process-missing-input-bo-approved" : "process-missing-input-bo",
@@ -912,7 +918,10 @@ export function reviewProcessCanvas(args: {
           ? median(processMidsOnMap)
           : median(spineCandidates.map((s) => midY(s)));
 
-  const alignmentBands: Array<{ mid: number; members: typeof spineCandidates }> = multiRowLayout
+  const alignmentBands: Array<{
+    mid: number;
+    members: typeof spineCandidates;
+  }> = multiRowLayout
     ? clusterByYBand(
         spineCandidates.filter((s) => {
           const ot = normType(s.objectType);

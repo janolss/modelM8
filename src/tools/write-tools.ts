@@ -1054,6 +1054,18 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
           .describe(
             "Only if detailModelIds omitted; BOs will be rewritten from detail scopes when detailModelId is set",
           ),
+        handovers: z
+          .array(
+            z.object({
+              fromDetailModelId: uuid,
+              toDetailModelId: uuid,
+              businessObject: z.string().min(1),
+            }),
+          )
+          .optional()
+          .describe(
+            "Flow map from stated handovers, also with several senders or receivers: one business object each, FLOW out of the creating process and into the receiving one. Needs detailModelIds (every process of the map); those in no handover stand beside without FLOW. The object must be an output of the sending detail model and an input of the receiving one.",
+          ),
         lockBosToDetailScope: z
           .boolean()
           .optional()

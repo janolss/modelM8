@@ -69,7 +69,11 @@ describe("a write receives everything the caller meant it to", () => {
   it("accepts the proposer's own output typed back, secondary outputs included", async () => {
     const { call, writer } = await connect();
     const proposed = JSON.parse(
-      (await call("propose_model_from_text", { text: `${TEXT}\nOutput: Mötesanteckningar` })).text,
+      (
+        await call("propose_model_from_text", {
+          text: `${TEXT}\nOutput: Mötesanteckningar`,
+        })
+      ).text,
     );
     expect(proposed.secondaryOutputs).toEqual(["Mötesanteckningar"]);
     const applied = await call("apply_model_proposal", {
@@ -87,7 +91,14 @@ describe("a write receives everything the caller meant it to", () => {
     const proposal = normalizeProposal({
       modelType: "process",
       title: "Försäljning",
-      activities: [{ title: "Kvalificera", performers: [], controlledBy: [], usedBy: ["CRM"] }],
+      activities: [
+        {
+          title: "Kvalificera",
+          performers: [],
+          controlledBy: [],
+          usedBy: ["CRM"],
+        },
+      ],
       steps: [
         { objectType: "businessObject", title: "Lead" },
         { objectType: "activity", title: "Kvalificera" },
@@ -132,7 +143,11 @@ describe("a write receives everything the caller meant it to", () => {
     const nested = await call("apply_model_proposal", {
       repositoryId: REPO,
       languageId: ID,
-      proposal: { modelType: "process", title: "P", steps: [{ title: "A", system: "CRM" }] },
+      proposal: {
+        modelType: "process",
+        title: "P",
+        steps: [{ title: "A", system: "CRM" }],
+      },
     });
     expect(nested.isError).toBe(true);
     expect(writer.setActivityUsedBy).not.toHaveBeenCalled();
@@ -150,7 +165,10 @@ describe("a write receives everything the caller meant it to", () => {
     });
     expect(byTitle.isError, byTitle.text).toBe(false);
     expect(writer.setActivityUsedBy).toHaveBeenCalled();
-    const nothing = await call("link_document", { repositoryId: REPO, symbolId: ID });
+    const nothing = await call("link_document", {
+      repositoryId: REPO,
+      symbolId: ID,
+    });
     expect(nothing.isError).toBe(true);
     expect(nothing.text).toMatch(/^Nothing was written to 2c8\./);
   });
@@ -171,4 +189,38 @@ it("accepts document contents under either name and refuses a bare location", as
   } finally {
     await client.close();
   }
+});
+
+describe("correcting a proposal", () => {
+  it("renames what is wrong and keeps the rest of the proposal", async () => {
+    const { call, writer } = await connect();
+    const proposed = JSON.parse((await call("propose_model_from_text", { text: TEXT })).text);
+    const [first] = proposed.activities;
+    const applied = await call("apply_model_proposal", {
+      repositoryId: REPO,
+      languageId: ID,
+      proposalId: proposed.proposalId,
+      renames: {
+        [first.activityTitle ?? first.title]: "Kontrollera kundens behov",
+      },
+    });
+    expect(applied.isError).toBe(false);
+    const sent = JSON.stringify(writer.applyProposal.mock.calls[0]?.[0].proposal);
+    expect(sent).toContain("Kontrollera kundens behov");
+    expect(sent).toContain("Cinode CRM");
+  });
+
+  it("says which name the proposal does not have, and writes nothing", async () => {
+    const { call, writer } = await connect();
+    const proposed = JSON.parse((await call("propose_model_from_text", { text: TEXT })).text);
+    const applied = await call("apply_model_proposal", {
+      repositoryId: REPO,
+      languageId: ID,
+      proposalId: proposed.proposalId,
+      renames: { "Finns inte": "Ny titel" },
+    });
+    expect(applied.isError).toBe(true);
+    expect(applied.text).toContain("Finns inte");
+    expect(writer.applyProposal).not.toHaveBeenCalled();
+  });
 });

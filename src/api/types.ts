@@ -121,6 +121,8 @@ export interface FlowStep {
   symbolId?: string;
   objectType?: string;
   title?: string;
+  /** The title in every language of the repository, where the canvas gives more than one. */
+  titles?: string[];
   x?: number;
   y?: number;
   width?: number;

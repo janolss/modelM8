@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
 import { NOTHING_WRITTEN } from "../domain/ims-document-smoke.js";
+import { renameInProposal } from "../domain/proposals/rename.js";
 import {
   type ModelProposal,
   normalizeProposal,
@@ -121,7 +122,10 @@ export class ProposalStore {
   private entries = new Map<string, { proposal: ModelProposal; expires: number }>();
   keep(proposal: ModelProposal) {
     const proposalId = randomUUID();
-    this.entries.set(proposalId, { proposal, expires: Date.now() + 30 * 60_000 });
+    this.entries.set(proposalId, {
+      proposal,
+      expires: Date.now() + 30 * 60_000,
+    });
     if (this.entries.size > 20) {
       const oldest = this.entries.keys().next();
       if (!oldest.done) this.entries.delete(oldest.value);
@@ -238,7 +242,7 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
       "apply_model_proposal",
       {
         description:
-          "Apply a proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Pass proposalId from propose_model_from_text/document — do not type the proposal out again; to change it, propose again with corrected text. Supply exactly one of proposalId (last 20, up to 30 minutes per server process) or the full reviewed proposal. On failed rollback inspect structuredContent.createdModelId before retrying. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. reuseHints { title→symbolId } reuses CATALOG symbols (avoids ZZ_ orphans).",
+          "Apply a proposal: FLOW (BO↔activity↔or/vägval), branches with Ja/Nej, RACI/CONTROLS/IS_USED_BY. Pass proposalId from propose_model_from_text/document — do not type the proposal out again. To correct names, send the same proposalId with renames { old name: new name }; only to change what the model holds, propose again with corrected text. Supply exactly one of proposalId (last 20, up to 30 minutes per server process) or the full reviewed proposal. On failed rollback inspect structuredContent.createdModelId before retrying. Exclusive choice creates as objectType or (Regel Eller). NEVER gateway/join. reuseHints { title→symbolId } reuses CATALOG symbols (avoids ZZ_ orphans).",
         inputSchema: {
           repositoryId,
           languageId,
@@ -248,6 +252,12 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
             .record(z.string(), uuid)
             .optional()
             .describe("Optional top-level title→symbolId map merged into proposal.reuseHints"),
+          renames: z
+            .record(z.string(), z.string().min(1))
+            .optional()
+            .describe(
+              "Names to correct, { old name: new name }, replaced wherever the proposal has them. Use this instead of proposing again when only names are wrong.",
+            ),
           modelId: uuid
             .optional()
             .describe(
@@ -271,10 +281,14 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
               `${NOTHING_WRITTEN} Unknown proposalId. It may have expired, been evicted or the server restarted. Propose again or send the full proposal as proposal instead of proposalId.`,
             );
           }
+          const corrected = args.renames ? renameInProposal(source, args.renames) : source;
           const proposal = normalizeProposal(
             {
-              ...source,
-              reuseHints: { ...(source.reuseHints ?? {}), ...(args.reuseHints ?? {}) },
+              ...corrected,
+              reuseHints: {
+                ...(source.reuseHints ?? {}),
+                ...(args.reuseHints ?? {}),
+              },
             },
             ctx.pack,
           );

@@ -228,7 +228,7 @@ export abstract class ReaderProcess extends ReaderProcessMap {
     repositoryId: string;
     modelId: string;
     detailModelIds?: string[];
-    layoutMode?: "linear" | "parallelTracks" | "peerRows" | "threeBand" | "auto";
+    layoutMode?: "linear" | "parallelTracks" | "peerRows" | "threeBand" | "handovers" | "auto";
     /** What the overview is (get_methodology overview-kinds): a flow map or a grouped overview. */
     overviewKind?: "flow" | "grouping";
     unchangedTitles?: string[];
@@ -325,6 +325,7 @@ export abstract class ReaderProcess extends ReaderProcessMap {
         repositoryId: args.repositoryId,
         modelId: args.modelId,
         detailModelIds: args.detailModelIds,
+        handovers: layoutMode === "handovers",
         peerRows:
           layoutMode === "peerRows" || layoutMode === "parallelTracks" || layoutMode === "auto",
       });

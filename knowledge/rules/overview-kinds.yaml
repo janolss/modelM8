@@ -15,7 +15,10 @@ kinds:
       FLOW: business object -> process -> business object. A process hands over to the next one
       through a shared business object. Every process has its input and output business objects,
       and they match the detail model of the process.
-    createWith: create_process_map with detailModelIds (or threeBand coreDetailModelIds).
+    createWith: >
+      create_process_map with detailModelIds (or threeBand coreDetailModelIds) for a straight
+      chain. With several senders or receivers, several chains or processes beside the chain:
+      create_process_map with handovers and detailModelIds, reviewed with layoutMode handovers.
     reviewWith: review_process_model with overviewKind "flow" and detailModelIds (scope check against the detail models).
     example: The main process map's core chain, Förfrågan -> Sälja -> Order -> Leverera -> Levererat.
   grouping:
@@ -52,6 +55,17 @@ choosing:
     Do the elements hand over a business object to each other? Yes: flow map. No: grouped
     overview. The test is about the real handover in the sources, not about how the picture
     would look.
+  - >
+    Judge a handover by what the thing is, not by the words. Documents written apart often name
+    the same thing differently ("Planned development" out of one, "Prioritised need in the
+    increment plan" into the next). When the context shows it is the same thing, it is one
+    business object with one name: the output of the one detail flow and the input of the next.
+    Settle that name before the detail flows are drawn. Different wording alone is no reason to
+    choose a grouped overview.
+  - >
+    Not every element of a flow map is part of the chain. One that runs alongside it (a
+    supporting or cross-cutting process) stands beside the chain without FLOW; it is no reason
+    to choose a grouped overview, and no handover is made up for it.
   - >
     Is the model steps with a result, roles and systems? Then it is a detail flow.
   - >

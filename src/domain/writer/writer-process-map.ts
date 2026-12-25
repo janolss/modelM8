@@ -10,6 +10,7 @@ import {
   THREE_BAND_GAP,
   WRITE_IO_CONCURRENCY,
 } from "./constants.js";
+import { layoutHandovers } from "./handover-layout.js";
 import { WriterSatellites } from "./writer-satellites.js";
 
 /**
@@ -29,6 +30,12 @@ export abstract class WriterProcessMap extends WriterSatellites {
      * (BO↔process) from each detail's inputs/outputs — agents must not invent BOs.
      */
     detailModelIds?: string[];
+    /** Who hands what to whom. Draws every handover; other details stand beside without FLOW. */
+    handovers?: Array<{
+      fromDetailModelId: string;
+      toDetailModelId: string;
+      businessObject: string;
+    }>;
     chain?: Array<{
       kind: "businessObject" | "process";
       title: string;
@@ -91,6 +98,19 @@ export abstract class WriterProcessMap extends WriterSatellites {
     ) {
       detailModelIds = args.layout.coreDetailModelIds;
       lockNotes.push("threeBand: coreDetailModelIds used as detailModelIds for FLOW spine.");
+    }
+
+    if (args.handovers?.length) {
+      if (!detailModelIds?.length || args.modelId) {
+        throw new Error(
+          "create_process_map with handovers requires detailModelIds (every process of the map) and draws a new model (no modelId).",
+        );
+      }
+      return this.createHandoverMap({
+        ...args,
+        detailModelIds,
+        handovers: args.handovers,
+      });
     }
 
     const managementProcessIds = args.layout?.managementProcessIds ?? [];
@@ -346,6 +366,236 @@ export abstract class WriterProcessMap extends WriterSatellites {
   }
 
   /**
+   * A flow map from stated handovers. Each business object must be what the sending detail model
+   * gives out and what the receiving one takes in: the same symbol in both.
+   */
+  protected async createHandoverMap(args: {
+    repositoryId: string;
+    languageId: string;
+    title: string;
+    detailModelIds: string[];
+    handovers: Array<{
+      fromDetailModelId: string;
+      toDetailModelId: string;
+      businessObject: string;
+    }>;
+    permissionGroup?: string;
+    owner?: string;
+    group?: string;
+  }) {
+    const ids = [...new Set(args.detailModelIds)];
+    const scopes = new Map(
+      await mapWithConcurrency(ids, WRITE_IO_CONCURRENCY, async (modelId) => {
+        const scope = await this.reader.getDetailProcessScope({
+          repositoryId: args.repositoryId,
+          modelId,
+        });
+        return [modelId, scope] as const;
+      }),
+    );
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const symbols = new Map<string, { title: string; symbolId?: string }>();
+    const errors: string[] = [];
+    const handovers = args.handovers.map((h) => {
+      const sender = scopes.get(h.fromDetailModelId);
+      const receiver = scopes.get(h.toDetailModelId);
+      if (!sender || !receiver) {
+        errors.push(`"${h.businessObject}": both ends must be among detailModelIds.`);
+        return {
+          from: h.fromDetailModelId,
+          to: h.toDetailModelId,
+          object: h.businessObject,
+        };
+      }
+      // The stated name may be in another language than the one the scope is read in.
+      const named = (o: { title: string; titles?: string[] }) =>
+        [o.title, ...(o.titles ?? [])].some((title) => same(title, h.businessObject));
+      const given = [...sender.outputs, ...sender.secondaryOutputs].find(named);
+      const taken = receiver.inputs.find(named);
+      if (!given) {
+        errors.push(`"${h.businessObject}" is not an output of "${sender.processTitle}".`);
+      }
+      if (!taken) {
+        errors.push(`"${h.businessObject}" is not an input of "${receiver.processTitle}".`);
+      }
+      if (given?.symbolId && taken?.symbolId && given.symbolId !== taken.symbolId) {
+        errors.push(
+          `"${h.businessObject}" is one symbol in "${sender.processTitle}" and another in "${receiver.processTitle}".`,
+        );
+      }
+      const title = given?.title ?? h.businessObject;
+      symbols.set(title, {
+        title,
+        symbolId: given?.symbolId ?? taken?.symbolId,
+      });
+      return {
+        from: h.fromDetailModelId,
+        to: h.toDetailModelId,
+        object: title,
+      };
+    });
+    if (errors.length) {
+      throw new Error(
+        `create_process_map blocked — the handovers do not match the detail models:\n${errors.join("\n")}`,
+      );
+    }
+
+    // The first input and output of a process that hands over nothing on that side.
+    const end = (found?: { title: string; symbolId?: string }) => {
+      if (!found) return undefined;
+      if (!symbols.has(found.title)) symbols.set(found.title, found);
+      return found.title;
+    };
+    const layout = layoutHandovers(
+      ids.map((id) => {
+        const scope = scopes.get(id)!;
+        const receives = handovers.some((h) => h.to === id);
+        const sends = handovers.some((h) => h.from === id);
+        const takesPart = receives || sends;
+        return {
+          id,
+          input: takesPart && !receives ? end(scope.inputs[0]) : undefined,
+          output: takesPart && !sends ? end(scope.outputs[0]) : undefined,
+        };
+      }),
+      handovers,
+    );
+
+    const created = await this.createProcessModel({
+      repositoryId: args.repositoryId,
+      title: args.title,
+      languageId: args.languageId,
+      modelType: "process",
+      permissionGroup: args.permissionGroup,
+      owner: args.owner,
+      group: args.group,
+    });
+    const modelId =
+      (created.data as { uuid?: string })?.uuid ??
+      (created.data as { model?: { uuid?: string } })?.model?.uuid;
+    if (!modelId) {
+      throw new Error("create_process_map: could not resolve modelId; pass modelId explicitly.");
+    }
+
+    try {
+      const repoConfig = await this.getRepoConfig(args.repositoryId);
+      const { distance } = this.layoutGaps(repoConfig);
+      const boSize = this.sizeFor(repoConfig, "businessObject");
+      const procSize = this.sizeFor(repoConfig, "process");
+      const gap = Math.max(distance.right, distance.left, 40);
+      const rowStep = Math.max(boSize.height, procSize.height) + Math.max(distance.bottom, 50);
+      const firstColumn = Math.min(...layout.nodes.map((n) => n.column));
+      const symbolCache = new Map<string, string>();
+      const reserved: Array<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }> = [];
+      const vertices = new Map<string, string>();
+      const placed: Array<Record<string, unknown>> = [];
+
+      // Columns alternate between business objects (even) and processes (odd), each as wide
+      // as what it holds.
+      const left = (column: number) => {
+        let x = SPINE_START_X;
+        for (let at = firstColumn; at < column; at++) {
+          x += (at % 2 ? procSize.width : boSize.width) + gap;
+        }
+        return Math.round(x);
+      };
+
+      for (const node of layout.nodes) {
+        const scope = node.kind === "process" ? scopes.get(node.ref)! : undefined;
+        const title = scope?.processTitle ?? node.ref;
+        const size = scope ? procSize : boSize;
+        const symbolId =
+          (scope ? scope.processSymbolId : symbols.get(node.ref)?.symbolId) ??
+          (await this.resolveOrCreateSymbol({
+            repositoryId: args.repositoryId,
+            languageId: args.languageId,
+            title,
+            objectType: node.kind,
+            owner: args.owner,
+            group: args.group,
+            cache: symbolCache,
+          }));
+        const x = left(node.column);
+        const y = Math.round(SPINE_MID_Y + node.row * rowStep - size.height / 2);
+        const vertex = await this.placeVertex({
+          repositoryId: args.repositoryId,
+          modelId,
+          symbolId,
+          languageId: args.languageId,
+          title,
+          objectType: node.kind,
+          x,
+          y,
+          width: size.width,
+          height: size.height,
+          reserved,
+        });
+        vertices.set(node.key, String(vertex.uuid));
+        placed.push({
+          title,
+          kind: node.kind,
+          symbolId,
+          vertexId: String(vertex.uuid),
+          x,
+          y,
+        });
+      }
+      for (const edge of layout.edges) {
+        await this.createCanvasEdge({
+          repositoryId: args.repositoryId,
+          modelId,
+          fromVertexId: vertices.get(edge.from)!,
+          toVertexId: vertices.get(edge.to)!,
+          edgeType: "flow",
+          languageId: args.languageId,
+        });
+      }
+      const breakdowns: unknown[] = [];
+      for (const detailModelId of ids) {
+        const node = placed.find(
+          (p) => p.kind === "process" && p.title === scopes.get(detailModelId)!.processTitle,
+        );
+        if (!node) continue;
+        const linked = await this.linkBreakdown({
+          repositoryId: args.repositoryId,
+          detailModelId,
+          overviewSymbolId: String(node.symbolId),
+        });
+        breakdowns.push({
+          detailModelId,
+          overviewSymbolId: node.symbolId,
+          result: linked.data,
+        });
+      }
+
+      return {
+        data: {
+          modelId,
+          title: args.title,
+          layoutMode: "handovers",
+          handoverCount: handovers.length,
+          beside: layout.beside.map((id) => scopes.get(id)!.processTitle),
+          placed,
+          edgeCount: layout.edges.length,
+          breakdowns,
+        },
+        methodologyNotes: [
+          "Each handover is one business object with FLOW out of the process that creates it and into the one that receives it. Processes in no handover stand beside the map without FLOW.",
+          "Call review_process_model with overviewKind flow, layoutMode handovers and detailModelIds.",
+        ],
+        nextSuggestedTools: ["review_process_model", "describe_process_map"],
+      };
+    } catch (err) {
+      return this.rollbackCreatedModel(args.repositoryId, modelId, err);
+    }
+  }
+
+  /**
    * Peer multi-row overview: one independent FLOW row per detail (own I/O).
    * No shared BO required between rows — solves MISSING_SHARED_BO for SAL/FIN/PEO/IT peers.
    * Gold spacing: BO x≈50 / process x≈100 / out ≈220 when gapX≈32 (TechSeed Sales template).
@@ -365,7 +615,12 @@ export abstract class WriterProcessMap extends WriterSatellites {
     const gapX = Math.max(distance.right, distance.left, 32);
     const rowGap = 140;
     const symbolCache = new Map<string, string>();
-    const reserved: Array<{ x: number; y: number; width: number; height: number }> = [];
+    const reserved: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> = [];
     const placed: Array<Record<string, unknown>> = [];
     const breakdowns: unknown[] = [];
 
@@ -573,7 +828,11 @@ export abstract class WriterProcessMap extends WriterSatellites {
         detailModelId,
         overviewSymbolId: procSymbol,
       });
-      breakdowns.push({ detailModelId, overviewSymbolId: procSymbol, result: bd.data });
+      breakdowns.push({
+        detailModelId,
+        overviewSymbolId: procSymbol,
+        result: bd.data,
+      });
       cursorX = Math.round((procVertex.x ?? cursorX) + procSize.width + gapX);
       prevVertexId = procVid;
 
@@ -1314,7 +1573,12 @@ export abstract class WriterProcessMap extends WriterSatellites {
         objectType?: string;
       }>;
     };
-    const reserved: Array<{ x: number; y: number; width: number; height: number }> = [];
+    const reserved: Array<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> = [];
     const boCenters: number[] = [];
     for (const v of canvas.vertices ?? []) {
       reserved.push({

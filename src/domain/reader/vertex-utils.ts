@@ -40,6 +40,17 @@ export function titleOf(vertex: VertexView): string | undefined {
   );
 }
 
+/** A vertex's titles in all languages, when there is more than one: other names for the same. */
+export function allTitlesOf(vertex: VertexView): string[] | undefined {
+  const titles = [
+    vertex.labels,
+    typeof vertex.symbol === "object" ? vertex.symbol?.titles : undefined,
+    (vertex as { titles?: VertexView["labels"] }).titles,
+  ].flatMap((set) => Object.values(set ?? {}).map((t) => t?.title));
+  const unique = [...new Set(titles.filter((t): t is string => Boolean(t)))];
+  return unique.length > 1 ? unique : undefined;
+}
+
 export function documentIdOf(doc: unknown): string | undefined {
   if (typeof doc === "string") {
     return doc;

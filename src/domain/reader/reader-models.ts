@@ -203,6 +203,7 @@ export abstract class ReaderModels extends ReaderBase {
       repositoryId: string;
       modelId: string;
       includeDocuments?: boolean;
+      allTitles?: boolean;
     },
     preloaded?: { model: ModelView | null; canvas: CanvasDto },
   ): Promise<{
@@ -212,7 +213,7 @@ export abstract class ReaderModels extends ReaderBase {
     modelTitle?: string;
   }> {
     const loaded = preloaded ?? (await this.loadModelAndCanvas(args));
-    const built = buildFlowFromCanvas(loaded);
+    const built = buildFlowFromCanvas({ ...loaded, allTitles: args.allTitles });
     if (args.includeDocuments !== false) {
       built.steps = await this.enrichDocuments(args.repositoryId, built.steps);
     }

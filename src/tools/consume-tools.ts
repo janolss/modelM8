@@ -183,10 +183,10 @@ export function registerConsumeTools(server: ToolRegistrar, ctx: ToolContext): v
             "For process maps: detail model UUIDs. peerRows: one id per chevron (not linear chain pairing).",
           ),
         layoutMode: z
-          .enum(["linear", "parallelTracks", "peerRows", "threeBand", "auto"])
+          .enum(["linear", "parallelTracks", "peerRows", "threeBand", "handovers", "auto"])
           .optional()
           .describe(
-            "auto=infer. peerRows/parallelTracks=per-row midlines. threeBand=approve management/support without FLOW.",
+            "auto=infer. peerRows/parallelTracks=per-row midlines. threeBand=approve management/support without FLOW. handovers=a map drawn with create_process_map handovers.",
           ),
         overviewKind: z
           .enum(["flow", "grouping"])
