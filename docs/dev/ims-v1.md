@@ -28,3 +28,10 @@ findings can have no passage. A schema or reference failure can stop deeper
 checks. Validate again after edits. An error clears `ok`, a review sets
 `needsReview`, and warnings remain visible. Even a clean result grants no
 permission to publish and still needs semantic review.
+
+## Symbol verification (K07)
+
+`verify_ims_symbol` takes `{repositoryId, symbolId, objectType}` and reads the
+symbol from that repository. It returns the same three values when the symbol
+exists with that type, and fails otherwise. It refuses `draft` and writes
+nothing. JAIne binds a local catalog id to a symbol only with this receipt.

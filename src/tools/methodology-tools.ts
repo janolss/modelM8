@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
+import { verifyImsBinding } from "../domain/ims-binding.js";
 import { validateIms } from "../domain/ims-validation.js";
 import { activityIndex } from "../mcp/activity-index.js";
 import {
@@ -11,7 +12,7 @@ import {
 } from "../methodology/rules-engine.js";
 import { runTool } from "../util/tool-result.js";
 import type { ToolContext } from "./context.js";
-import { repositoryId } from "./schemas.js";
+import { repositoryId, uuid } from "./schemas.js";
 import type { ToolRegistrar } from "./strict.js";
 
 export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext): void {
@@ -149,6 +150,27 @@ export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext
       }),
   );
 
+  server.registerTool(
+    "verify_ims_symbol",
+    {
+      description:
+        "Read a repository symbol for IMS publication. Require exact UUID and type. Does not determine semantic identity or grant write permission.",
+      inputSchema: {
+        repositoryId,
+        symbolId: uuid,
+        objectType: z.enum([
+          "process",
+          "application",
+          "role",
+          "core_document",
+          "requirement",
+          "businessObject",
+        ]),
+      },
+    },
+    async (a) =>
+      runTool(() => verifyImsBinding(ctx.client, a.repositoryId, a.symbolId, a.objectType)),
+  );
   server.registerTool(
     "validate_ims_proposal",
     {
