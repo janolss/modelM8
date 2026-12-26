@@ -35,9 +35,10 @@ export function isActivityObjectType(objectType?: string): boolean {
   return t === "activity";
 }
 
-/** FLOW spine types that must use left-in / right-out (never top/bottom). */
-function isFlowLeftRightType(objectType?: string): boolean {
-  return isProcessObjectType(objectType) || isActivityObjectType(objectType);
+/** A choice or join (or/and): the one symbol a FLOW may also leave upward or downward. */
+export function isGatewayObjectType(objectType?: string): boolean {
+  const t = (objectType ?? "").toLowerCase().replace(/[\s_-]/g, "");
+  return t === "decision" || t === "gateway" || t === "or" || t === "and";
 }
 
 export function isFlowEdgeType(edgeType?: string): boolean {
@@ -110,145 +111,154 @@ export function flowRightAttach(box: { x?: number; y?: number; width?: number; h
   };
 }
 
+type Point = { x: number; y: number };
+
 /**
- * Orthogonal route that respects process left-in / right-out, with detours
- * when the peer is above/below (side loops) instead of attaching to top/bottom.
+ * A FLOW line. The rule has no other cases: it enters a symbol in its left edge and leaves
+ * in its right edge. Only an or/and gateway may also leave at its top or bottom.
  */
-export function routeOrthogonal(
-  p0: { x: number; y: number; side: "top" | "bottom" | "left" | "right" },
-  pN: { x: number; y: number; side: "top" | "bottom" | "left" | "right" },
-  opts?: { approachFromLeftOf?: number; departRightOf?: number },
-): Array<{ x: number; y: number }> {
-  // Process left-in / right-out detours first — do not collapse to a straight
-  // chord that would cross the chevron body when peer is left/above/below.
-  if (pN.side === "left" && opts?.approachFromLeftOf !== undefined) {
-    const clearX = opts.approachFromLeftOf - PROCESS_ROUTE_STUB;
-    const pts: Array<{ x: number; y: number }> = [{ x: p0.x, y: p0.y }];
-    if (p0.x !== clearX) {
-      pts.push({ x: clearX, y: p0.y });
+export function flowPoints(from: LayoutBox, to: LayoutBox): Point[] {
+  const end = flowLeftAttach(to);
+  const out = flowRightAttach(from);
+  const height = from.height ?? DEFAULT_HEIGHT;
+  const top = from.y ?? 0;
+  if (isGatewayObjectType(from.objectType) && Math.abs(end.y - out.y) > height / 2) {
+    const x = boxCenter(from).x;
+    if (end.x > x) {
+      const y = end.y > out.y ? top + height : top;
+      return [
+        { x, y },
+        { x, y: end.y },
+        { x: end.x, y: end.y },
+      ];
     }
-    if (p0.y !== pN.y) {
-      pts.push({ x: clearX, y: pN.y });
-    }
-    pts.push({ x: pN.x, y: pN.y });
-    return pts;
   }
-
-  // Leaving a process right when target is not further right on the same row
-  if (p0.side === "right" && opts?.departRightOf !== undefined) {
-    const stubX = opts.departRightOf + PROCESS_ROUTE_STUB;
-    return [
-      { x: p0.x, y: p0.y },
-      { x: stubX, y: p0.y },
-      { x: stubX, y: pN.y },
-      { x: pN.x, y: pN.y },
-    ];
+  const start = { x: out.x, y: out.y };
+  const enter = { x: end.x, y: end.y };
+  if (enter.x > start.x) {
+    if (start.y === enter.y) return [start, enter];
+    const middle = Math.floor((start.x + enter.x) / 2);
+    return [start, { x: middle, y: start.y }, { x: middle, y: enter.y }, enter];
   }
-
-  if (p0.x === pN.x || p0.y === pN.y) {
-    return [
-      { x: p0.x, y: p0.y },
-      { x: pN.x, y: pN.y },
-    ];
-  }
-
-  if (p0.side === "left" || p0.side === "right") {
-    const midX = Math.floor((p0.x + pN.x) / 2);
-    return [
-      { x: p0.x, y: p0.y },
-      { x: midX, y: p0.y },
-      { x: midX, y: pN.y },
-      { x: pN.x, y: pN.y },
-    ];
-  }
-  const midY = Math.floor((p0.y + pN.y) / 2);
+  // The target is not to the right: round through a free band, still out right and in left.
+  const bottom = top + height;
+  const targetTop = to.y ?? 0;
+  const targetBottom = targetTop + (to.height ?? DEFAULT_HEIGHT);
+  const band =
+    targetTop > bottom
+      ? Math.floor((bottom + targetTop) / 2)
+      : targetBottom < top
+        ? Math.floor((targetBottom + top) / 2)
+        : Math.max(bottom, targetBottom) + PROCESS_ROUTE_STUB;
+  const right = start.x + PROCESS_ROUTE_STUB;
+  const left = enter.x - PROCESS_ROUTE_STUB;
   return [
-    { x: p0.x, y: p0.y },
-    { x: p0.x, y: midY },
-    { x: pN.x, y: midY },
-    { x: pN.x, y: pN.y },
+    start,
+    { x: right, y: start.y },
+    { x: right, y: band },
+    { x: left, y: band },
+    { x: left, y: enter.y },
+    enter,
   ];
 }
 
 /**
- * FLOW involving process/activity: leave on the RIGHT and enter on the LEFT
- * (never top/bottom on those types). Other symbols keep normal border
- * attachment. Edge `points` are an orthogonal polyline.
+ * Which ends of a drawn FLOW line break the rule above: `out` where it leaves, `in` where it
+ * arrives. Read from the line's own segments, so a wrong direction counts as a wrong side.
  */
-export function orthogonalPointsFlowLeftRight(
-  from: LayoutBox,
-  to: LayoutBox,
-): Array<{
-  x: number;
-  y: number;
-}> {
-  const fromForced = isFlowLeftRightType(from.objectType);
-  const toForced = isFlowLeftRightType(to.objectType);
-  // When either end is process/activity, both use left-in / right-out so
-  // BO↔activity and side branches stay off top/bottom of the activity.
-  const forceBoth = fromForced || toForced;
-  const fromCenter = boxCenter(from);
-  const toCenter = boxCenter(to);
-
-  const p0 = forceBoth ? flowRightAttach(from) : borderAttachment(from, toCenter);
-  const pN = forceBoth ? flowLeftAttach(to) : borderAttachment(to, fromCenter);
-
-  const opts: { approachFromLeftOf?: number; departRightOf?: number } = {};
-  const sameRow = Math.abs(p0.y - pN.y) <= 8;
-  if (forceBoth) {
-    const targetLeft = to.x ?? 0;
-    if (!sameRow || p0.x >= targetLeft - 2) {
-      opts.approachFromLeftOf = targetLeft;
-    }
-    const sourceRight = (from.x ?? 0) + (from.width ?? DEFAULT_WIDTH);
-    if (!sameRow || pN.x <= sourceRight + 2) {
-      opts.departRightOf = sourceRight;
-    }
-  }
-
-  return routeOrthogonal(p0, pN, opts);
+export function flowSideFaults(from: LayoutBox, to: LayoutBox, points: ReadonlyArray<Point>) {
+  if (points.length < 2) return { out: false, in: false };
+  const near = 8;
+  const [first, second] = points;
+  const last = points[points.length - 1];
+  const before = points[points.length - 2];
+  const top = from.y ?? 0;
+  const bottom = top + (from.height ?? DEFAULT_HEIGHT);
+  const right = (from.x ?? 0) + (from.width ?? DEFAULT_WIDTH);
+  const level = (a: Point, b: Point) => Math.abs(a.y - b.y) <= 2;
+  const rightOut = level(first, second) && second.x > first.x && first.x >= right - near;
+  const vertical = Math.abs(first.x - second.x) <= 2;
+  const gatewayOut =
+    isGatewayObjectType(from.objectType) &&
+    vertical &&
+    ((first.y <= top + near && second.y < first.y) ||
+      (first.y >= bottom - near && second.y > first.y));
+  const leftIn = level(before, last) && last.x > before.x && last.x <= flowLeftAttach(to).x + near;
+  return { out: !(rightOut || gatewayOut), in: !leftIn };
 }
 
-/**
- * Orthogonal polyline with endpoints on symbol borders (not centers).
- * FLOW on process/activity: left-in / right-out (never top/bottom).
- * Non-FLOW (RACI/CONTROLS/IS_USED_BY): stacked symbols use top↔bottom.
- */
-export function orthogonalPoints(
-  from: LayoutBox,
-  to: LayoutBox,
-  edgeType?: string,
-): Array<{ x: number; y: number }> {
-  const isFlow = !edgeType || isFlowEdgeType(edgeType);
-  if (isFlow && (isFlowLeftRightType(from.objectType) || isFlowLeftRightType(to.objectType))) {
-    return orthogonalPointsFlowLeftRight(from, to);
-  }
-
+/** A line that is not a FLOW: between what is stacked above and below an activity. */
+function stackedPoints(from: LayoutBox, to: LayoutBox): Point[] {
   const fy = from.y ?? 0;
   const fh = from.height ?? DEFAULT_HEIGHT;
   const ty = to.y ?? 0;
   const th = to.height ?? DEFAULT_HEIGHT;
   const fromCenter = boxCenter(from);
   const toCenter = boxCenter(to);
-
-  const fromBelow = fy >= ty + th - 2;
-  const fromAbove = fy + fh <= ty + 2;
-
-  let p0: { x: number; y: number; side: "top" | "bottom" | "left" | "right" };
-  let pN: { x: number; y: number; side: "top" | "bottom" | "left" | "right" };
-
-  if (fromBelow) {
-    p0 = { x: fromCenter.x, y: fy, side: "top" };
-    pN = { x: toCenter.x, y: ty + th, side: "bottom" };
-  } else if (fromAbove) {
-    p0 = { x: fromCenter.x, y: fy + fh, side: "bottom" };
-    pN = { x: toCenter.x, y: ty, side: "top" };
-  } else {
-    p0 = borderAttachment(from, toCenter);
-    pN = borderAttachment(to, fromCenter);
+  const below = fy >= ty + th - 2;
+  const above = fy + fh <= ty + 2;
+  const p0 = below
+    ? { x: fromCenter.x, y: fy, side: "top" }
+    : above
+      ? { x: fromCenter.x, y: fy + fh, side: "bottom" }
+      : borderAttachment(from, toCenter);
+  const pN = below
+    ? { x: toCenter.x, y: ty + th }
+    : above
+      ? { x: toCenter.x, y: ty }
+      : borderAttachment(to, fromCenter);
+  const start = { x: p0.x, y: p0.y };
+  const end = { x: pN.x, y: pN.y };
+  if (start.x === end.x || start.y === end.y) return [start, end];
+  if (p0.side === "left" || p0.side === "right") {
+    const x = Math.floor((start.x + end.x) / 2);
+    return [start, { x, y: start.y }, { x, y: end.y }, end];
   }
+  const y = Math.floor((start.y + end.y) / 2);
+  return [start, { x: start.x, y }, { x: end.x, y }, end];
+}
 
-  return routeOrthogonal(p0, pN);
+/** Orthogonal polyline with endpoints on symbol borders (not centers). */
+export function orthogonalPoints(from: LayoutBox, to: LayoutBox, edgeType?: string): Point[] {
+  return !edgeType || isFlowEdgeType(edgeType) ? flowPoints(from, to) : stackedPoints(from, to);
+}
+
+/** True when the segment passes through the inside of the box (touching the border is fine). */
+export function segmentCrossesBox(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: { x: number; y: number; width: number; height: number },
+  inset = 3,
+): boolean {
+  const left = box.x + inset;
+  const right = box.x + box.width - inset;
+  const top = box.y + inset;
+  const bottom = box.y + box.height - inset;
+  if (right <= left || bottom <= top) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [
+    [-dx, a.x - left],
+    [dx, right - a.x],
+    [-dy, a.y - top],
+    [dy, bottom - a.y],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 < t1;
 }
 
 export function boxesOverlap(

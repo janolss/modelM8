@@ -46,7 +46,10 @@ export function proposeModelFromText(
     ...(proposal.chain ?? []).map((n) => ({ title: n.title, objectType: n.kind })),
     ...(proposal.activities ?? []).flatMap((a) => [
       ...a.performers.map((title) => ({ title, objectType: "role" })),
-      ...(a.controlledBy ?? []).map((title) => ({ title, objectType: "core_document" })),
+      ...(a.controlledBy ?? []).map((title) => ({
+        title,
+        objectType: a.controlledByTypes?.[title] ?? "core_document",
+      })),
       ...(a.usedBy ?? []).map((title) => ({
         title,
         objectType: a.usedByTypes?.[title] ?? "application",

@@ -925,7 +925,7 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
     "set_activity_controls",
     {
       description:
-        "Link a step-specific controlling document above one activity (CONTROLS). Prefer this over create_canvas_edge. Do NOT fan out process-wide policies — those belong on the process via link_document.",
+        "Link a step-specific controlling document or requirement above one activity (CONTROLS). Prefer this over create_canvas_edge. Do NOT fan out process-wide policies — those belong on the process via link_document.",
       inputSchema: {
         repositoryId,
         modelId: uuid,
@@ -937,6 +937,10 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
           ),
         languageId,
         controlsTitle: z.string().optional(),
+        objectType: z
+          .enum(["core_document", "requirement"])
+          .optional()
+          .describe("Type of a symbol made from controlsTitle. Default core_document."),
         edgeType: z.string().optional().describe("Defaults to controls"),
         x: z.number().optional(),
         y: z.number().optional(),

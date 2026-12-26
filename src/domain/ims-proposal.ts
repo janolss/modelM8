@@ -164,7 +164,14 @@ export function prepareImsModel(raw: unknown, available: readonly string[]) {
     "process",
     "activity",
     ...p.objects.map((o) => o.type),
-    ...(p.gateways ?? []).map((g) => g.type),
+    // A repository configuration names the gateway type "gateway"; its symbols
+    // are decisions, and a type list may name the two branch kinds themselves.
+    ...(p.gateways?.length
+      ? [
+          available.find((t) => ["gateway", "decision", "or", "and"].includes(t.toLowerCase())) ??
+            "gateway",
+        ]
+      : []),
   ]);
   const gatewayInputs = new Map<string, string[]>();
   for (const g of p.gateways ?? []) {

@@ -30,6 +30,7 @@ export function layoutBottomSatellites(args: {
   const y = activity.y + activity.height + gap;
   const nestGap = 16;
   const staggerY = 14;
+  const labelGap = 4;
   const result = new Map<string, { x: number; y: number }>();
   const actCx = activity.x + Math.floor(activity.width / 2);
 
@@ -43,14 +44,18 @@ export function layoutBottomSatellites(args: {
     result.set(center.id, { x: centerX, y });
     let leftEdge = centerX;
     let rightEdge = centerX + center.width;
+    // Labels hang centred under the symbols and may be wider than them.
+    let rightLabel = centerX + center.width / 2 + center.packWidth / 2;
     let placeRight = preferRight;
     let ring = 0;
     for (const item of sideItems) {
       const itemY = y + staggerY + ring * Math.floor(staggerY / 2);
       if (placeRight || preferRight) {
-        const x = rightEdge + nestGap;
+        const clear = Math.ceil(rightLabel + labelGap + item.packWidth / 2 - item.width / 2);
+        const x = Math.max(rightEdge + nestGap, clear);
         result.set(item.id, { x, y: itemY });
         rightEdge = x + item.width;
+        rightLabel = x + item.width / 2 + item.packWidth / 2;
         if (!preferRight) placeRight = false;
       } else {
         const x = leftEdge - nestGap - item.width;

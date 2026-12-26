@@ -124,6 +124,8 @@ export abstract class WriterSatellites extends WriterCanvas {
     controlsSymbolId?: string;
     languageId: string;
     controlsTitle?: string;
+    /** For a symbol made from the title. A given symbol keeps its own type. */
+    objectType?: "core_document" | "requirement";
     edgeType?: string;
     x?: number;
     y?: number;
@@ -132,10 +134,12 @@ export abstract class WriterSatellites extends WriterCanvas {
       args,
       args.controlsSymbolId,
       args.controlsTitle,
-      "core_document",
+      args.objectType ?? "core_document",
     );
     const objectType =
-      (await this.resolveSymbolObjectType(args.repositoryId, controlsSymbolId)) ?? "core_document";
+      (await this.resolveSymbolObjectType(args.repositoryId, controlsSymbolId)) ??
+      args.objectType ??
+      "core_document";
     const result = await this.linkActivitySatellite({
       repositoryId: args.repositoryId,
       modelId: args.modelId,
@@ -219,6 +223,7 @@ export abstract class WriterSatellites extends WriterCanvas {
         y?: number;
         width?: number;
         height?: number;
+        labels?: Record<string, { x?: number; width?: number } | undefined>;
       }>;
       edges?: Array<{
         fromVertex?: string | { uuid?: string };
@@ -296,6 +301,19 @@ export abstract class WriterSatellites extends WriterCanvas {
         return (v.y ?? 0) + (v.height ?? 0) <= actY + 4;
       });
 
+    // To the right of the symbols already there, and far enough that no labels meet.
+    const half = Math.max(size.width, this.measureOutsideLabel(title).width) / 2;
+    const beside = (siblings: NonNullable<typeof canvas.vertices>) => {
+      let symbol = actX;
+      let label = actX;
+      for (const s of siblings) {
+        symbol = Math.max(symbol, (s.x ?? 0) + (s.width ?? size.width));
+        for (const l of Object.values(s.labels ?? {}))
+          label = Math.max(label, (l?.x ?? 0) + (l?.width ?? 0));
+      }
+      return Math.round(Math.max(symbol + nestGap, label + 4 + half - size.width / 2));
+    };
+
     let x = args.x;
     let y = args.y;
     if (x === undefined || y === undefined) {
@@ -306,11 +324,7 @@ export abstract class WriterSatellites extends WriterCanvas {
           x = Math.round(actX + Math.floor(actW / 2) - Math.floor(size.width / 2));
           y = baseY;
         } else {
-          let rightEdge = actX;
-          for (const s of siblings) {
-            rightEdge = Math.max(rightEdge, (s.x ?? 0) + (s.width ?? size.width));
-          }
-          x = Math.round(rightEdge + nestGap);
+          x = beside(siblings);
           y = Math.round(baseY + staggerY);
         }
       } else {
@@ -320,11 +334,7 @@ export abstract class WriterSatellites extends WriterCanvas {
           x = Math.round(actX + Math.floor(actW / 2) - Math.floor(size.width / 2));
           y = baseY;
         } else {
-          let rightEdge = actX;
-          for (const s of siblings) {
-            rightEdge = Math.max(rightEdge, (s.x ?? 0) + (s.width ?? size.width));
-          }
-          x = Math.round(rightEdge + nestGap);
+          x = beside(siblings);
           y = baseY;
         }
       }

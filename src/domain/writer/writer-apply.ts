@@ -782,10 +782,11 @@ export abstract class WriterApply extends WriterProcessMap {
       };
 
       const topSats: Sat[] = detail.controlledBy.map((docTitle) => {
-        const size = this.sizeFor(repoConfig, "core_document");
+        const objectType = detail.controlledByTypes?.[docTitle] ?? "core_document";
+        const size = this.sizeFor(repoConfig, objectType);
         return {
           title: docTitle,
-          objectType: "core_document",
+          objectType,
           edgeType: "controls",
           kind: "controls",
           width: size.width,

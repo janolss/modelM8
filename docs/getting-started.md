@@ -64,14 +64,14 @@ These tables and workflow changes describe **Unreleased** builds. For read-only 
 <!-- counts:start -->
 | TWO_C8_ALLOW_WRITES | TWO_C8_ALLOW_DELETES | TWO_C8_ALLOW_REPOSITORY_DELETE | Tools | Registered removals |
 |---|---|---|---:|---|
-| off | off | off | 81 | None |
-| off | off | on | 81 | None |
-| off | on | off | 93 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
-| off | on | on | 94 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
-| on | off | off | 134 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
-| on | off | on | 134 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
-| on | on | off | 143 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
-| on | on | on | 144 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
+| off | off | off | 82 | None |
+| off | off | on | 82 | None |
+| off | on | off | 94 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
+| off | on | on | 95 | `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
+| on | off | off | 136 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
+| on | off | on | 136 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_layer` |
+| on | on | off | 145 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_symbol` |
+| on | on | on | 146 | `delete_breakdown`, `delete_canvas_edge`, `delete_canvas_vertex`, `delete_description_type`, `delete_document_root`, `delete_document_type`, `delete_layer`, `delete_matrix`, `delete_model`, `delete_model_context`, `delete_mt_document`, `delete_relation`, `delete_repository`, `delete_symbol` |
 <!-- counts:end -->
 
 The four removals available with writes alone are corrective edits. Removing a vertex leaves the symbol in the repository. Deleting a repository requires both delete flags, a lock on the target and its exact name. The diagnostic resource lists these rules in `contents[0]._meta["modelm8/removalGates"]`. It does not disclose which flags are enabled.

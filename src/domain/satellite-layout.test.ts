@@ -44,4 +44,20 @@ describe("layoutBottomSatellites (side-branch packing)", () => {
     if (!role || !app) throw new Error("Missing role or application position");
     expect(role.x).not.toBe(app.x);
   });
+
+  it("keeps the labels under neighbouring symbols apart", () => {
+    const roles = [{ id: "role", title: "Handläggare", width: 30, height: 18, packWidth: 60 }];
+    const others = [
+      { id: "app", title: "Ärendesystem", width: 20, height: 25, packWidth: 50 },
+      { id: "doc", title: "Svarsmall för ärenden", width: 18, height: 18, packWidth: 72 },
+    ];
+    const pos = layoutBottomSatellites({ activity, roles, others, gap: 12 });
+    let right = Number.NEGATIVE_INFINITY;
+    for (const sat of [...roles, ...others]) {
+      const at = pos.get(sat.id);
+      if (!at) throw new Error(`Missing ${sat.id}`);
+      expect(at.x + sat.width / 2 - sat.packWidth / 2).toBeGreaterThan(right);
+      right = at.x + sat.width / 2 + sat.packWidth / 2;
+    }
+  });
 });

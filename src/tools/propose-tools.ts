@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
 import { NOTHING_WRITTEN } from "../domain/ims-document-smoke.js";
+import { ImsDrawer } from "../domain/ims-draw.js";
 import { renameInProposal } from "../domain/proposals/rename.js";
 import { repeatedBusinessObjects } from "../domain/proposals/repeated-objects.js";
 import {
@@ -52,6 +53,10 @@ const activityDetailSchema = z.strictObject({
   title: z.string(),
   performers: z.array(z.string()).default([]),
   controlledBy: z.array(z.string()).default([]),
+  controlledByTypes: z
+    .record(z.string(), z.enum(["requirement", "core_document"]))
+    .optional()
+    .describe("Type per controlledBy title. Default core_document."),
   usedBy: z.array(z.string()).default([]),
   usedByTypes: z.record(z.string(), z.string()).optional(),
   usedByTypeSource: z.record(z.string(), z.enum(["explicit", "guessed"])).optional(),
@@ -236,8 +241,49 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
     async (args) => runTool(() => ctx.reader.validateProcessMapBoBridges(args)),
   );
 
+  const imsTarget = {
+    repositoryId,
+    proposal: z.record(z.string(), z.unknown()).describe("Structured IMS v1 proposal graph"),
+  };
+
+  server.registerTool(
+    "check_ims_model",
+    {
+      description:
+        "Read a model back and compare it with the IMS proposal it was drawn from: missing, wrong type, direction, target or side, duplicates and overlapping symbols or labels. Read-only.",
+      inputSchema: {
+        ...imsTarget,
+        modelId: uuid,
+        symbols: z
+          .record(z.string(), uuid)
+          .describe("Node id to symbol id, as draw_ims_proposal returned it"),
+      },
+    },
+    async (args) => runTool(() => new ImsDrawer(ctx.client, ctx.pack).check(args)),
+  );
+
   // The writer also exists when only deletes are enabled, so the write gate is checked too.
   if (ctx.writer && ctx.config.allowWrites) {
+    strictTools(server).registerTool(
+      "draw_ims_proposal",
+      {
+        description:
+          "Draw a checked IMS v1 proposal graph as a detail model, with typed symbols and computed layout, then read it back. Refuses a proposal with validation errors or a type the repository lacks. Only adds: run again with the returned modelId to complete or confirm; nothing is moved or deleted.",
+        inputSchema: {
+          ...imsTarget,
+          modelId: uuid.optional().describe("Model to draw into; otherwise a new one"),
+          symbols: z
+            .record(z.string(), uuid)
+            .optional()
+            .describe("Node id to an existing symbol that must be used"),
+        },
+      },
+      async (args) =>
+        runMutatingTool(ctx, args.repositoryId, () =>
+          new ImsDrawer(ctx.client, ctx.pack).draw(args),
+        ),
+    );
+
     const writer = ctx.writer;
     strictTools(server).registerTool(
       "apply_model_proposal",

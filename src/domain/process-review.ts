@@ -19,6 +19,7 @@ import {
   VALUE_BUSINESS_OBJECT_TYPES,
 } from "../util/model-type-sets.js";
 import { isForbiddenJoinType } from "../util/object-types.js";
+import { flowSideFaults, segmentCrossesBox } from "./writer/canvas-geometry.js";
 
 export type ReviewSeverity = "error" | "warning" | "info";
 export type ReviewCategory = "methodology" | "layout" | "translation";
@@ -193,76 +194,12 @@ function clusterByYBand<T extends { y?: number; height?: number }>(
   return bands;
 }
 
-/** True when the segment passes through the inside of the box (touching the border is fine). */
-function segmentCrossesBox(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  box: { x: number; y: number; width: number; height: number },
-  inset = 3,
-): boolean {
-  const left = box.x + inset;
-  const right = box.x + box.width - inset;
-  const top = box.y + inset;
-  const bottom = box.y + box.height - inset;
-  if (right <= left || bottom <= top) return false;
-  let t0 = 0;
-  let t1 = 1;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  for (const [p, q] of [
-    [-dx, a.x - left],
-    [dx, right - a.x],
-    [-dy, a.y - top],
-    [dy, bottom - a.y],
-  ] as const) {
-    if (p === 0) {
-      if (q < 0) return false;
-    } else {
-      const r = q / p;
-      if (p < 0) {
-        if (r > t1) return false;
-        if (r > t0) t0 = r;
-      } else {
-        if (r < t0) return false;
-        if (r < t1) t1 = r;
-      }
-    }
-  }
-  return t0 < t1;
-}
-
 function firstTitle(v: VertexView | undefined): string {
   const labels = (v as { labels?: Record<string, { title?: string }> } | undefined)?.labels;
   return Object.values(labels ?? {}).find((l) => l?.title)?.title ?? "?";
 }
 
 const CONTAINER_VERTEX = /swimlane|lane|frame|group|pool/i;
-
-function attachSide(
-  box: { x?: number; y?: number; width?: number; height?: number },
-  pt: { x: number; y: number },
-): "left" | "right" | "top" | "bottom" | "inside" {
-  const x = box.x ?? 0;
-  const y = box.y ?? 0;
-  const w = box.width ?? 75;
-  const h = box.height ?? 50;
-  const tol = 8;
-  if (Math.abs(pt.x - x) <= tol) return "left";
-  if (Math.abs(pt.x - (x + w)) <= tol) return "right";
-  if (Math.abs(pt.y - y) <= tol) return "top";
-  if (Math.abs(pt.y - (y + h)) <= tol) return "bottom";
-  if (pt.x > x && pt.x < x + w && pt.y > y && pt.y < y + h) return "inside";
-  // nearest border
-  const dl = Math.abs(pt.x - x);
-  const dr = Math.abs(pt.x - (x + w));
-  const dt = Math.abs(pt.y - y);
-  const db = Math.abs(pt.y - (y + h));
-  const m = Math.min(dl, dr, dt, db);
-  if (m === dl) return "left";
-  if (m === dr) return "right";
-  if (m === dt) return "top";
-  return "bottom";
-}
 
 /** Top-left corner where a detail model shows the process symbol of the process it details. */
 const OWN_PROCESS_CORNER = 80;
@@ -1135,35 +1072,36 @@ export function reviewProcessCanvas(args: {
     const fromOt = normType(fromStep?.objectType);
     const toOt = normType(toStep?.objectType);
 
-    if (pts.length >= 2) {
-      if (ACTIVITY_TYPES.has(fromOt) || PROCESS_OBJECT_TYPES.has(fromOt)) {
-        const side = attachSide(from ?? {}, pts[0]);
-        if (side === "top" || side === "bottom") {
-          findings.push({
-            id: "flow-attach-wrong-side-out",
-            severity: "warning",
-            category: "layout",
-            message: `FLOW leaves "${fromStep?.title ?? "?"}" via ${side} — should leave on the RIGHT edge.`,
-            suggestion: "Re-route FLOW: right-out from process/activity.",
-            titles: [fromStep?.title ?? "", toStep?.title ?? ""],
-            vertexIds: compactIds(from?.uuid, to?.uuid),
-          });
-        }
-      }
-      if (ACTIVITY_TYPES.has(toOt) || PROCESS_OBJECT_TYPES.has(toOt)) {
-        const side = attachSide(to ?? {}, pts[pts.length - 1]);
-        if (side === "top" || side === "bottom") {
-          findings.push({
-            id: "flow-attach-wrong-side-in",
-            severity: "warning",
-            category: "layout",
-            message: `FLOW enters "${toStep?.title ?? "?"}" via ${side} — should enter on the LEFT edge.`,
-            suggestion: "Re-route FLOW: left-in to process/activity.",
-            titles: [fromStep?.title ?? "", toStep?.title ?? ""],
-            vertexIds: compactIds(from?.uuid, to?.uuid),
-          });
-        }
-      }
+    // Only a stored line can be wrong: without one, pts is made up from the two centres.
+    const drawn = e.points && e.points.length >= 2 ? pts : [];
+    const fault = flowSideFaults(
+      { ...from, objectType: fromOt },
+      { ...to, objectType: toOt },
+      drawn,
+    );
+    const ends = {
+      titles: [fromStep?.title ?? "", toStep?.title ?? ""],
+      vertexIds: compactIds(from?.uuid, to?.uuid),
+    };
+    if (fault.out) {
+      findings.push({
+        id: "flow-attach-wrong-side-out",
+        severity: "error",
+        category: "layout",
+        message: `FLOW leaves "${fromStep?.title ?? "?"}" the wrong way — it must leave on the RIGHT edge (an or/and gateway may also leave upward or downward).`,
+        suggestion: "Re-route FLOW: update_canvas_edges with reorthogonalize.",
+        ...ends,
+      });
+    }
+    if (fault.in) {
+      findings.push({
+        id: "flow-attach-wrong-side-in",
+        severity: "error",
+        category: "layout",
+        message: `FLOW enters "${toStep?.title ?? "?"}" the wrong way — it must enter on the LEFT edge.`,
+        suggestion: "Re-route FLOW: update_canvas_edges with reorthogonalize.",
+        ...ends,
+      });
     }
 
     // A FLOW line never runs through another symbol.

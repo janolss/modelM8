@@ -1,6 +1,6 @@
 import { withControlPointBoundsHint } from "../../util/canvas-layout-hints.js";
 import { pickTitle } from "../../util/titles.js";
-import { orthogonalPoints } from "./canvas-geometry.js";
+import { flowSideFaults, isFlowEdgeType, orthogonalPoints } from "./canvas-geometry.js";
 import { DEFAULT_HEIGHT, DEFAULT_WIDTH } from "./constants.js";
 import { VertexChangedError } from "./writer-base.js";
 import { WriterTitles } from "./writer-titles.js";
@@ -602,6 +602,18 @@ export abstract class WriterCanvas extends WriterTitles {
         x: Math.round(p.x),
         y: Math.round(p.y),
       }));
+      if (isFlowEdgeType(cur.edgeType ?? "FLOW")) {
+        const fault = flowSideFaults(
+          verts.get(cur.fromVertex ?? "") ?? {},
+          verts.get(cur.toVertex ?? "") ?? {},
+          rounded,
+        );
+        if (fault.out || fault.in) {
+          throw new Error(
+            `Nothing was written to 2c8. Edge ${upd.edgeId}: a FLOW line leaves a symbol on the right (an or/and gateway also up or down) and enters on the left. Use reorthogonalize.`,
+          );
+        }
+      }
       // Keep existing label boxes but nudge to mid of new route when reorthogonalizing
       let labels = cur.labels;
       if (upd.reorthogonalize && labels && rounded.length >= 2) {

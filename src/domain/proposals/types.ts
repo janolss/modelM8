@@ -16,8 +16,10 @@ export interface ProposedChainNode {
 export interface ProposedActivityDetail {
   title: string;
   performers: string[];
-  /** CORE_DOCUMENT titles linked with CONTROLS. */
+  /** CORE_DOCUMENT or requirement titles linked with CONTROLS. */
   controlledBy: string[];
+  /** Object type per controlledBy title that is not a core_document (a requirement). */
+  controlledByTypes?: Record<string, string>;
   /** APPLICATION or CORE_DOCUMENT titles linked with IS_USED_BY. */
   usedBy: string[];
   /** Object type hint per usedBy title (default application vs core_document). */

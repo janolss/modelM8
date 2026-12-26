@@ -35,3 +35,18 @@ permission to publish and still needs semantic review.
 symbol from that repository. It returns the same three values when the symbol
 exists with that type, and fails otherwise. It refuses `draft` and writes
 nothing. JAIne binds a local catalog id to a symbol only with this receipt.
+
+## Drawing and read-back (K11)
+
+`draw_ims_proposal` draws a checked graph by ids and types, and `check_ims_model`
+compares a model with it. Layout is computed before writing (src/domain/ims-layout.ts).
+Drawing only adds: nothing is moved or removed, and a new symbol whose place is taken
+goes to the nearest free one in its row. A step inserted inside an existing flow is
+therefore reported by the read-back instead of rearranged.
+
+A FLOW line enters every symbol on the left and leaves on the right. Only an or/and
+gateway may also leave upward or downward. Routing (writer/canvas-geometry.ts), process
+review, read-back and `update_canvas_edges` all hold to this.
+
+`set_activity_controls` (`objectType`) and `apply_model_proposal`
+(`controlledByTypes`) type a requirement; the default is core_document.
