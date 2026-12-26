@@ -10,9 +10,16 @@ import {
 // independently of the canvas returned by 2c8. Never infer identity from labels.
 const id = z.string().trim().min(1);
 const ref = z.union([id, z.object({ uuid: id }).transform((v) => v.uuid)]);
+const box = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+});
 const vertex = z.object({
   uuid: id,
   objectType: id.optional(),
+  labels: z.record(id, box).optional(),
   y: z.number(),
   height: z.number().positive(),
   symbol: z.union([id, z.object({ uuid: id, objectType: id.optional() })]),
@@ -24,7 +31,15 @@ const input = z.object({
   document: id,
   canvas: z.object({
     vertices: z.array(vertex),
-    edges: z.array(z.object({ fromVertex: ref, toVertex: ref, edgeType: id, uuid: id.optional() })),
+    edges: z.array(
+      z.object({
+        fromVertex: ref,
+        toVertex: ref,
+        edgeType: id,
+        hideArrow: z.boolean().optional(),
+        uuid: id.optional(),
+      }),
+    ),
   }),
 });
 
@@ -39,6 +54,19 @@ export function checkActivityProbe(snapshot: unknown) {
     throw new Error("Expected unique placement IDs, two activities and three distinct symbol IDs");
   }
   const findings: string[] = [];
+  for (const [i, a] of canvas.vertices.entries()) {
+    for (const b of canvas.vertices.slice(i + 1)) {
+      for (const [lang, r] of Object.entries(a.labels ?? {})) {
+        const s = b.labels?.[lang];
+        if (
+          s &&
+          Math.min(r.x + r.width, s.x + s.width) > Math.max(r.x, s.x) &&
+          Math.min(r.y + r.height, s.y + s.height) > Math.max(r.y, s.y)
+        )
+          findings.push(`label-overlap:${lang}:${a.uuid}:${b.uuid}`);
+      }
+    }
+  }
   const observed: Array<{
     symbol: string;
     placement: string;
@@ -76,6 +104,7 @@ export function checkActivityProbe(snapshot: unknown) {
       const links = canvas.edges.filter((e) => e.fromVertex === v.uuid || e.toVertex === v.uuid);
       if (links.length !== 1) findings.push(`link-count:${v.uuid}`);
       for (const edge of links) {
+        if (edge.hideArrow) findings.push(`hidden-arrow:${v.uuid}`);
         if (edge.fromVertex !== v.uuid) {
           findings.push(`reversed:${v.uuid}`);
           continue;

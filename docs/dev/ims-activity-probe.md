@@ -30,3 +30,5 @@ and identity checks. Code 1 reports findings and 2 means invalid input.
 Keep the JSON result with the test record. Repeat after reapplying the fixture.
 Check all additional objects, total counts, configured spacing, label overlap
 and visible arrows separately in the client. The probe makes no API calls.
+
+When labels are present, positive-area intersections within each language fail the probe. Hidden arrows also fail. The structured IMS path must call requireImsTypes with the resolved target types before writing.

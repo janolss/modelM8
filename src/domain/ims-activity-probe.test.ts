@@ -117,3 +117,27 @@ describe("K01 activity probe", () => {
     expect(result.findings.some((f) => f.startsWith(`${code}:`))).toBe(true);
   });
 });
+
+import { requireImsTypes } from "./ims-preflight.js";
+
+it("fails before writing if a requirement would have to become a document", () => {
+  expect(() => requireImsTypes(["CORE_DOCUMENT"], ["requirement"])).toThrow(
+    "missing-symbol-type: requirement",
+  );
+  expect(() => requireImsTypes([], ["activity"])).toThrow("missing-symbol-type");
+  requireImsTypes(["REQUIREMENT", "CORE_DOCUMENT"], ["requirement", "core_document"]);
+});
+it("flags a hidden arrow", () => {
+  const data = fixture();
+  Object.assign(data.canvas.edges[0], { hideArrow: true });
+  expect(checkActivityProbe(data).findings).toContain("hidden-arrow:appa");
+});
+it("checks actual label rectangles within the same language, including one unit of overlap", () => {
+  const data = fixture();
+  const box = { x: 1, y: 5, width: 30, height: 27 };
+  Object.assign(data.canvas.vertices[2], { labels: { sv: box, en: box } });
+  Object.assign(data.canvas.vertices[3], {
+    labels: { sv: { ...box, x: 30 }, en: { ...box, x: 31 } },
+  });
+  expect(checkActivityProbe(data).findings).toEqual(["label-overlap:sv:appa:appb"]);
+});
