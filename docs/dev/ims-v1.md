@@ -1,0 +1,20 @@
+# Structured IMS proposals v1
+
+The Zod contract in src/domain/ims-proposal.ts emits ims-v1.schema.json.
+Copy it and ims-v1.cases.json unchanged to JAIne agent-rs/tests/fixtures/ims_run.
+Run both contract suites when changing either file. Negative cases replace one JSON
+pointer (without its leading slash) and specify a shared error code.
+
+Source offsets count Unicode scalar values in the exact extracted UTF-8 snapshot,
+start inclusive and end exclusive. textVersion is its lowercase SHA-256. A quote
+is literal. Titles and interpretations are separate. Local IDs are unique within
+the process. catalogId and documentRef refer to external records resolved later.
+
+Only use readImsProposal for structured data. Legacy proposals still have their
+own reader. Keep the original graph. prepareImsModel projects activities from
+that graph for a specific target type list, including inputs behind gateways.
+An incomplete draft can be saved but cannot pass this preflight. This projection
+does not authorize writes or replace the later method and publication checks.
+
+Corrections specify revision, target ID, field and replacement. JAIne validates
+the resulting revision and compares the revision again inside the transaction.
