@@ -15,8 +15,8 @@ The saved specification has 214 operations across 128 paths. Run `npm run docs:c
 <!-- counts:start -->
 | Metric | Historical baseline | Main (generated) |
 |---|---:|---:|
-| Registered MCP tools (all gates) | 135 | 142 |
-| Read-only tools | 77 | 79 |
+| Registered MCP tools (all gates) | 135 | 143 |
+| Read-only tools | 77 | 80 |
 | MCP prompts | 5 | 5 |
 | Resources (methodology + diagnostic) | 29 (28 + 1) | 30 (29 + 1) |
 | Knowledge object types / model types / rules | 19 / 14 / 14 | 19 / 14 / 15 |

@@ -18,3 +18,13 @@ does not authorize writes or replace the later method and publication checks.
 
 Corrections specify revision, target ID, field and replacement. JAIne validates
 the resulting revision and compares the revision again inside the transaction.
+
+## Local review (K06)
+
+Call `validate_ims_proposal` with `{proposal}`. It runs in memory with the active
+methodology pack. Resolve findings against that exact graph using the local id
+in `path` and the source ids in `evidence`. Missing evidence and graph-wide
+findings can have no passage. A schema or reference failure can stop deeper
+checks. Validate again after edits. An error clears `ok`, a review sets
+`needsReview`, and warnings remain visible. Even a clean result grants no
+permission to publish and still needs semantic review.

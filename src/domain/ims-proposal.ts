@@ -55,14 +55,32 @@ export const imsV1 = z.strictObject({
 export type ImsProposal = z.infer<typeof imsV1>;
 export const imsSchema = z.toJSONSchema(imsV1, { reused: "ref" });
 
+export class GraphError extends Error {
+  constructor(
+    code: string,
+    readonly path: string,
+    readonly observed: unknown,
+    readonly evidence: string[] = [],
+  ) {
+    super(code);
+  }
+}
+
 export function readImsProposal(raw: unknown) {
   if (!raw || typeof raw !== "object" || !("schemaVersion" in raw) || raw.schemaVersion !== 1)
-    throw Error("unknown-version");
+    throw new GraphError(
+      "unknown-version",
+      "schemaVersion",
+      typeof raw === "object" && raw && "schemaVersion" in raw ? raw.schemaVersion : null,
+    );
   const result = imsV1.safeParse(raw);
   if (!result.success) {
     const bad = result.error.issues.find((i) => i.path.at(-1) === "type");
-    throw Error(
+    const issue = bad ?? result.error.issues[0];
+    throw new GraphError(
       bad ? (bad.path[0] === "relations" ? "wrong-relation" : "unknown-type") : "invalid-schema",
+      issue.path.join("/"),
+      issue.message,
     );
   }
   const p = result.data;
@@ -73,17 +91,38 @@ export function readImsProposal(raw: unknown) {
   const claims = [...p.activities, ...p.objects, ...(p.gateways ?? []), ...p.relations];
   const ids = [p.processId, ...[...claims, ...p.sources, ...p.openQuestions].map((v) => v.id)];
   const known = new Set(ids);
-  if (known.size !== ids.length) throw Error("duplicate-id");
+  if (known.size !== ids.length) {
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id))
+        throw new GraphError(
+          "duplicate-id",
+          `${id}/id`,
+          id,
+          claims.find((c) => c.id === id)?.evidence,
+        );
+      seen.add(id);
+    }
+  }
   const evidence = new Set(p.sources.map((s) => s.id));
   for (const s of p.sources)
-    if (s.endChar - s.startChar !== [...s.quote].length) throw Error("invalid-range");
+    if (s.endChar - s.startChar !== [...s.quote].length)
+      throw new GraphError("invalid-range", `${s.id}/endChar`, s.endChar, [s.id]);
   for (const c of claims)
-    if (c.evidence.some((e) => !evidence.has(e))) throw Error("unknown-reference");
-  for (const q of p.openQuestions) if (!known.has(q.target)) throw Error("unknown-reference");
+    if (c.evidence.some((e) => !evidence.has(e)))
+      throw new GraphError("unknown-reference", `${c.id}/evidence`, c.evidence, c.evidence);
+  for (const q of p.openQuestions)
+    if (!known.has(q.target)) throw new GraphError("unknown-reference", `${q.id}/target`, q.target);
   for (const r of p.relations) {
     const a = nodes.get(r.from),
       b = nodes.get(r.to);
-    if (!a || !b) throw Error("unknown-reference");
+    if (!a || !b)
+      throw new GraphError(
+        "unknown-reference",
+        r.id + (!a ? "/from" : "/to"),
+        !a ? r.from : r.to,
+        r.evidence,
+      );
     const allowed = (x: string, y: string) => {
       if (r.type === "FLOW")
         return (
@@ -95,8 +134,15 @@ export function readImsProposal(raw: unknown) {
       if (r.type === "RACI_RESPONSIBLE") return x === "role";
       return x === "core_document" || x === (r.type === "CONTROLS" ? "requirement" : "application");
     };
-    if (!allowed(a, b)) throw Error(allowed(b, a) ? "reversed" : "wrong-relation");
-    if (r.condition && r.type !== "FLOW") throw Error("wrong-relation");
+    if (!allowed(a, b))
+      throw new GraphError(
+        allowed(b, a) ? "reversed" : "wrong-relation",
+        `${r.id}/type`,
+        r,
+        r.evidence,
+      );
+    if (r.condition && r.type !== "FLOW")
+      throw new GraphError("wrong-relation", `${r.id}/condition`, r.condition, r.evidence);
   }
   return p;
 }

@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
 import { resolveBranchingObjectType } from "../domain/branching-resolve.js";
+import { validateIms } from "../domain/ims-validation.js";
 import { activityIndex } from "../mcp/activity-index.js";
 import {
   checkTitles,
@@ -146,6 +147,17 @@ export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext
             : ["get_methodology"],
         };
       }),
+  );
+
+  server.registerTool(
+    "validate_ims_proposal",
+    {
+      description:
+        "Validate a structured IMS draft locally. No repository access. Check ok and needsReview separately.",
+      annotations: { readOnlyHint: true },
+      inputSchema: { proposal: z.record(z.string(), z.unknown()) },
+    },
+    async ({ proposal }) => runTool(async () => validateIms(ctx.pack, proposal)),
   );
 
   server.registerTool(
