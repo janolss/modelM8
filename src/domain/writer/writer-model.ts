@@ -123,7 +123,7 @@ export abstract class WriterModel extends WriterBase {
     let reuseCandidates: unknown[] = [];
     let symbolId = args.symbolId;
 
-    if (!symbolId && !args.forceCreate) {
+    if (!symbolId) {
       const search = await this.reader.searchSymbols({
         repositoryId: args.repositoryId,
         query: args.title,
@@ -255,7 +255,7 @@ export abstract class WriterModel extends WriterBase {
     });
 
     let reuseCandidates: unknown[] = [];
-    if (!args.forceCreate) {
+    {
       const search = await this.reader.searchSymbols({
         repositoryId: args.repositoryId,
         query: args.title,
@@ -269,7 +269,7 @@ export abstract class WriterModel extends WriterBase {
           data: { symbolId: exact.uuid, created: false },
           methodologyNotes: [
             ...validation.methodologyNotes,
-            "Existing symbol with the same title and type found; reused instead of creating a duplicate. Pass forceCreate=true to override.",
+            "An object with the same name and type exists; it was reused. An object is stored once and may be shown in many places.",
           ],
           namingCheck: validation.namingCheck,
           reuseCandidates,
@@ -317,7 +317,20 @@ export abstract class WriterModel extends WriterBase {
     y?: number;
   }) {
     const repoConfig = await this.getRepoConfig(args.repositoryId);
-    const logicalType = args.objectType ?? "activity";
+    // 2c8 answers a bare 400 to a language it does not know or a place left of or above the
+    // canvas: neither is worth refusing for, so the default language and the edge are used.
+    const known = await this.languageIds(args.repositoryId);
+    const languageId = known.includes(args.languageId)
+      ? args.languageId
+      : ((await this.defaultLanguageId(args.repositoryId)) ?? args.languageId);
+    let logicalType = args.objectType;
+    if (!logicalType) {
+      const symbol = (await this.client.request({
+        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}",
+        pathParams: { repositoryId: args.repositoryId, symbolId: args.symbolId },
+      })) as { objectType?: string };
+      logicalType = symbol.objectType ?? "activity";
+    }
     const size = this.sizeFor(repoConfig, logicalType);
     const { distance } = this.layoutGaps(repoConfig);
     const canvas = (await this.client.request({
@@ -333,11 +346,11 @@ export abstract class WriterModel extends WriterBase {
       repositoryId: args.repositoryId,
       modelId: args.modelId,
       symbolId: args.symbolId,
-      languageId: args.languageId,
+      languageId,
       title: args.title ?? "Symbol",
       objectType: logicalType,
-      x: args.x ?? 80 + count * (size.width + distance.left),
-      y: args.y ?? Y_BASE,
+      x: Math.max(0, args.x ?? 80 + count * (size.width + distance.left)),
+      y: Math.max(0, args.y ?? Y_BASE),
       width: size.width,
       height: size.height,
     });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
 import { NOTHING_WRITTEN } from "../domain/ims-document-smoke.js";
 import { renameInProposal } from "../domain/proposals/rename.js";
+import { repeatedBusinessObjects } from "../domain/proposals/repeated-objects.js";
 import {
   type ModelProposal,
   normalizeProposal,
@@ -296,6 +297,12 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
           if (unplaced.length) {
             throw new Error(
               `${NOTHING_WRITTEN} activities names ${unplaced.map((t) => `"${t}"`).join(", ")}, which is no activity of the proposal, so its roles, systems and documents would be lost.`,
+            );
+          }
+          const repeated = repeatedBusinessObjects(proposal);
+          if (repeated.length) {
+            throw new Error(
+              `${NOTHING_WRITTEN} ${repeated.map((t) => `"${t}"`).join(", ")} stands more than once in the flow. A business object may be in an activity flow only once. Propose again: name what each activity itself produces, or make activities that only work on the same object into one activity.`,
             );
           }
           return writer.applyProposal({

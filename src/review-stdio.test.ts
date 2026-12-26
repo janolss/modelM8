@@ -236,7 +236,10 @@ it("reviews a synthetic model over MCP stdio and reports backend failures", asyn
         // The other process models, to see whether an activity is named as one of them. The mock
         // has no such list: the review stands without it.
         `/mt-backend/api/v1/repositories/${repositoryId}/models?startAt=0&maxResults=100&projection=ALL`,
-      ]).toContain(request.url);
+        // The repository's objects, to see whether one on the model is stored twice. Not in the
+        // mock either.
+        expect.stringContaining(`/api/v1/repositories/${repositoryId}/symbols?`),
+      ]).toContainEqual(request.url);
     }
     // Four reviews plus the failing one, whose 503 is retried twice (TWO_C8_REQUEST_RETRIES).
     expect(requests.filter((request) => request.url === `${modelPath}/canvas`)).toHaveLength(7);

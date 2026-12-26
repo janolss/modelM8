@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A handover map accepts a business object made inside the sending flow, not only one it ends with.
+- `create_process_map` with handovers draws in an empty model when `modelId` is given, and leaves out (in `leftOut`) a handover the detail models do not hold instead of refusing the whole map.
+
+- `search_symbols` with `objectType` now searches the whole repository, not only the first page of symbols of all types.
+- `reuse_symbol` takes the size from the object's own type, and uses the default language or the canvas edge instead of failing with 400 on an unknown `languageId` or a negative position.
 - `create_process_map` accepts `handovers` (sending and receiving detail model, and the business object). It draws a flow map with several senders or receivers: each business object gets FLOW out of the process that creates it and into the one that receives it, and processes in no handover stand beside the map. `review_process_model` and `describe_process_map` check such a map with `layoutMode` `handovers`.
 - `apply_model_proposal` accepts `renames` { old name: new name }, so that only wrong names have to be corrected instead of proposing the model again.
 - The flow map method says how to judge a handover that is worded differently in two sources, and where processes outside the chain stand.
@@ -20,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An object is stored once. A name found in any language reuses the object, also with `forceCreate`; `update_titles` refuses a name that another object of the same type has; and `review_process_model` reports `duplicate-object` as an error. Duplicates were created when translations gave two objects the same name.
+- A business object stands only once in an activity flow. `apply_model_proposal` refuses a proposal that places one twice, before anything is written, and `review_process_model` reports `business-object-repeated` as an error. Nothing checked this, and such models were drawn and passed.
 - A handover is found when it is named in another of the repository's languages than the one the detail models are read in. `get_detail_process_scope` lists a business object's names in `titles` when it has more than one.
 - `title-verb-form` accepts Swedish compound infinitives that do not end in -a, such as `utse`, `förse`, `uppge`, `genomgå`, `bistå` and `föreslå`. They were reported as nouns, so a correct title could not be written.
 

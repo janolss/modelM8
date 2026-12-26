@@ -18,6 +18,8 @@ export type DetailProcessScopeCore = {
   inputs: ScopeObject[];
   outputs: ScopeObject[];
   secondaryOutputs: ScopeObject[];
+  /** Made by an activity and used further on inside the flow. */
+  passedOn: ScopeObject[];
 };
 
 /** Derive process I/O scope from a flow (no narrative / no extra overview fetch). */
@@ -63,6 +65,12 @@ export function scopeFromFlow(
     ? undefined
     : steps.find((s) => PROCESS_OBJECT_TYPES.has(normType(s.objectType)) && (s.x ?? 999) < 100);
   const processTitle = processChevron?.title ?? flow.modelTitle ?? "Okänd process";
+  // Not where the flow ends, but it can still be handed to another process.
+  const passedOn = businessObjects.filter(
+    (bo) =>
+      !terminalOutputs.includes(bo) &&
+      (bo.inputs ?? []).some((i) => ACTIVITY_TYPES.has(normType(i.objectType))),
+  );
   return {
     modelId,
     processTitle,
@@ -74,6 +82,9 @@ export function scopeFromFlow(
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
       .map((o) => ({ title: o.title, titles: o.titles, symbolId: o.symbolId })),
     secondaryOutputs: secondaryOutputs
+      .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
+      .map((o) => ({ title: o.title, titles: o.titles, symbolId: o.symbolId })),
+    passedOn: passedOn
       .filter((o): o is FlowStep & { title: string } => Boolean(o.title))
       .map((o) => ({ title: o.title, titles: o.titles, symbolId: o.symbolId })),
   };

@@ -1064,7 +1064,7 @@ export function registerWriteTools(mcp: ToolRegistrar, ctx: ToolContext): void {
           )
           .optional()
           .describe(
-            "Flow map from stated handovers, also with several senders or receivers: one business object each, FLOW out of the creating process and into the receiving one. Needs detailModelIds (every process of the map); those in no handover stand beside without FLOW. The object must be an output of the sending detail model and an input of the receiving one.",
+            "Flow map from stated handovers, also with several senders or receivers: one business object each, FLOW out of the creating process and into the receiving one. Needs detailModelIds (every process of the map); those in no handover stand beside without FLOW. A handover whose object the sending detail model does not give out, or the receiving one not take in, is left out and listed in leftOut.",
           ),
         lockBosToDetailScope: z
           .boolean()

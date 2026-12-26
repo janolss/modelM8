@@ -1,11 +1,12 @@
 summary: >
-  When placing an object with a title that already exists, choose reuse (same ID
-  across models) or duplicate (same title, new ID). Prefer reuse for shared
-  business concepts so updates propagate.
+  An object is one thing in the repository's database, and a symbol on a model shows it. An object
+  exists once; it may be shown in as many places, on as many models, as needed. Never make a
+  second object with the same type and name, in any language.
 guidance:
-  - Always search for existing symbols before creating new ones
-  - Same UUID means reused; different UUID means duplicate
-  - Changing data on a reused object affects all models that use it
+  - Always search for existing objects before creating new ones, and show the one that exists
+  - Same UUID means the same object shown again; a new UUID with the same name is a fault
+  - Changing data on an object affects all models that show it
+  - A different thing gets a name that says what sets it apart
 sources:
   - https://support.2c8.com/hc/sv/articles/8397172904221-Vad-inneb%C3%A4r-%C3%85teranv%C3%A4nd-och-Skapa-dubblett-av-objekt
   - https://support.2c8.com/hc/sv/articles/5716373852445-Vad-inneb%C3%A4r-det-att-%C3%A5teranv%C3%A4nda-objekt

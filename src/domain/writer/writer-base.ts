@@ -45,7 +45,13 @@ export function withTitle(symbols: unknown, title: string, languageId: string) {
     title?: string;
     titles?: Record<string, { title?: string } | undefined>;
   }>;
-  return found.find((s) => plain(s.titles?.[languageId]?.title || s.title || "") === plain(title));
+  // In the language written first; an object carrying the name in another language is still it.
+  return (
+    found.find((s) => plain(s.titles?.[languageId]?.title || s.title || "") === plain(title)) ??
+    found.find((s) =>
+      Object.values(s.titles ?? {}).some((t) => plain(t?.title ?? "") === plain(title)),
+    )
+  );
 }
 
 /** retargetVertexSymbol found the vertex changed since the caller's scan; nothing was changed. */

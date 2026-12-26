@@ -16,6 +16,28 @@ import { WriterSatellites } from "./writer-satellites.js";
 /**
  * Process maps: create_process_map with its peer-row and three-band layouts.
  */
+/** Whether two names differ by one letter only. Short names are told apart. */
+function oneLetterApart(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 12 || long.length - short.length > 1) return false;
+  let at = 0;
+  while (at < short.length && short[at] === long[at]) at++;
+  return short.slice(long.length === short.length ? at + 1 : at) === long.slice(at + 1);
+}
+
+/** The object a stated name means: in any language, or else the only one a letter away. */
+function statedObject<T extends { title: string; titles?: string[] }>(
+  objects: T[],
+  stated: string,
+): T | undefined {
+  const plain = (title: string) => title.trim().toLowerCase();
+  const names = (o: T) => [o.title, ...(o.titles ?? [])].map(plain);
+  const exact = objects.find((o) => names(o).includes(plain(stated)));
+  if (exact) return exact;
+  const near = objects.filter((o) => names(o).some((n) => oneLetterApart(n, plain(stated))));
+  return near.length === 1 ? near[0] : undefined;
+}
+
 export abstract class WriterProcessMap extends WriterSatellites {
   /**
    * Create a process map / overview: BO ↔ process chevrons on FLOW,
@@ -101,9 +123,9 @@ export abstract class WriterProcessMap extends WriterSatellites {
     }
 
     if (args.handovers?.length) {
-      if (!detailModelIds?.length || args.modelId) {
+      if (!detailModelIds?.length) {
         throw new Error(
-          "create_process_map with handovers requires detailModelIds (every process of the map) and draws a new model (no modelId).",
+          "create_process_map with handovers requires detailModelIds (every process of the map).",
         );
       }
       return this.createHandoverMap({
@@ -382,7 +404,20 @@ export abstract class WriterProcessMap extends WriterSatellites {
     permissionGroup?: string;
     owner?: string;
     group?: string;
+    /** An empty model to draw in; without it one is created. */
+    modelId?: string;
   }) {
+    if (args.modelId) {
+      const canvas = (await this.client.request({
+        path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas",
+        pathParams: { repositoryId: args.repositoryId, modelId: args.modelId },
+      })) as { vertices?: unknown[] };
+      if (canvas.vertices?.length) {
+        throw new Error(
+          `create_process_map with handovers draws in an empty model, and ${args.modelId} already has symbols. Nothing was written to 2c8. Correct the map with the tools for existing models.`,
+        );
+      }
+    }
     const ids = [...new Set(args.detailModelIds)];
     const scopes = new Map(
       await mapWithConcurrency(ids, WRITE_IO_CONCURRENCY, async (modelId) => {
@@ -393,52 +428,36 @@ export abstract class WriterProcessMap extends WriterSatellites {
         return [modelId, scope] as const;
       }),
     );
-    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const symbols = new Map<string, { title: string; symbolId?: string }>();
-    const errors: string[] = [];
-    const handovers = args.handovers.map((h) => {
+    // The models are what exists: a stated handover they do not hold is left out and reported.
+    const leftOut: string[] = [];
+    const handovers = args.handovers.flatMap((h) => {
       const sender = scopes.get(h.fromDetailModelId);
       const receiver = scopes.get(h.toDetailModelId);
       if (!sender || !receiver) {
-        errors.push(`"${h.businessObject}": both ends must be among detailModelIds.`);
-        return {
-          from: h.fromDetailModelId,
-          to: h.toDetailModelId,
-          object: h.businessObject,
-        };
-      }
-      // The stated name may be in another language than the one the scope is read in.
-      const named = (o: { title: string; titles?: string[] }) =>
-        [o.title, ...(o.titles ?? [])].some((title) => same(title, h.businessObject));
-      const given = [...sender.outputs, ...sender.secondaryOutputs].find(named);
-      const taken = receiver.inputs.find(named);
-      if (!given) {
-        errors.push(`"${h.businessObject}" is not an output of "${sender.processTitle}".`);
-      }
-      if (!taken) {
-        errors.push(`"${h.businessObject}" is not an input of "${receiver.processTitle}".`);
-      }
-      if (given?.symbolId && taken?.symbolId && given.symbolId !== taken.symbolId) {
-        errors.push(
-          `"${h.businessObject}" is one symbol in "${sender.processTitle}" and another in "${receiver.processTitle}".`,
+        throw new Error(
+          `create_process_map: "${h.businessObject}" — both ends of a handover must be among detailModelIds. Nothing was written to 2c8.`,
         );
       }
-      const title = given?.title ?? h.businessObject;
-      symbols.set(title, {
-        title,
-        symbolId: given?.symbolId ?? taken?.symbolId,
-      });
-      return {
-        from: h.fromDetailModelId,
-        to: h.toDetailModelId,
-        object: title,
-      };
-    });
-    if (errors.length) {
-      throw new Error(
-        `create_process_map blocked — the handovers do not match the detail models:\n${errors.join("\n")}`,
+      const given = statedObject(
+        [...sender.outputs, ...sender.secondaryOutputs, ...sender.passedOn],
+        h.businessObject,
       );
-    }
+      const taken = statedObject(receiver.inputs, h.businessObject);
+      const why = !given
+        ? `is not an output of "${sender.processTitle}"`
+        : !taken
+          ? `is not an input of "${receiver.processTitle}"`
+          : given.symbolId && taken.symbolId && given.symbolId !== taken.symbolId
+            ? `is one symbol in "${sender.processTitle}" and another in "${receiver.processTitle}"`
+            : undefined;
+      if (!given || why) {
+        leftOut.push(`"${h.businessObject}" ${why}.`);
+        return [];
+      }
+      symbols.set(given.title, { title: given.title, symbolId: given.symbolId ?? taken?.symbolId });
+      return [{ from: h.fromDetailModelId, to: h.toDetailModelId, object: given.title }];
+    });
 
     // The first input and output of a process that hands over nothing on that side.
     const end = (found?: { title: string; symbolId?: string }) => {
@@ -461,20 +480,23 @@ export abstract class WriterProcessMap extends WriterSatellites {
       handovers,
     );
 
-    const created = await this.createProcessModel({
-      repositoryId: args.repositoryId,
-      title: args.title,
-      languageId: args.languageId,
-      modelType: "process",
-      permissionGroup: args.permissionGroup,
-      owner: args.owner,
-      group: args.group,
-    });
-    const modelId =
-      (created.data as { uuid?: string })?.uuid ??
-      (created.data as { model?: { uuid?: string } })?.model?.uuid;
+    let modelId = args.modelId;
     if (!modelId) {
-      throw new Error("create_process_map: could not resolve modelId; pass modelId explicitly.");
+      const created = await this.createProcessModel({
+        repositoryId: args.repositoryId,
+        title: args.title,
+        languageId: args.languageId,
+        modelType: "process",
+        permissionGroup: args.permissionGroup,
+        owner: args.owner,
+        group: args.group,
+      });
+      modelId =
+        (created.data as { uuid?: string })?.uuid ??
+        (created.data as { model?: { uuid?: string } })?.model?.uuid;
+      if (!modelId) {
+        throw new Error("create_process_map: could not resolve modelId; pass modelId explicitly.");
+      }
     }
 
     try {
@@ -579,6 +601,7 @@ export abstract class WriterProcessMap extends WriterSatellites {
           title: args.title,
           layoutMode: "handovers",
           handoverCount: handovers.length,
+          leftOut,
           beside: layout.beside.map((id) => scopes.get(id)!.processTitle),
           placed,
           edgeCount: layout.edges.length,
@@ -587,10 +610,17 @@ export abstract class WriterProcessMap extends WriterSatellites {
         methodologyNotes: [
           "Each handover is one business object with FLOW out of the process that creates it and into the one that receives it. Processes in no handover stand beside the map without FLOW.",
           "Call review_process_model with overviewKind flow, layoutMode handovers and detailModelIds.",
+          ...(leftOut.length
+            ? [
+                `Left out, as the detail models do not hold them: ${leftOut.join(" ")} The map is right as drawn: report these in the delivery, do not ask the user and do not change the models.`,
+              ]
+            : []),
         ],
         nextSuggestedTools: ["review_process_model", "describe_process_map"],
       };
     } catch (err) {
+      // A model that was given is the caller's and is left.
+      if (args.modelId) throw err;
       return this.rollbackCreatedModel(args.repositoryId, modelId, err);
     }
   }

@@ -267,6 +267,34 @@ function attachSide(
 /** Top-left corner where a detail model shows the process symbol of the process it details. */
 const OWN_PROCESS_CORNER = 80;
 
+/** A business object stands exactly once in an activity flow. */
+export function repeatedObjectFindings(
+  objects: FlowStep[],
+  hasActivities: boolean,
+): ReviewFinding[] {
+  if (!hasActivities) return [];
+  const bySymbol = new Map<string, FlowStep[]>();
+  for (const o of objects) {
+    const key = o.symbolId || `vertex:${o.vertexId ?? ""}`;
+    bySymbol.set(key, [...(bySymbol.get(key) ?? []), o]);
+  }
+  return [...bySymbol.values()]
+    .filter((placements) => placements.length > 1)
+    .map((placements) => {
+      const title = placements[0]?.title ?? "?";
+      return {
+        id: "business-object-repeated",
+        severity: "error" as const,
+        category: "methodology" as const,
+        message: `Business object "${title}" is placed ${placements.length} times on the model; a business object may be in an activity flow only once.`,
+        suggestion:
+          "Name what each activity itself produces (create_symbol, then retarget_vertex_symbol), or make activities that only work on the same object into one and delete the extra placements.",
+        titles: [title],
+        vertexIds: compactIds(...placements.map((p) => p.vertexId)),
+      };
+    });
+}
+
 function inOwnProcessCorner(p: { x?: number; y?: number }): boolean {
   return (p.x ?? 0) < OWN_PROCESS_CORNER && (p.y ?? 0) < OWN_PROCESS_CORNER;
 }
@@ -525,6 +553,7 @@ export function reviewProcessCanvas(args: {
       }
     }
     findings.push(...ownProcessSymbolFindings(processes, activities.length > 0));
+    findings.push(...repeatedObjectFindings(bos, activities.length > 0));
   } else {
     // Side-loop detection from BO spine midY (not average of all processes)
     const boMids = bos.map((b) => midY(b));

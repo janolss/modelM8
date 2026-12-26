@@ -26,6 +26,13 @@ export const CORRECTIONS: Record<string, string[]> = {
   "process-wide-application-fan-out": REMOVE,
   "process-wide-document-fan-out": [...REMOVE, "link_document"],
   "process-symbol-repeated": ["delete_canvas_vertex"],
+  "duplicate-object": ["retarget_vertex_symbol", "update_titles"],
+  "business-object-repeated": [
+    "create_symbol",
+    "retarget_vertex_symbol",
+    "delete_canvas_vertex",
+    "set_step_io",
+  ],
   "process-symbol-missing": ["reuse_symbol"],
   "process-symbol-not-top-left": MOVE,
   "spine-too-far-left": MOVE,

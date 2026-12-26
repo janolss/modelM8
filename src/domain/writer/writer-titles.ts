@@ -1,5 +1,7 @@
 import { pageBatches } from "../../api/paginate.js";
+import { symbols } from "../../api/resources.js";
 import { mapWithConcurrency } from "../../util/concurrency.js";
+import { type NamedObject, sameName, twinsOf } from "../object-twins.js";
 import { WRITE_IO_CONCURRENCY } from "./constants.js";
 import { WriterModel } from "./writer-model.js";
 
@@ -90,6 +92,26 @@ export abstract class WriterTitles extends WriterModel {
             },
           ];
 
+    // Names taken by the repository's objects, and those this batch has given so far.
+    const objects: NamedObject[] = batch.some((item) => item.symbolId && !item.edgeId)
+      ? await symbols.list(this.client, args.repositoryId)
+      : [];
+    const taken = (symbolId: string, titles: string[]): string | undefined => {
+      const object = objects.find((o) => o.uuid === symbolId);
+      if (!object) return undefined;
+      const had = new Set(Object.values(object.titles ?? {}).map((t) => sameName(t?.title ?? "")));
+      const fresh = titles.filter((title) => !had.has(sameName(title)));
+      const twin = twinsOf(objects, object, fresh)[0];
+      if (!twin) {
+        object.titles = {
+          ...object.titles,
+          ...Object.fromEntries(fresh.map((title) => [`new:${title}`, { title }])),
+        };
+        return undefined;
+      }
+      return `"${fresh.join('" / "')}" is already the name of object ${twin.uuid} of the same type. An object is stored once: show that object instead (retarget_vertex_symbol), or give a name that says what sets this one apart. Nothing was written for symbol ${symbolId}.`;
+    };
+
     // Bounded concurrency — sequential PATCH was the bottleneck for translation batches.
     const updated = await mapWithConcurrency(batch, WRITE_IO_CONCURRENCY, async (item) => {
       if (!item.modelId && !item.symbolId && !item.edgeId) {
@@ -127,13 +149,15 @@ export abstract class WriterTitles extends WriterModel {
       try {
         if (item.symbolId && !item.edgeId) {
           const wrong = await this.wrongSymbol(args.repositoryId, item.symbolId, item.currentTitle);
-          if (wrong) {
+          const stated = [item.title, ...Object.values(item.titles ?? {})];
+          const refusal = wrong ?? taken(item.symbolId, stated);
+          if (refusal) {
             return {
               modelId: item.modelId,
               symbolId: item.symbolId,
               edgeId: item.edgeId,
               ok: false as const,
-              error: wrong,
+              error: refusal,
             };
           }
         }

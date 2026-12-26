@@ -16,7 +16,7 @@ principles:
   - Ownership: who is responsible for governing the process
 modelingGuidance:
   - >
-    Always business objects on FLOW: BO → activity → BO. Every activity has a result, or no one would notice it was done. A step with none is a step in a routine or instruction: raise the level and model less detailed. A part of the source with its own steps, roles or result is not such a step: it is a process of its own, never one activity (get_methodology process-or-activity). Activity → activity only is never valid, and "the source names none" is no excuse.
+    Always business objects on FLOW: BO → activity → BO. Every activity has a result, or no one would notice it was done. A step with none is a step in a routine or instruction: raise the level and model less detailed. A part of the source with its own steps, roles or result is not such a step: it is a process of its own, never one activity (get_methodology process-or-activity). A business object stands only once in an activity flow: not again after the next activity, although that activity works on it. Name what each activity itself produces, or make activities that only work on the same object into one. Activity → activity only is never valid, and "the source names none" is no excuse.
   - Always include one or more inputs and the expected process result
   - Output of one activity is typically input to the next
   - Name FLOW business objects as value created (artefact / capability / refined need), not as "activity was done" status tags

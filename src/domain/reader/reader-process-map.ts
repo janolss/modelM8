@@ -234,9 +234,11 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
             }
             const takes = new Set(detail.scope.inputs.map((x) => this.normTitle(x.title)));
             const gives = new Set(
-              [...detail.scope.outputs, ...detail.scope.secondaryOutputs].map((x) =>
-                this.normTitle(x.title),
-              ),
+              [
+                ...detail.scope.outputs,
+                ...detail.scope.secondaryOutputs,
+                ...detail.scope.passedOn,
+              ].map((x) => this.normTitle(x.title)),
             );
             for (const title of inputs.filter((x) => !takes.has(this.normTitle(x)))) {
               scopeViolations.push(`"${title}" into "${p.title}" is not an input of its detail.`);
@@ -435,6 +437,8 @@ export abstract class ReaderProcessMap extends ReaderSymbols {
     outputs: Array<{ title: string; titles?: string[]; symbolId?: string }>;
     /** Branch/side terminal BOs — optional stacked extras, not handoff spine. */
     secondaryOutputs: Array<{ title: string; titles?: string[]; symbolId?: string }>;
+    /** Made inside the flow and used further on. */
+    passedOn: Array<{ title: string; titles?: string[]; symbolId?: string }>;
     rule: string;
     methodologyNotes: string[];
     nextSuggestedTools: string[];

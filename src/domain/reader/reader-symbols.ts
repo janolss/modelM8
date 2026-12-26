@@ -23,6 +23,9 @@ import {
   toWildcardFilter,
 } from "./vertex-utils.js";
 
+const SYMBOL_SCAN_PAGE = 200;
+const SYMBOL_SCAN_LIMIT = 10_000;
+
 interface ListResult {
   rows?: Array<{
     uuid?: string;
@@ -158,27 +161,46 @@ export abstract class ReaderSymbols extends ReaderModels {
     // For gateway-type filters without a title query: fetch a wider page and
     // filter client-side (API title filter would miss DECISION diamonds).
     const useTitleFilter = Boolean(query) && !isGatewayAlias(query ?? "");
-    const page = await this.client.request<Page<SymbolView>>({
-      path: "/api/v1/repositories/{repositoryId}/symbols",
-      pathParams: { repositoryId: args.repositoryId },
-      query: {
-        startAt: args.startAt,
-        maxResults: args.maxResults ?? (objectType && isGatewayAlias(objectType) ? "500" : "100"),
-        projection: "ALL",
-        ...(useTitleFilter && query
-          ? { filter: toWildcardFilter(query), filterFields: "titles" }
-          : {}),
-      },
-    });
+    const wanted = Number(
+      args.maxResults ?? (objectType && isGatewayAlias(objectType) ? "500" : "100"),
+    );
+    const read = async (startAt: string | undefined, maxResults: string) => {
+      const page = await this.client.request<Page<SymbolView>>({
+        path: "/api/v1/repositories/{repositoryId}/symbols",
+        pathParams: { repositoryId: args.repositoryId },
+        query: {
+          startAt,
+          maxResults,
+          projection: "ALL",
+          ...(useTitleFilter && query
+            ? { filter: toWildcardFilter(query), filterFields: "titles" }
+            : {}),
+        },
+      });
+      return page.data ?? [];
+    };
+    const matches = (found: SymbolView[]) =>
+      found.filter(
+        (s) =>
+          (!objectType || matchesObjectTypeFilter(s.objectType, objectType)) &&
+          (!query || titleMatches(s.titles, query)),
+      );
 
-    let symbols = page.data ?? [];
+    let symbols: SymbolView[];
     if (objectType) {
-      symbols = symbols.filter((s) => matchesObjectTypeFilter(s.objectType, objectType));
-    }
-    if (query && useTitleFilter) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query));
-    } else if (query) {
-      symbols = symbols.filter((s) => titleMatches(s.titles, query));
+      // 2c8 cannot filter symbols by type, so one page of all types would hide the rest:
+      // read on until the asked number of this type is found or there are no more.
+      const skip = Number(args.startAt ?? "0");
+      symbols = [];
+      for (let at = 0; symbols.length < skip + wanted && at < SYMBOL_SCAN_LIMIT; ) {
+        const found = await read(String(at), String(SYMBOL_SCAN_PAGE));
+        symbols.push(...matches(found));
+        at += found.length;
+        if (found.length < SYMBOL_SCAN_PAGE) break;
+      }
+      symbols = symbols.slice(skip, skip + wanted);
+    } else {
+      symbols = matches(await read(args.startAt, String(wanted)));
     }
 
     const mapped = symbols.map((s) => ({

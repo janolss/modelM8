@@ -1,3 +1,5 @@
+import { symbols } from "../../api/resources.js";
+import type { FlowStep } from "../../api/types.js";
 import {
   extractQuickdrawDistance,
   loadRepoConfiguration,
@@ -11,6 +13,7 @@ import {
   PROCESS_OBJECT_TYPES,
   RESPONSIBILITY_TYPES,
 } from "../../util/model-type-sets.js";
+import { duplicateObjectFindings } from "../duplicate-findings.js";
 import { reviewProcessCanvas } from "../process-review.js";
 import { withCorrections } from "../review-corrections.js";
 import { checkTranslations, translationFindings } from "../translation-check.js";
@@ -224,6 +227,26 @@ export abstract class ReaderProcess extends ReaderProcessMap {
    * Post-create QA: methodology + visual layout for end-user readability.
    * Call after apply_model_proposal / create_process_map before considering done.
    */
+  private async duplicateFindings(repositoryId: string, steps: FlowStep[]) {
+    try {
+      const objects = await symbols.list(this.client, repositoryId);
+      return await duplicateObjectFindings(steps, objects, async (symbolId) => {
+        const found = await this.findSymbolUsage({ repositoryId, symbolId, maxUsages: 1 });
+        return ((found.usages as unknown[]) ?? []).length > 0;
+      });
+    } catch {
+      // The rest of the review stands; only say that this part was not read.
+      return [
+        {
+          id: "duplicate-check-unread",
+          severity: "info" as const,
+          category: "methodology" as const,
+          message: "The repository's objects could not be read, so duplicates were not checked.",
+        },
+      ];
+    }
+  }
+
   async reviewProcessModel(args: {
     repositoryId: string;
     modelId: string;
@@ -349,6 +372,7 @@ export abstract class ReaderProcess extends ReaderProcessMap {
       ...scopeFindings,
       ...translationFindings(translations).map((f) => ({ ...f })),
       ...this.titleFormFindings(translations),
+      ...(await this.duplicateFindings(args.repositoryId, flow.steps)).map((f) => ({ ...f })),
       ...(modelKind === "process"
         ? await this.processLikeFindings(args, [
             ...activities,
