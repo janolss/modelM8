@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadMethodologyPack } from "../methodology/loader.js";
-import { ImsDrawer } from "./ims-draw.js";
-import { type LayoutMetrics, layoutIms, overlaps } from "./ims-layout.js";
+import { lightNormType } from "../util/model-type-sets.js";
+import { asHtml, ImsDrawer } from "./ims-draw.js";
+import {
+  type Box,
+  hit,
+  type LayoutMetrics,
+  layoutIms,
+  overlaps,
+  placeCondition,
+} from "./ims-layout.js";
 import { type ImsProposal, readImsProposal } from "./ims-proposal.js";
 import { checkImsModel, type ImsCanvas, symbolType } from "./ims-readback.js";
 
@@ -42,6 +50,7 @@ function fake() {
   type Titles = Record<string, { title: string }>;
   const canvas: Required<ImsCanvas> = { vertices: [], edges: [] };
   const writes: string[] = [];
+  const described = new Map<string, unknown[]>();
   let next = 0;
   const id = () => `${String(++next).padStart(8, "0")}-0000-4000-8000-000000000000`;
   const request = async (r: {
@@ -71,6 +80,14 @@ function fake() {
     }
     if (r.path.endsWith("/edges")) {
       canvas.edges.push({ ...(r.body as object), uuid: id() });
+      return {};
+    }
+    if (r.path.endsWith("/description-types"))
+      return { data: [{ uuid: "text", titles: { sv: { title: "Beskrivning" } } }] };
+    const symbolId = r.pathParams?.symbolId ?? "";
+    if (r.path.endsWith("/descriptions")) return { data: described.get(symbolId) ?? [] };
+    if (r.path.endsWith("/descriptions/{descriptionTypeId}")) {
+      described.set(symbolId, [{ ...r.body, descriptionType: r.pathParams?.descriptionTypeId }]);
       return {};
     }
     if (r.path.endsWith("/symbols/{symbolId}")) return symbols.get(r.pathParams?.symbolId ?? "");
@@ -118,9 +135,184 @@ describe("layout", () => {
     back.relations.push({ id: "back", from: "a1", to: "b1", type: "FLOW", evidence: ["s1"] });
     expect(overlaps(layoutIms(back, ["sv_SE"], metrics), metrics.inside)).toEqual([]);
   });
+  it("keeps a result beside what gives it and an outside input out of the way", () => {
+    const p = sample();
+    const make = (id: string, type: string) => ({ ...p.objects[0], id, title: id, type });
+    const flow = (from: string, to: string) => ({ ...p.relations[0], from, to, type: "FLOW" });
+    const graph = {
+      ...p,
+      activities: ["a1", "a2", "a3"].map((id) => ({ ...p.activities[0], id, title: id })),
+      // The outside input and the second result come first, as they may in a draft.
+      objects: ["in", "late", "r3", "r2", "r1"].map((id) => make(id, "businessObject")),
+      relations: [
+        flow("in", "a1"),
+        flow("a1", "r1"),
+        flow("r1", "a2"),
+        flow("r1", "a3"),
+        flow("late", "a3"),
+        flow("a2", "r2"),
+        flow("a3", "r3"),
+      ],
+      gateways: [],
+    } as unknown as typeof p;
+    const layout = layoutIms(graph, ["sv_SE"], metrics);
+    const row = (key: string) => {
+      const box = layout.placements.find((v) => v.key === key)?.box;
+      return box ? box.y + box.height / 2 : Number.NaN;
+    };
+    for (const [activity, result] of [
+      ["a1", "r1"],
+      ["a2", "r2"],
+      ["a3", "r3"],
+    ])
+      expect(row(result)).toBeCloseTo(row(activity), 0);
+    expect(row("late")).toBeCloseTo(row("a3"), 0);
+  });
+  /** A plain line of activities, each with one role. */
+  const line = (roles: Record<string, string[]> = {}) => {
+    const p = sample();
+    const ids = ["a1", "a2", "a3"];
+    const relation = (from: string, to: string, type = "FLOW") => ({
+      ...p.relations[0],
+      id: `${from}-${to}`,
+      condition: undefined,
+      from,
+      to,
+      type,
+    });
+    const names = [...new Set(Object.values(roles).flat())];
+    return {
+      ...p,
+      gateways: [],
+      activities: ids.map((id) => ({ id, title: id, evidence: ["s1"] })),
+      objects: [
+        ...["b0", "b1", "b2", "b3"].map((id) => ({
+          id,
+          title: id,
+          type: "businessObject",
+          evidence: ["s1"],
+        })),
+        ...names.map((id) => ({ id, title: id, type: "role", evidence: ["s1"] })),
+      ],
+      relations: [
+        ...ids.flatMap((id, i) => [relation(`b${i}`, id), relation(id, `b${i + 1}`)]),
+        ...Object.entries(roles).flatMap(([a, all]) =>
+          all.map((r) => relation(r, a, "RACI_RESPONSIBLE")),
+        ),
+      ],
+    } as unknown as ImsProposal;
+  };
+  const distances = (p: ImsProposal) => {
+    const layout = layoutIms(p, ["sv_SE"], metrics);
+    expect(overlaps(layout, metrics.inside)).toEqual([]);
+    const at = (key: string) => layout.placements.find((v) => v.key === key)?.box as Box;
+    const flow = ["b0", "a1", "b1", "a2", "b2", "a3", "b3"].map(at);
+    expect(new Set(flow.map((b) => b.y + b.height / 2)).size).toBe(1);
+    return { layout, gaps: flow.slice(1).map((b, i) => b.x - flow[i].x - flow[i].width) };
+  };
+  it("stands at the configured distances on one straight line", () => {
+    const { layout, gaps } = distances(line({ a1: ["R"], a2: ["R"], a3: ["R"] }));
+    expect(gaps).toEqual([40, 40, 40, 40, 40, 40]);
+    for (const v of layout.placements.filter((v) => v.activity)) {
+      const box = layout.placements.find((o) => o.key === v.activity)?.box as Box;
+      expect(v.box.y - box.y - box.height).toBe(30);
+      expect(v.box.x + v.box.width / 2).toBeCloseTo(box.x + box.width / 2, -0.5);
+    }
+  });
+  it("widens only the distance where something would collide", () => {
+    const { gaps } = distances(line({ a1: ["R", "S", "T", "U"], a2: ["R"], a3: ["R"] }));
+    expect(gaps.filter((g) => g !== 40)).toHaveLength(1);
+    expect(Math.max(...gaps)).toBeLessThan(160);
+  });
+  it("puts the condition of a line where it covers nothing", () => {
+    const line = [
+      { x: 0, y: 100 },
+      { x: 400, y: 100 },
+    ];
+    const size = { width: 100, height: 30 };
+    const first = placeCondition(line, size, []);
+    expect(first).toEqual({ x: 150, y: 68 });
+    const next = placeCondition(line, size, [{ ...first, ...size }]);
+    expect(hit({ ...next, ...size }, { ...first, ...size })).toBe(false);
+  });
+});
+
+const extended = () =>
+  readImsProposal(
+    JSON.parse(readFileSync(new URL("../../docs/dev/ims-v1.cases.json", import.meta.url), "utf8"))
+      .validExtended,
+  );
+
+describe("conditions on what hangs on an activity", () => {
+  it("are drawn clear of the symbols and read back", async () => {
+    const two = fake();
+    const first = await two.drawer.draw({ repositoryId: "repo", proposal: extended() });
+    expect(first.data.findings).toEqual([]);
+    const labels = two.canvas.edges
+      .filter((e) => lightNormType(e.edgeType) !== "flow")
+      .map((e) => Object.values(e.labels ?? {})[0] as unknown as Box & { title: string })
+      .filter((l) => l.title);
+    expect(labels.map((l) => l.title).sort()).toEqual(["Vid frånvaro", "Värmekänslig utrustning"]);
+    for (const [i, label] of labels.entries()) {
+      expect(two.canvas.vertices.filter((v) => hit(v, label))).toEqual([]);
+      expect(labels.slice(i + 1).filter((other) => hit(other, label))).toEqual([]);
+    }
+  });
+  it("are missed when the arrow has lost them", async () => {
+    const two = fake();
+    const first = await two.drawer.draw({ repositoryId: "repo", proposal: extended() });
+    for (const e of two.canvas.edges) e.labels = {};
+    const seen = checkImsModel({
+      proposal: extended(),
+      symbols: first.data.symbols,
+      canvas: two.canvas,
+      inside: metrics.inside,
+    });
+    expect(seen.findings.map((f) => [f.code, f.detail])).toEqual([
+      ["missing-condition", "Vid frånvaro"],
+      ["missing-condition", "Värmekänslig utrustning"],
+    ]);
+  });
 });
 
 describe("drawing", () => {
+  it("writes how an activity is done as a list and escapes what the source says", () => {
+    expect(asHtml("Så går det till:\n- väg < 2 kg\n- packa\n\nGörs när: alltid")).toBe(
+      "<p>Så går det till:</p><ul><li>väg &lt; 2 kg</li><li>packa</li></ul><p>Görs när: alltid</p>",
+    );
+  });
+  it("describes an activity once and never writes over what somebody has written", async () => {
+    const two = fake();
+    const p = sample();
+    p.activities[0].description = "- registrera";
+    const first = await two.drawer.draw({ repositoryId: "repo", proposal: p });
+    expect(first.data.descriptions).toBe(1);
+    const again = await two.drawer.draw({
+      repositoryId: "repo",
+      proposal: p,
+      modelId: first.data.modelId,
+      symbols: first.data.symbols,
+    });
+    expect(again.data.descriptions).toBe(0);
+  });
+  it("reports steps that stand too far apart or off the line", async () => {
+    const two = fake();
+    const p = sample();
+    const { data } = await two.drawer.draw({ repositoryId: "repo", proposal: p });
+    const flow = p.relations.filter((r) => r.type === "FLOW");
+    const end = flow.find((r) => !flow.some((o) => o.from === r.to))?.to ?? "";
+    const last = two.canvas.vertices.find((v) => v.symbol === data.symbols[end]);
+    if (!last) throw new Error("no end of the flow");
+    last.x = (last.x ?? 0) + 200;
+    const seen = await two.drawer.check({
+      repositoryId: "repo",
+      proposal: p,
+      modelId: data.modelId as string,
+      symbols: data.symbols,
+    });
+    expect(seen.data.findings.map((f) => f.code)).toContain("too-far-apart");
+  });
+
   it("draws every relation once, reads it back and repeats without changes", async () => {
     const two = fake();
     const p = sample();
@@ -181,7 +373,7 @@ describe("drawing", () => {
     if (!end) throw new Error("sample has no final object");
     const step = more.activities[more.activities.length - 1];
     more.activities.push({ ...step, id: "later", title: "Arkivera ärendet", titles: undefined });
-    more.objects.push({ ...end, id: "kept", title: "Arkiverat ärende", titles: undefined });
+    more.objects.push({ ...end, id: "kept", title: "Arkivpost", titles: undefined });
     more.relations.push(
       { ...flow[0], id: "to-later", from: end.id, to: "later" },
       { ...flow[0], id: "from-later", from: "later", to: "kept" },

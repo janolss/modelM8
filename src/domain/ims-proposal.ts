@@ -28,6 +28,16 @@ const object = z.strictObject({
   catalogId: id.optional(),
   documentRef: id.optional(),
   statement: text.optional(),
+  /** Business object only: who delivers it from outside, or takes it over, in the source's words. */
+  origin: text.optional(),
+  recipient: text.optional(),
+});
+const activity = z.strictObject({
+  ...named,
+  /** How the work is done: steps, conditions and requirements that the overview does not show. */
+  description: text.optional(),
+  /** With several inputs: whether every one is needed or any one is enough. */
+  inputMode: z.enum(["all", "any"]).optional(),
 });
 const relation = z.strictObject({
   id,
@@ -35,6 +45,7 @@ const relation = z.strictObject({
   to: id,
   type: z.enum(["FLOW", "RACI_RESPONSIBLE", "IS_USED_BY", "CONTROLS"]),
   condition: text.optional(),
+  interpretation: text.optional(),
   evidence: z.array(id),
 });
 export const imsV1 = z.strictObject({
@@ -46,11 +57,14 @@ export const imsV1 = z.strictObject({
   titles: titles.optional(),
   scope: text.optional(),
   sources: z.array(source),
-  activities: z.array(z.strictObject(named)),
+  activities: z.array(activity),
   objects: z.array(object),
   gateways: z.array(z.strictObject({ ...named, type: z.enum(["or", "and"]) })).optional(),
   relations: z.array(relation),
-  openQuestions: z.array(z.strictObject({ id, target: id, field: id, question: text })),
+  openQuestions: z.array(
+    // A question holds the drawing back unless it says otherwise.
+    z.strictObject({ id, target: id, field: id, question: text, blocking: z.boolean().optional() }),
+  ),
 });
 export type ImsProposal = z.infer<typeof imsV1>;
 export const imsSchema = z.toJSONSchema(imsV1, { reused: "ref" });
@@ -141,8 +155,17 @@ export function readImsProposal(raw: unknown) {
         r,
         r.evidence,
       );
-    if (r.condition && r.type !== "FLOW")
-      throw new GraphError("wrong-relation", `${r.id}/condition`, r.condition, r.evidence);
+  }
+  const flow = p.relations.filter((r) => r.type === "FLOW");
+  for (const a of p.activities)
+    if (a.inputMode && flow.filter((r) => r.to === a.id).length < 2)
+      throw new GraphError("wrong-input-mode", `${a.id}/inputMode`, a.inputMode, a.evidence);
+  for (const o of p.objects) {
+    const made = flow.some((r) => r.to === o.id);
+    if (o.origin && (o.type !== "businessObject" || made))
+      throw new GraphError("wrong-external", `${o.id}/origin`, o.origin, o.evidence);
+    if (o.recipient && (o.type !== "businessObject" || !made))
+      throw new GraphError("wrong-external", `${o.id}/recipient`, o.recipient, o.evidence);
   }
   return p;
 }
@@ -152,7 +175,7 @@ export function readImsProposal(raw: unknown) {
 export function prepareImsModel(raw: unknown, available: readonly string[]) {
   const p = readImsProposal(raw);
   if (
-    p.openQuestions.length ||
+    p.openQuestions.some((q) => q.blocking !== false) ||
     !p.activities.length ||
     [...p.activities, ...p.objects, ...(p.gateways ?? []), ...p.relations].some(
       (c) => !c.evidence.length,
@@ -191,7 +214,10 @@ export function prepareImsModel(raw: unknown, available: readonly string[]) {
   const activities = p.activities.map((a) => {
     const incoming = p.relations.filter((r) => r.to === a.id);
     const refs = (type: string) =>
-      p.objects.filter((o) => incoming.some((r) => r.type === type && r.from === o.id));
+      p.objects.flatMap((o) => {
+        const link = incoming.find((r) => r.type === type && r.from === o.id);
+        return link ? [{ ...o, ...(link.condition ? { condition: link.condition } : {}) }] : [];
+      });
     const inputs = incoming
       .filter((r) => r.type === "FLOW")
       .flatMap((r) => gatewayInputs.get(r.from) ?? [r.from]);

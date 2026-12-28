@@ -8,18 +8,21 @@ import { applySoftBreaks, stripSoftBreaks } from "../util/soft-breaks.js";
 import { RecoveryError } from "../util/tool-result.js";
 import {
   type Box,
+  conditionSize,
   hit,
   type LayoutMetrics,
   layoutIms,
   overlaps,
   type Placement,
+  placeCondition,
+  routeFlow,
   titleIn,
 } from "./ims-layout.js";
 import { prepareImsModel, readImsProposal } from "./ims-proposal.js";
 import { checkImsModel, type ImsCanvas, symbolType } from "./ims-readback.js";
 import { validateIms } from "./ims-validation.js";
 import { ProcessWriter } from "./process-writer.js";
-import { orthogonalPoints } from "./writer/canvas-geometry.js";
+import { LABEL_CHAR_WIDTH } from "./writer/constants.js";
 import { alternativeSymbolFor, toApiModelType, toApiObjectType } from "./writer/object-type-map.js";
 import { withTitle } from "./writer/writer-base.js";
 
@@ -61,6 +64,22 @@ function moved(points: Array<{ x: number; y: number }>, from: Placed, to: Placed
   return [start, { x: start.x, y: turn }, { x: end.x, y: turn }, end];
 }
 
+/** Paragraphs apart by an empty line; lines that begin with "- " become a list. */
+export function asHtml(text: string): string {
+  const safe = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").trim();
+  return text
+    .split(/\n{2,}/)
+    .map((part) => {
+      const lines = part.split("\n").filter((l) => l.trim());
+      const items = lines.filter((l) => l.startsWith("- "));
+      const head = lines.filter((l) => !l.startsWith("- ")).map(safe);
+      const list = items.map((l) => `<li>${safe(l.slice(2))}</li>`).join("");
+      return `${head.length ? `<p>${head.join("<br>")}</p>` : ""}${list ? `<ul>${list}</ul>` : ""}`;
+    })
+    .join("");
+}
+
 export class ImsDrawer extends ProcessWriter {
   /** Locale to the repository's language id, the proposal's own language first. */
   private async locales(repositoryId: string, wanted: string[]) {
@@ -91,7 +110,13 @@ export class ImsDrawer extends ProcessWriter {
     return {
       size,
       inside: (type) => labelPlacementForObjectType(toApiObjectType(type), size(type)) === "inside",
-      label: (title) => this.measureOutsideLabel(title),
+      label: (title) => {
+        // A word that cannot be broken is as wide as it is, whatever the usual width.
+        const words = applySoftBreaks(title).split(/[\s\u00AD]+/);
+        const longest = Math.max(...words.map((w) => stripSoftBreaks(w).length));
+        const { width, height } = this.measureOutsideLabel(title);
+        return { width: Math.max(width, Math.ceil(longest * LABEL_CHAR_WIDTH)), height };
+      },
       gaps: distance,
     };
   }
@@ -134,6 +159,9 @@ export class ImsDrawer extends ProcessWriter {
     if (clashes.length)
       throw new Error(`${NOTHING_WRITTEN} The layout overlaps itself: ${clashes.join(", ")}`);
 
+    const describedBy = p.activities.some((a) => a.description)
+      ? await this.descriptionType(repositoryId)
+      : undefined;
     // Given symbols are verified before anything is created.
     const symbols: Record<string, string> = {};
     for (const [node, id] of Object.entries(args.symbols ?? {})) {
@@ -177,7 +205,9 @@ export class ImsDrawer extends ProcessWriter {
         if (!created.uuid) throw new Error("2c8 returned no model id");
         modelId = created.uuid;
       }
-      const conditions = new Map(layout.edges.map((e) => [`${e.from}>${e.to}`, e.condition]));
+      const conditions = new Map(
+        layout.edges.map((e) => [`${e.from}>${e.to}>${e.type}`, e.condition]),
+      );
       const canvas = await this.canvas(repositoryId, modelId);
       const vertices = [...(canvas.vertices ?? [])];
       const edges = [...(canvas.edges ?? [])];
@@ -296,6 +326,49 @@ export class ImsDrawer extends ProcessWriter {
         chosen.set(placement.key, { vertex, wanted: placement });
       }
 
+      const boxes = vertices.map((v) => ({
+        ...v,
+        x: v.x ?? 0,
+        y: v.y ?? 0,
+        width: v.width ?? 0,
+        height: v.height ?? 0,
+      }));
+      const names = vertices.flatMap((v) =>
+        metrics.inside(lightNormType(v.objectType))
+          ? []
+          : (Object.values(v.labels ?? {}).filter((l) => l?.width && l.height) as Box[]),
+      );
+      const drawnFlows = edges.filter((e) => lightNormType(e.edgeType) === "flow");
+      const lines = drawnFlows.flatMap((e) => (e.points ? [e.points] : []));
+      const boxOf = (uuid: string | undefined) => {
+        const found = boxes.find((b) => b.uuid === uuid);
+        if (!found) throw new Error(`No box for ${uuid}`);
+        return found;
+      };
+      const bySatellite = (
+        points: Array<{ x: number; y: number }>,
+        from: { y?: number },
+        to: { y?: number },
+        size: { width: number; height: number },
+      ) => ({
+        x: points[0].x - Math.floor(size.width / 2),
+        y: points[0].y + ((from.y ?? 0) < (to.y ?? 0) ? 4 : -4 - size.height),
+      });
+      // The conditions that are there, and those that will hang by the satellites.
+      const said = edges
+        .flatMap((e) => Object.values(e.labels ?? {}))
+        .filter((l) => l?.title?.trim() && l.width && l.height) as Box[];
+      for (const edge of layout.edges) {
+        const from = chosen.get(edge.from);
+        const to = chosen.get(edge.to);
+        const condition = conditions.get(`${edge.from}>${edge.to}>${edge.type}`);
+        if (!edge.points || !condition || !from || !to) continue;
+        const size = conditionSize(condition);
+        said.push({
+          ...bySatellite(moved(edge.points, from, to), from.vertex, to.vertex, size),
+          ...size,
+        });
+      }
       for (const edge of layout.edges) {
         const from = chosen.get(edge.from);
         const to = chosen.get(edge.to);
@@ -309,21 +382,23 @@ export class ImsDrawer extends ProcessWriter {
         if (exists) continue;
         const points = edge.points
           ? moved(edge.points, from, to)
-          : orthogonalPoints(from.vertex, to.vertex, edge.type);
-        const condition = conditions.get(`${edge.from}>${edge.to}`) ?? "";
-        const middle = {
-          x: Math.floor((points[0].x + points[points.length - 1].x) / 2),
-          y: Math.floor((points[0].y + points[points.length - 1].y) / 2) - 10,
-        };
-        const width = Math.max(40, Math.min(120, Math.ceil(condition.length * 6) + 12));
+          : routeFlow(boxOf(from.vertex.uuid), boxOf(to.vertex.uuid), boxes, names, lines);
+        if (!edge.points) lines.push(points);
+        const condition = conditions.get(`${edge.from}>${edge.to}>${edge.type}`) ?? "";
+        // On the arrow of a satellite the condition stands by the satellite, where there is room;
+        // on a flow line it stands where it covers nothing.
+        const size = condition ? conditionSize(condition) : { width: 40, height: 20 };
+        const place = edge.points
+          ? bySatellite(points, from.vertex, to.vertex, size)
+          : placeCondition(points, size, condition ? [...boxes, ...names, ...said] : []);
         const label = {
           title: condition,
           rawTitle: condition,
-          x: middle.x - Math.floor(width / 2),
-          y: Math.max(0, middle.y),
-          width,
-          height: 20,
+          x: place.x,
+          y: Math.max(0, place.y),
+          ...size,
         };
+        if (condition && !edge.points) said.push({ ...place, ...size });
         const fallback = await this.defaultLanguageId(repositoryId);
         const labels = Object.fromEntries(
           (await this.languageIds(repositoryId)).map((language) => [
@@ -345,14 +420,24 @@ export class ImsDrawer extends ProcessWriter {
         });
         made.edges++;
       }
+      const descriptions = describedBy
+        ? await this.describe(
+            repositoryId,
+            p.activities,
+            symbols,
+            languages.get(p.language) as string,
+            describedBy,
+          )
+        : 0;
       const check = checkImsModel({
         proposal: p,
         symbols,
         canvas: await this.canvas(repositoryId, modelId),
         inside: metrics.inside,
+        wanted: layout,
       });
       return {
-        data: { modelId, revision: p.revision, symbols, created: made, ...check },
+        data: { modelId, revision: p.revision, symbols, created: made, descriptions, ...check },
         methodologyNotes: check.ok
           ? []
           : ["The model differs from the proposal. Nothing is corrected automatically."],
@@ -371,9 +456,13 @@ export class ImsDrawer extends ProcessWriter {
   /** Read a model back and compare it with the proposal. Writes nothing. */
   async check(args: DrawImsArgs & { modelId: string; symbols: Record<string, string> }) {
     const metrics = await this.metrics(args.repositoryId);
+    const p = readImsProposal(args.proposal);
+    const nodes = [p, ...p.activities, ...p.objects, ...(p.gateways ?? [])];
+    const locales = new Set([p.language, ...nodes.flatMap((n) => Object.keys(n.titles ?? {}))]);
     return {
       data: checkImsModel({
-        proposal: readImsProposal(args.proposal),
+        proposal: p,
+        wanted: layoutIms(p, [...locales], metrics),
         symbols: args.symbols,
         canvas: await this.canvas(args.repositoryId, args.modelId),
         inside: metrics.inside,
@@ -381,6 +470,54 @@ export class ImsDrawer extends ProcessWriter {
       methodologyNotes: [],
       nextSuggestedTools: [],
     };
+  }
+
+  private async descriptionType(repositoryId: string) {
+    const types = (await this.client.request({
+      path: "/api/v1/repositories/{repositoryId}/description-types",
+      pathParams: { repositoryId },
+    })) as { data?: Array<{ uuid?: string; titles?: Record<string, { title?: string }> }> };
+    const type = types.data?.find((t) =>
+      Object.values(t.titles ?? {}).some((v) => /^(beskrivning|description)$/i.test(v.title ?? "")),
+    )?.uuid;
+    if (!type)
+      throw new Error(
+        `${NOTHING_WRITTEN} The repository has no description type Beskrivning/Description.`,
+      );
+    return type;
+  }
+
+  /**
+   * How the work is done goes into the activity's description, not into more symbols. A text
+   * that somebody has written there already is left alone.
+   */
+  private async describe(
+    repositoryId: string,
+    activities: ReadonlyArray<{ id: string; description?: string }>,
+    symbols: Record<string, string>,
+    language: string,
+    type: string,
+  ) {
+    const told = activities.filter((a) => a.description);
+    type Described = { descriptionType?: string; content?: Record<string, { value?: string }> };
+    let written = 0;
+    for (const a of told) {
+      const pathParams = { repositoryId, symbolId: symbols[a.id] };
+      const had = (await this.client.request({
+        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions",
+        pathParams,
+      })) as { data?: Described[] };
+      const text = had.data?.find((d) => d.descriptionType === type)?.content?.[language]?.value;
+      if (text?.replace(/<[^>]*>|&nbsp;/g, "").trim()) continue;
+      await this.client.request({
+        method: "PATCH",
+        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions/{descriptionTypeId}",
+        pathParams: { ...pathParams, descriptionTypeId: type },
+        body: { content: { [language]: { value: asHtml(a.description as string) } } },
+      });
+      written++;
+    }
+    return written;
   }
 
   private async findOrCreate(

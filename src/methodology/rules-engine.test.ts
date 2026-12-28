@@ -176,6 +176,75 @@ describe("method checks work in English and read knowledge/", () => {
     expect(checkBusinessObjectValue(pack, "Offer", "Prepare offer").pass).toBe(true);
   });
 
+  it("tells a restated activity from what the next activity needs", () => {
+    for (const [bo, act] of [
+      ["Registrerat Changeärende", "Registrera Changeärende"],
+      ["Granskat Changeärende", "Granska Changeärende"],
+      ["Godkänt Changeärende", "Godkänna Changeärende"],
+      ["Utvärderat Changeärende", "Utvärdera Changeärende"],
+      ["Stängd incident", "Stänga incident"],
+      ["Löst incident", "Lösa incident"],
+      ["Genomförd introduktion", "Genomföra introduktion"],
+      ["Skriven rapport", "Skriva rapport"],
+      ["Analys och kategorisering", "Analysera och kategorisera incident"],
+      ["Klassificerad och prioriterad incident", "Registrera och prioritera incident"],
+      ["Klassificering och prioritet", "Klassificera incident"],
+      ["Utvärdering med stängningskod", "Utvärdera Changeärende"],
+      ["Analys och korrigeringsplan", "Analysera incident"],
+      ["Uppprioriterad incident", "Prioritera upp tillbud"],
+      ["Preboarded anställd", "Preboarda anställd"],
+      ["Mottagna uppgiftstilldelningar", "Ta emot uppgiftstilldelningar"],
+      ["Uppsatt system och profil", "Sätta upp system och profil"],
+      ["Godkännande av anställning", "Godkänna anställning"],
+      ["Kandidat efter screening", "Screena kandidat"],
+      ["Kandidat efter bedömning", "Bedöma kandidat"],
+      ["Candidate after screening", "Screen candidate"],
+      ["Upprioriterad incident", "Prioritera upp tillbud"],
+      ["Evaluation of supplier", "Evaluate supplier"],
+      ["Classification", "Classify incident"],
+    ] as const)
+      expect(checkBusinessObjectValue(pack, bo, act).rule, bo).toBe("status-echo");
+    for (const [bo, act] of [
+      ["Nytt ändringsärende", "Registrera Changeärende"],
+      ["Underlag för beslut", "Granska Changeärende"],
+      ["Granskningsresultat", "Granska Changeärende"],
+      ["Förslag till beslut", "Granska Changeärende"],
+      ["Ändringsbeslut", "Godkänna Changeärende"],
+      ["Inplanerad ändring", "Godkänna Changeärende"],
+      ["Kommunicerat ändringsbeslut", "Godkänna Changeärende"],
+      ["Lessons learned", "Utvärdera Changeärende"],
+      ["Utvärderingsresultat", "Utvärdera Changeärende"],
+      ["Identifierade brister", "Utvärdera Changeärende"],
+      ["Beslut", "Besluta om åtgärd"],
+      ["Rapport", "Rapportera utfall"],
+      ["Korrigeringsplan", "Analysera incident"],
+      ["Beställning", "Beställa vara"],
+      ["Analysresultat", "Analysera prov"],
+      ["Uppdrag", "Prioritera upp tillbud"],
+      ["Arkivpost", "Arkivera ärendet"],
+      ["Bedömning av incidenttyp och prioritet", "Registrera och prioritera incident"],
+      ["Behov av ändring", "Identifiera behov"],
+      ["Nytt changeärende", "Registrera Changeärende"],
+      ["Beslut att genomföra ändring", "Godkänna Changeärende"],
+      ["Genomförd förändring", "Produktionssätta förändring"],
+      ["Dokumenterat utfall av change", "Utvärdera Changeärende"],
+      ["Avslutat changeärende", "Stänga Changeärende"],
+      ["Nytt incidentärende", "Registrera och prioritera incident"],
+      ["Prioriterat incidentärende", "Fastställa prioritering och eskalering"],
+      ["Incident överlämnad", "Tilldela och informera om incident"],
+      ["Beslutad tilldelning", "Tilldela och informera om incident"],
+      ["Plan för åtgärd", "Analysera och kategorisera incident"],
+      ["Avslutat incidentärende", "Stänga incident"],
+    ] as const)
+      expect(checkBusinessObjectValue(pack, bo, act), bo).toMatchObject({ pass: true });
+  });
+
+  it("checks a title that is not written yet against the activity that gives it", () => {
+    const row = { title: "Granskad order", objectType: "businessObject" };
+    const before = { ...row, previousActivityTitle: "Granska order" };
+    expect(checkTitles(pack, [before], "sv").map((i) => i.rule)).toContain("status-echo");
+  });
+
   it("does not accept the status 'Driftstörning anmäld', and prefers 'Ny incident'", () => {
     expect(checkBusinessObjectValue(pack, "Ny incident", "Anmäla driftstörning").pass).toBe(true);
   });

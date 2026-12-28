@@ -11,24 +11,28 @@ guidance:
     This is about steps inside one process: a part of the source with its own steps, roles or
     result stays a process of its own (process-or-activity).
   - >
-    Think value-stream: what artefact, capability or business state of value
-    exists after the activity that did not exist before?
+    Which artefact, capability or state of value exists afterwards? No simple rule tells: read
+    the source, weigh the activities before and after and the whole, then choose.
+    Think value-stream. The source must support the object, in words or by its context: never
+    invent one. Check the choice against the rules below.
+  - The BO explains why the activity exists, not that it "was done".
+  - "A short name, not the content: 'Nytt ärende', not 'Ärende med unikt id'."
   - >
-    The BO should explain why the activity exists (purpose / value add), not
-    that the activity "was done".
-  - Prefer concrete deliverables and outcomes over past-participle status tags.
+    Another word for the new state is good ('Avslutat ärende' after 'Stänga ärende'), the same verb
+    is not ('Stängt ärende').
   - Input BOs state the need or trigger; output BOs state the refined result.
 goodExamples:
   - Påskrivet anställningsavtal
   - Alla förutsättningar på plats för nyanställd
   - Medarbetare redo att arbeta självständigt
   - Karriärutvecklingsplan
+  - Förslag till beslut (after 'Granska ändring')
   - Ny incident (after 'Anmäla driftstörning')
   - Nytt incidentärende (after 'Anmäla driftstörning')
 antiPatterns:
-  - Driftstörning anmäld (status of 'Anmäla driftstörning'; name the new thing, 'Ny incident')
-  - Registrerad order (the participle of 'Registrera order'; name what exists now, e.g. 'Orderunderlag')
-  - Assessed request (English echo of 'Assess request')
+  - Driftstörning anmäld (status of 'Anmäla driftstörning'; rather 'Ny incident')
+  - Registrerad order (participle of 'Registrera order'; rather 'Orderunderlag')
+  - Assessed request (echo of 'Assess request')
   - Dokumenterad prestation (echo of "Genomföra prestationssamtal")
   - Dokumenterad utbildning (echo of "Dokumentera utbildningar…")
   - Godkänd vinstandel (echo of "Godkänna vinstandel")

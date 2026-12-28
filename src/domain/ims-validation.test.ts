@@ -88,3 +88,49 @@ it("flags lost conditions and units even when the remaining text is verbatim", (
   expect(result.needsReview).toBe(true);
   expect(result.findings.map((f) => f.code)).toContain("requirement-fidelity");
 });
+it("points out a foreign role name but stops a foreign activity title", () => {
+  const p = sample();
+  const role = p.objects.find((o) => o.type === "role");
+  if (!role) throw new Error("no role in the sample");
+  role.title = "Major Incident Manager";
+  const named = () =>
+    validateIms(pack, p)
+      .findings.filter((f) => f.code === "title-language")
+      .map((f) => [f.severity, f.path]);
+  expect(named()).toEqual([["warning", `${role.id}/title`]]);
+  expect(validateIms(pack, p).ok).toBe(true);
+  p.activities[0].title = "Kontakta Major Incident Manager";
+  expect(named()).toContainEqual(["warning", "a1/title"]);
+  p.activities[0].title = "Review the report";
+  expect(named()).toContainEqual(["error", "a1/title"]);
+});
+it("asks about a foreign word that a Swedish source uses itself", () => {
+  const p = sample();
+  p.activities[0].title = "Registrera Change";
+  const cite = (quote: string) => {
+    const cited = p.sources.find((s) => s.id === p.activities[0].evidence[0]);
+    if (!cited) throw new Error("no source in the sample");
+    Object.assign(cited, { quote, endChar: cited.startChar + [...quote].length });
+  };
+  const finding = () => validateIms(pack, p).findings.find((f) => f.path === "a1/title");
+  expect(finding()?.severity).toBe("error");
+  cite("En Change ska registreras och granskas av den som är ansvarig.");
+  expect(finding()?.severity).toBe("review");
+  cite("Each Change shall be registered and reviewed by the owner.");
+  expect(finding()?.severity).toBe("error");
+});
+
+it("warns of a result that repeats its activity without stopping it, and of no other finished state", () => {
+  const p = sample();
+  const [first] = p.activities;
+  const given = p.relations.find((r) => r.type === "FLOW" && r.from === first?.id);
+  const result = p.objects.find((o) => o.id === given?.to);
+  if (!first || !result) throw new Error("sample has no result");
+  first.title = "Produktionssätta förändring";
+  const echo = (title: string) => {
+    result.title = title;
+    return validateIms(pack, p).findings.find((f) => f.code === "status-echo")?.severity;
+  };
+  expect(echo("Genomförd förändring")).toBeUndefined();
+  expect(echo("Produktionssatt förändring")).toBe("warning");
+});

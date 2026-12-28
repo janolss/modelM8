@@ -189,7 +189,18 @@ export function registerMethodologyTools(server: ToolRegistrar, ctx: ToolContext
         "Check titles that are not written yet (a process register, a list of names) against the naming rules: the object type's pattern and length, the infinitive verb of a process or activity, and the model's language. Returns only the titles that fail, each with its rule and hint.",
       inputSchema: {
         titles: z
-          .array(z.object({ title: z.string().min(1), objectType: z.string().min(1) }))
+          .array(
+            z.object({
+              title: z.string().min(1),
+              objectType: z.string().min(1),
+              previousActivityTitle: z
+                .string()
+                .optional()
+                .describe(
+                  "For a businessObject: the activity that gives it, so that a name that only restates the activity is found",
+                ),
+            }),
+          )
           .min(1)
           .max(500),
         language: z

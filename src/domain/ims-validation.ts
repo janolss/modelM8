@@ -2,8 +2,11 @@ import type { MethodologyPack } from "../methodology/loader.js";
 import {
   checkBusinessObjectValue,
   checkTitles,
+  foreignTitleMarkers,
   isJointName,
   isPlaceholderPerformer,
+  proseLanguage,
+  resolveTitleLanguage,
 } from "../methodology/rules-engine.js";
 import { GraphError, readImsProposal } from "./ims-proposal.js";
 import { repeatedObjectFindings } from "./process-review.js";
@@ -105,6 +108,17 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
     ...p.objects,
     ...(p.gateways ?? []),
   ];
+  const sourceNamed = ["role", "application", "core_document"];
+  const names = p.objects.filter((o) => sourceNamed.includes(o.type)).map((o) => o.title);
+  const withoutNames = (title: string) =>
+    names.reduce(
+      (rest, name) =>
+        rest.replace(
+          new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "giu"),
+          " ",
+        ),
+      title,
+    );
   for (const item of named) {
     for (const [lang, title] of [[p.language, item.title], ...Object.entries(item.titles ?? {})]) {
       const path =
@@ -115,9 +129,33 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
         lang.split("_")[0],
       )) {
         const joined = isJointName(title);
+        // An organisation often has roles, systems and documents with names in another language.
+        // The source's own name is right, so the language is only pointed out.
+        // The same holds for a sentence that mentions one of them.
+        const properName =
+          issue.rule === "title-language" &&
+          (sourceNamed.includes(item.type) ||
+            !checkTitles(
+              pack,
+              [{ title: withoutNames(title), objectType: item.type }],
+              lang.split("_")[0],
+            ).some((left) => left.rule === "title-language"));
+        // A word that a source in the same language uses itself may be the house term.
+        const primary = resolveTitleLanguage(pack, lang.split("_")[0]);
+        const foreign = primary ? foreignTitleMarkers(pack, title, primary)?.words : undefined;
+        const quoted = item.evidence.map((id) => sources.get(id) ?? "").join(" ");
+        const houseTerm =
+          issue.rule === "title-language" &&
+          Boolean(foreign?.length) &&
+          proseLanguage(pack, quoted) === primary &&
+          foreign?.every((word) =>
+            norm(quoted)
+              .split(/[^\p{L}]+/u)
+              .includes(word),
+          );
         add(
           issue.rule,
-          joined ? "review" : "error",
+          properName ? "warning" : joined || houseTerm ? "review" : "error",
           path,
           title,
           `Follow naming rules for ${item.type} (${lang})`,
@@ -201,7 +239,8 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
           o.evidence,
         );
       else if (
-        !norm(quotes).includes(norm(statement)) ||
+        // Text from a PDF is often cut in the middle of a word, so the spaces are left out.
+        !norm(quotes).replaceAll(" ", "").includes(norm(statement).replaceAll(" ", "")) ||
         constraints(quotes).some((t) => !constraints(statement).includes(t))
       )
         add(
@@ -296,6 +335,16 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
         [ins.length, outs.length],
         "Both input and output",
         "Identify the value before and after the activity.",
+        a.evidence,
+      );
+    if (ins.length > 1 && !a.inputMode)
+      add(
+        "input-logic",
+        "warning",
+        `${a.id}/inputMode`,
+        ins.map((r) => objects.get(r.from)?.title ?? r.from),
+        "Whether all inputs are needed or any one is enough",
+        "Set inputMode to all or any.",
         a.evidence,
       );
     if (

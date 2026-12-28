@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from "../../util/concurrency.js";
+import { judgeHandover } from "../handover-condition.js";
 import { coreBandStartX } from "./band-layout.js";
 import { groupSpineNodes } from "./canvas-geometry.js";
 import {
@@ -16,28 +17,6 @@ import { WriterSatellites } from "./writer-satellites.js";
 /**
  * Process maps: create_process_map with its peer-row and three-band layouts.
  */
-/** Whether two names differ by one letter only. Short names are told apart. */
-function oneLetterApart(a: string, b: string): boolean {
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short.length < 12 || long.length - short.length > 1) return false;
-  let at = 0;
-  while (at < short.length && short[at] === long[at]) at++;
-  return short.slice(long.length === short.length ? at + 1 : at) === long.slice(at + 1);
-}
-
-/** The object a stated name means: in any language, or else the only one a letter away. */
-function statedObject<T extends { title: string; titles?: string[] }>(
-  objects: T[],
-  stated: string,
-): T | undefined {
-  const plain = (title: string) => title.trim().toLowerCase();
-  const names = (o: T) => [o.title, ...(o.titles ?? [])].map(plain);
-  const exact = objects.find((o) => names(o).includes(plain(stated)));
-  if (exact) return exact;
-  const near = objects.filter((o) => names(o).some((n) => oneLetterApart(n, plain(stated))));
-  return near.length === 1 ? near[0] : undefined;
-}
-
 export abstract class WriterProcessMap extends WriterSatellites {
   /**
    * Create a process map / overview: BO ↔ process chevrons on FLOW,
@@ -439,18 +418,7 @@ export abstract class WriterProcessMap extends WriterSatellites {
           `create_process_map: "${h.businessObject}" — both ends of a handover must be among detailModelIds. Nothing was written to 2c8.`,
         );
       }
-      const given = statedObject(
-        [...sender.outputs, ...sender.secondaryOutputs, ...sender.passedOn],
-        h.businessObject,
-      );
-      const taken = statedObject(receiver.inputs, h.businessObject);
-      const why = !given
-        ? `is not an output of "${sender.processTitle}"`
-        : !taken
-          ? `is not an input of "${receiver.processTitle}"`
-          : given.symbolId && taken.symbolId && given.symbolId !== taken.symbolId
-            ? `is one symbol in "${sender.processTitle}" and another in "${receiver.processTitle}"`
-            : undefined;
+      const { given, taken, why } = judgeHandover(sender, receiver, h.businessObject);
       if (!given || why) {
         leftOut.push(`"${h.businessObject}" ${why}.`);
         return [];

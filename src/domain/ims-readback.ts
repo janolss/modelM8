@@ -1,7 +1,7 @@
 // K11. Compare a model as 2c8 returns it with the proposal it was drawn from.
 // Identity is the symbol id from the drawing receipt, never a title.
 import { lightNormType } from "../util/model-type-sets.js";
-import { type Box, hit } from "./ims-layout.js";
+import { type Box, hit, type Layout } from "./ims-layout.js";
 import type { ImsProposal } from "./ims-proposal.js";
 import { flowSideFaults, segmentCrossesBox } from "./writer/canvas-geometry.js";
 
@@ -24,6 +24,10 @@ export type ImsCanvas = {
     edgeType?: string;
     hideArrow?: boolean;
     points?: Array<{ x: number; y: number }>;
+    labels?: Record<
+      string,
+      { title?: string; x?: number; y?: number; width?: number; height?: number } | undefined
+    >;
   }>;
 };
 
@@ -44,6 +48,8 @@ export function checkImsModel(args: {
   canvas: ImsCanvas;
   /** Whether the type shows its label inside the symbol. */
   inside: (type: string) => boolean;
+  /** Where the configured distances put everything. Without it distances are not judged. */
+  wanted?: Layout;
 }) {
   const { proposal: p, symbols, canvas, inside } = args;
   const vertices = canvas.vertices ?? [];
@@ -95,6 +101,9 @@ export function checkImsModel(args: {
     expected.add(`${from}>${to}>${lightNormType(type)}`);
   const between = (from: string, to: string) =>
     edges.filter((e) => refId(e.fromVertex) === from && refId(e.toVertex) === to);
+  const said = (edge: (typeof edges)[number], condition: string | undefined) =>
+    !condition ||
+    Object.values(edge.labels ?? {}).some((l) => l?.title?.trim() === condition.trim());
   for (const r of p.relations) {
     const activity = r.type === "FLOW" ? undefined : r.to;
     const target = placed.get(r.to);
@@ -107,6 +116,8 @@ export function checkImsModel(args: {
       else {
         if (found.length > 1) add("duplicate-relation", r.from, r.to, r.type);
         if (found.some((e) => e.hideArrow)) add("hidden-arrow", r.from, r.to);
+        if (!found.some((e) => said(e, r.condition)))
+          add("missing-condition", r.from, r.to, r.condition);
         accept(source, target, r.type);
       }
       continue;
@@ -139,6 +150,8 @@ export function checkImsModel(args: {
     accept(vertex, target, r.type);
     checkType(vertex, r.from, activity);
     if (found[0].hideArrow) add("hidden-arrow", r.from, activity);
+    if (!found.some((e) => said(e, r.condition)))
+      add("missing-condition", r.from, activity, r.condition);
     const a = byId.get(target);
     const v = byId.get(vertex);
     const above = (v?.y ?? 0) + (v?.height ?? 0) <= (a?.y ?? 0);
@@ -183,6 +196,27 @@ export function checkImsModel(args: {
       if (points.slice(1).some((point, i) => segmentCrossesBox(points[i], point, box)))
         add("flow-through-symbol", a, undefined, name(other.uuid ?? ""));
     }
+  }
+  // Steps next to each other stand as near as the configuration says, on a straight line.
+  const wide = new Map(args.wanted?.placements.map((v) => [v.key, v.box]));
+  for (const r of flow) {
+    const [a, b] = [byId.get(placed.get(r.from) ?? ""), byId.get(placed.get(r.to) ?? "")];
+    const [from, to] = [wide.get(r.from), wide.get(r.to)];
+    if (!a || !b || !from || !to) continue;
+    const gap = (left: Partial<Box>, right: Partial<Box>) =>
+      (right.x ?? 0) - (left.x ?? 0) - (left.width ?? 0);
+    if (gap(a, b) > gap(from, to) + 2) add("too-far-apart", r.from, undefined, r.to);
+    const level = (left: Partial<Box>, right: Partial<Box>) =>
+      Math.abs((left.y ?? 0) + (left.height ?? 0) / 2 - (right.y ?? 0) - (right.height ?? 0) / 2);
+    const line = between(a.uuid ?? "", b.uuid ?? "").find((e) => e.points)?.points;
+    const beside =
+      level(from, to) <= 1 &&
+      !spine.some((n) => {
+        const box = wide.get(n);
+        return box && level(box, from) <= 1 && box.x > from.x && box.x < to.x;
+      });
+    if (beside && (level(a, b) > 1 || (line?.length ?? 2) > 2))
+      add("bent-flow", r.from, undefined, r.to);
   }
   const outside = (v: (typeof vertices)[number], language: string) =>
     inside(lightNormType(v.objectType)) ? undefined : v.labels?.[language];

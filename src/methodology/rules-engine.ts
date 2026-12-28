@@ -260,7 +260,7 @@ export function titleLengthIssue(
 }
 
 const BO_VALUE_HINT =
-  "Name the value, artefact or capability produced (value stream) — not a status echo of the activity (avoid 'Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y'). Another inflection of the same verb is still the echo ('Bekräftat' and 'Bekräftade' both echo 'Bekräfta'): name the result as a noun instead, such as a plan, report, decision, list, basis or requirement set ('Testresultat' after 'Testa', 'Behovsunderlag' after 'Bekräfta behov').";
+  "Name what exists after the activity (value stream), not the activity as done: do not repeat its verb in any form ('Godkänd X' after 'Godkänna X', 'Dokumenterad Y' after 'Dokumentera Y'). Give a short name of two or three words, such as a new case, a need, a decision, a plan or an outcome ('Ny order' after 'Registrera order', 'Testresultat' after 'Testa'), or the new state in another word ('Avslutat ärende' after 'Stänga ärende'). Do not describe the content.";
 
 /** Strip soft hyphens / ¬ for comparison. */
 function plainTitle(title: string): string {
@@ -276,6 +276,18 @@ function fold(value: string): string {
  * after 'Bedöma förfrågan', 'Prissatt offert' after 'Prissätta uppdraget'): a status sticker on
  * the activity, not a value that carries the work on.
  */
+const SWEDISH_IRREGULAR: Record<string, string[]> = {
+  ta: ["tagen", "taget", "tagna"],
+  ge: ["given", "givet", "givna", "gett"],
+  göra: ["gjord", "gjort", "gjorda"],
+  lägga: ["lagd", "lagt", "lagda"],
+  sätta: ["satt", "satta"],
+  se: ["sedd", "sett", "sedda"],
+};
+
+/** A decision, an offer or a message is a thing of its own, whatever verb it comes from. */
+const NOUNS_OF_VALUE = /^(?:erbjudande|meddelande|utlåtande|uttalande|yttrande|avgörande)/;
+
 const ENGLISH_IRREGULAR: Record<string, string> = {
   make: "made",
   send: "sent",
@@ -301,17 +313,99 @@ function englishParticiples(verb: string): string[] {
   return out;
 }
 
-function participleOfActivityVerb(bo: string, act: string): boolean {
-  const boWord = (bo.split(/\s+/)[0] ?? "").toLowerCase();
-  const actWord = (act.split(/\s+/)[0] ?? "").toLowerCase();
+/** The first word and those joined to it: 'Registrera och prioritera incident' → both verbs. */
+function leadingWords(title: string): string[] {
+  const words = title.toLowerCase().split(/\s+/).filter(Boolean);
+  const out = words.slice(0, 1);
+  for (let i = 1; i < words.length; i++)
+    if (/^(?:och|and)$/.test(words[i - 1] ?? "") || /,$/.test(words[i - 1] ?? ""))
+      out.push(words[i] ?? "");
+  return out.map((w) => w.replace(/,$/, ""));
+}
+
+/**
+ * The forms of a Swedish verb that say it is done: 'registrera' → registrerad, registrerat;
+ * 'stänga' → stängd, stängt; 'godkänna' → godkänd; 'skriva' → skriven. Nouns of the same stem
+ * ('Prioritet', 'Rapport', 'Utvärderingsresultat') are not among them.
+ */
+function participleOf(boWord: string, actWord: string): boolean {
   if (actWord.length >= 3 && englishParticiples(actWord).includes(boWord)) return true;
-  const boFirst = fold(bo.split(/\s+/)[0] ?? "");
-  const actFirst = fold(act.split(/\s+/)[0] ?? "");
-  if (boFirst.length < 5 || actFirst.length < 5) return false;
-  if (!/(?:ad|ade|d|t|en|ats)$/.test(boFirst) || !/(?:a|ra|na|ta|ja|va)$/.test(actFirst))
-    return false;
-  const stem = actFirst.slice(0, 5);
-  return boFirst.startsWith(stem) && boFirst !== actFirst;
+  if (SWEDISH_IRREGULAR[actWord]?.includes(boWord)) return true;
+  if (actWord.length < 4 || !actWord.endsWith("a")) return false;
+  const bo = fold(boWord);
+  const act = fold(actWord);
+  const root = act.slice(0, -1);
+  // A borrowed verb may keep its English form: 'preboarded' after 'preboarda'.
+  if (root.length >= 4 && bo === `${root}ed`) return true;
+  const roots = new Set([root, root.replace(/(.)\1$/, "$1"), root.replace(/d$/, "")]);
+  if (["d", "t", "de", "ts"].some((end) => bo === act + end)) return true;
+  // 'Prissatt' after 'Prissätta', but not 'Beslut' after 'Besluta'.
+  if (bo === root) return root.endsWith("tt") && boWord !== actWord.slice(0, -1);
+  return [...roots].some((r) =>
+    ["d", "t", "da", "ta", "en", "et", "na"].some((end) => bo === r + end),
+  );
+}
+
+/**
+ * The noun that only says the work was done: 'klassificera' → klassificering, 'analysera' →
+ * analys, 'evaluate' → evaluation. Other nouns of a verb often name what it gives ('Beställning',
+ * 'Rapport'), so they are not among them.
+ */
+function nounOfWork(boWord: string, actWord: string): boolean {
+  const forms: string[] = [];
+  const add = (end: RegExp, ...to: string[]) => {
+    if (end.test(actWord)) forms.push(...to.map((t) => actWord.replace(end, t)));
+  };
+  add(/era$/, "ering", "eringen");
+  add(/ysera$/, "ys", "ysen");
+  if (actWord.length >= 5 && !NOUNS_OF_VALUE.test(boWord)) add(/a$/, "ande", "andet");
+  add(/ate$/, "ation");
+  add(/ify$/, "ification");
+  add(/i[sz]e$/, "isation", "ization");
+  add(/y[sz]e$/, "ysis");
+  return forms.includes(boWord);
+}
+
+/**
+ * 'Kandidat efter screening' after 'Screena kandidat': after what was done, in other words. In
+ * that place any noun of the verb only names the activity.
+ */
+function afterTheWork(bo: string, act: string): boolean {
+  const word = /\s(?:efter|after)\s+(\S+)$/.exec(bo)?.[1];
+  if (!word) return false;
+  return leadingWords(act).some((verb) => {
+    const stem = fold(verb.replace(/[ae]$/, ""));
+    return stem.length >= 4 && fold(word).startsWith(stem);
+  });
+}
+
+/** 'Prioritera upp' is written together when it is done: 'uppprioriterad' or 'upprioriterad'. */
+function withoutParticle(boWord: string, act: string): string[] {
+  const particle = act.split(/\s+/)[1] ?? "";
+  if (!/^(?:upp|ner|ned|in|ut|av|om|till|på|över|bort|fram|emot)$/.test(particle)) return [];
+  // 'Ta emot' is 'mottagen' when it is done.
+  if (particle === "emot") return boWord.startsWith("mot") ? [boWord.slice(3)] : [];
+  if (!boWord.startsWith(particle)) return [];
+  const rest = boWord.slice(particle.length);
+  return [rest, particle.slice(-1) + rest];
+}
+
+function participleOfActivityVerb(bo: string, act: string): boolean {
+  if (afterTheWork(bo, act)) return true;
+  const verbs = leadingWords(act);
+  // 'Analys och kategorisering' after 'Analysera och kategorisera': the same list as nouns.
+  const nouns = leadingWords(bo);
+  const same = (n: string) =>
+    n.length >= 5 && verbs.some((v) => v.length >= 5 && fold(v).startsWith(fold(n).slice(0, 5)));
+  if (
+    nouns.length > 1 &&
+    bo.trim().split(/\s+/).length === nouns.length * 2 - 1 &&
+    nouns.every(same)
+  )
+    return true;
+  return nouns
+    .flatMap((n) => [n, ...withoutParticle(n, act)])
+    .some((b) => verbs.some((a) => participleOf(b, a) || nounOfWork(b, a)));
 }
 
 /**
@@ -392,6 +486,9 @@ export function isBusinessObjectStatusEcho(
         t.startsWith(a.slice(0, Math.min(4, a.length))),
     ),
   );
+  // 'Genomförd förändring' after 'Produktionssätta förändring' names the new state in other words,
+  // and 'Beslutad tilldelning' after 'Tilldela incident' names a decision.
+  if (!pairHit && /^(?:genomförd|utförd|avklarad|beslutad)\b/i.test(bo)) return false;
   return pairHit || overlap.length > 0;
 }
 
@@ -433,7 +530,10 @@ export function checkBusinessObjectValue(
     return { pass: false, hint: tooLong, objectTypeId: "businessObject", rule: "title-length" };
   }
   // Standalone weak anti-pattern: bare "Dokumenterad/Genomförd …" without artefact clarity
-  if (/^(dokumenterad|genomförd|utförd|avklarad)\s+\S+/i.test(plainTitle(boTitle))) {
+  if (
+    !previousActivityTitle &&
+    /^(dokumenterad|genomförd|utförd|avklarad)\s+\S+/i.test(plainTitle(boTitle))
+  ) {
     return {
       pass: false,
       hint: BO_VALUE_HINT,
@@ -1136,6 +1236,18 @@ export function foreignTitleMarkers(
   return undefined;
 }
 
+/** The language running text is written in, by its function words. */
+export function proseLanguage(pack: MethodologyPack, text: string): string | undefined {
+  const words = text.toLowerCase().split(/[^\p{L}]+/u);
+  const [best, next] = Object.entries(languageDefs(pack))
+    .map(([key, def]) => ({
+      key,
+      hits: words.filter((w) => (def.functionWords ?? []).includes(w)).length,
+    }))
+    .sort((a, b) => b.hits - a.hits);
+  return best && best.hits > (next?.hits ?? 0) ? best.key : undefined;
+}
+
 /** The language of {@link foreignTitleMarkers}, without the words. */
 export function foreignTitleLanguage(
   pack: MethodologyPack,
@@ -1225,7 +1337,7 @@ export type TitleIssue = { title: string; objectType: string; rule: NamingRule; 
  */
 export function checkTitles(
   pack: MethodologyPack,
-  titles: Array<{ title: string; objectType: string }>,
+  titles: Array<{ title: string; objectType: string; previousActivityTitle?: string }>,
   language?: string,
 ): TitleIssue[] {
   const out: TitleIssue[] = [];
@@ -1241,7 +1353,10 @@ export function checkTitles(
     (t) => !DOCUMENT_TYPE_IDS.has(findObjectType(pack, t.objectType)?.id ?? ""),
   );
   for (const t of named) {
-    const naming = checkNaming(pack, t.objectType, t.title);
+    const naming =
+      t.previousActivityTitle && findObjectType(pack, t.objectType)?.id === "businessObject"
+        ? checkBusinessObjectValue(pack, t.title, t.previousActivityTitle)
+        : checkNaming(pack, t.objectType, t.title);
     if (!naming.pass) {
       add({
         title: t.title,
