@@ -415,6 +415,15 @@ function withoutParticle(boWord: string, act: string): string[] {
 }
 
 function participleOfActivityVerb(bo: string, act: string): boolean {
+  // Planning a task does not establish that the task has been carried out.
+  const planned = /^(?:plan|planera) ([a-zåäö]{4,})ing$/u.exec(act)?.[1];
+  if (planned && new RegExp(`^${planned}(?:ed|ad|at|ade)\\b`).test(bo)) return true;
+  // With a light verb the noun carries the action, including its qualifier.
+  const approval = /^(?:ge|lämna|give|grant) (?:\S+ )?(godkännande|approval)$/.exec(act);
+  if (approval) {
+    const result = bo.split(/ (?:av|of) /, 1)[0];
+    if (result === approval[1] || act.endsWith(` ${result}`)) return true;
+  }
   if (afterTheWork(bo, act) || turnedRound(bo, act)) return true;
   const verbs = leadingWords(act);
   // 'Analys och kategorisering' after 'Analysera och kategorisera': the same list as nouns.

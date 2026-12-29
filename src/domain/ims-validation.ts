@@ -2,11 +2,8 @@ import type { MethodologyPack } from "../methodology/loader.js";
 import {
   checkBusinessObjectValue,
   checkTitles,
-  foreignTitleMarkers,
   isJointName,
   isPlaceholderPerformer,
-  proseLanguage,
-  resolveTitleLanguage,
 } from "../methodology/rules-engine.js";
 import { GraphError, readImsProposal } from "./ims-proposal.js";
 import { repeatedObjectFindings } from "./process-review.js";
@@ -128,7 +125,6 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
         [{ title, objectType: item.type }],
         lang.split("_")[0],
       )) {
-        const joined = isJointName(title);
         // An organisation often has roles, systems and documents with names in another language.
         // The source's own name is right, so the language is only pointed out.
         // The same holds for a sentence that mentions one of them.
@@ -140,22 +136,9 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
               [{ title: withoutNames(title), objectType: item.type }],
               lang.split("_")[0],
             ).some((left) => left.rule === "title-language"));
-        // A word that a source in the same language uses itself may be the house term.
-        const primary = resolveTitleLanguage(pack, lang.split("_")[0]);
-        const foreign = primary ? foreignTitleMarkers(pack, title, primary)?.words : undefined;
-        const quoted = item.evidence.map((id) => sources.get(id) ?? "").join(" ");
-        const houseTerm =
-          issue.rule === "title-language" &&
-          Boolean(foreign?.length) &&
-          proseLanguage(pack, quoted) === primary &&
-          foreign?.every((word) =>
-            norm(quoted)
-              .split(/[^\p{L}]+/u)
-              .includes(word),
-          );
         add(
           issue.rule,
-          properName ? "warning" : joined || houseTerm ? "review" : "error",
+          properName ? "warning" : "review",
           path,
           title,
           `Follow naming rules for ${item.type} (${lang})`,

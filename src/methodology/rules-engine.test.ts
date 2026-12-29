@@ -193,9 +193,14 @@ describe("method checks work in English and read knowledge/", () => {
       ["Analys och korrigeringsplan", "Analysera incident"],
       ["Uppprioriterad incident", "Prioritera upp tillbud"],
       ["Preboarded anställd", "Preboarda anställd"],
+      ["Preboardad anställd", "Planera preboarding"],
+      ["Preboarded employee", "Plan preboarding"],
       ["Mottagna uppgiftstilldelningar", "Ta emot uppgiftstilldelningar"],
       ["Uppsatt system och profil", "Sätta upp system och profil"],
       ["Godkännande av anställning", "Godkänna anställning"],
+      ["Slutgiltigt godkännande av anställning", "Ge slutgiltigt godkännande"],
+      ["Godkännande av anställning", "Ge slutgiltigt godkännande"],
+      ["Final approval of employment", "Give final approval"],
       ["Kandidat efter screening", "Screena kandidat"],
       ["Kandidat efter bedömning", "Bedöma kandidat"],
       ["Candidate after screening", "Screen candidate"],
@@ -210,6 +215,8 @@ describe("method checks work in English and read knowledge/", () => {
       expect(checkBusinessObjectValue(pack, bo, act).rule, bo).toBe("status-echo");
     for (const [bo, act] of [
       ["Nytt ändringsärende", "Registrera Changeärende"],
+      ["Preboardingplan", "Planera preboarding"],
+      ["Preboarding plan", "Plan preboarding"],
       ["Underlag för beslut", "Granska Changeärende"],
       ["Granskningsresultat", "Granska Changeärende"],
       ["Förslag till beslut", "Granska Changeärende"],

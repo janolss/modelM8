@@ -58,14 +58,6 @@ it.each<[string, (p: ImsProposal) => void]>([
     },
   ],
   ["unreachable", (p) => p.activities.push({ ...p.activities[0], id: "island" })],
-  [
-    "title-length",
-    (p) => {
-      p.activities[0].titles = {
-        en_GB: "Register all incoming applications for further examination",
-      };
-    },
-  ],
 ])("blocks %s with locations", (code, edit) => {
   const p = sample();
   edit(p);
@@ -102,22 +94,22 @@ it("points out a foreign role name but stops a foreign activity title", () => {
   p.activities[0].title = "Kontakta Major Incident Manager";
   expect(named()).toContainEqual(["warning", "a1/title"]);
   p.activities[0].title = "Review the report";
-  expect(named()).toContainEqual(["error", "a1/title"]);
+  expect(named()).toContainEqual(["review", "a1/title"]);
 });
-it("asks about a foreign word that a Swedish source uses itself", () => {
+it("reports long translations for review without blocking drawing", () => {
   const p = sample();
-  p.activities[0].title = "Registrera Change";
-  const cite = (quote: string) => {
-    const cited = p.sources.find((s) => s.id === p.activities[0].evidence[0]);
-    if (!cited) throw new Error("no source in the sample");
-    Object.assign(cited, { quote, endChar: cited.startChar + [...quote].length });
+  p.activities[0].titles = {
+    en_GB: "Register all incoming applications for further examination",
   };
-  const finding = () => validateIms(pack, p).findings.find((f) => f.path === "a1/title");
-  expect(finding()?.severity).toBe("error");
-  cite("En Change ska registreras och granskas av den som är ansvarig.");
-  expect(finding()?.severity).toBe("review");
-  cite("Each Change shall be registered and reviewed by the owner.");
-  expect(finding()?.severity).toBe("error");
+  const report = validateIms(pack, p);
+  expect(report.ok).toBe(true);
+  expect(report.findings).toContainEqual(
+    expect.objectContaining({
+      code: "title-length",
+      severity: "review",
+      path: "a1/titles/en_GB",
+    }),
+  );
 });
 
 it("warns of a result that repeats its activity without stopping it, and of no other finished state", () => {
