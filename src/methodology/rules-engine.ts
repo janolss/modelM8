@@ -351,19 +351,43 @@ function participleOf(boWord: string, actWord: string): boolean {
  * analys, 'evaluate' → evaluation. Other nouns of a verb often name what it gives ('Beställning',
  * 'Rapport'), so they are not among them.
  */
-function nounOfWork(boWord: string, actWord: string): boolean {
+function nounsOfWork(actWord: string): string[] {
   const forms: string[] = [];
   const add = (end: RegExp, ...to: string[]) => {
     if (end.test(actWord)) forms.push(...to.map((t) => actWord.replace(end, t)));
   };
   add(/era$/, "ering", "eringen");
   add(/ysera$/, "ys", "ysen");
-  if (actWord.length >= 5 && !NOUNS_OF_VALUE.test(boWord)) add(/a$/, "ande", "andet");
+  if (actWord.length >= 5) add(/a$/, "ande", "andet");
   add(/ate$/, "ation");
   add(/ify$/, "ification");
   add(/i[sz]e$/, "isation", "ization");
   add(/y[sz]e$/, "ysis");
-  return forms.includes(boWord);
+  return forms.filter((f) => !NOUNS_OF_VALUE.test(f));
+}
+
+/**
+ * 'Incidentanalys' after 'Analysera incident', 'Supplier evaluation' after 'Evaluate supplier': the
+ * object and the verb of the activity turned round. 'Orsaksanalys' tells something more and is not.
+ */
+function turnedRound(bo: string, act: string): boolean {
+  const verbs = leadingWords(act);
+  const objects = act
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !verbs.includes(w))
+    .map(fold);
+  const isObject = (word: string) => {
+    const w = fold(word).replace(/[-s]$/, "");
+    return w.length >= 4 && objects.some((o) => o.startsWith(w) || w.startsWith(o));
+  };
+  const [first = "", second = ""] = bo.split(/\s+/);
+  return verbs
+    .flatMap(nounsOfWork)
+    .some(
+      (noun) =>
+        (first.endsWith(noun) && isObject(first.slice(0, -noun.length))) ||
+        (second === noun && isObject(first)),
+    );
 }
 
 /**
@@ -391,7 +415,7 @@ function withoutParticle(boWord: string, act: string): string[] {
 }
 
 function participleOfActivityVerb(bo: string, act: string): boolean {
-  if (afterTheWork(bo, act)) return true;
+  if (afterTheWork(bo, act) || turnedRound(bo, act)) return true;
   const verbs = leadingWords(act);
   // 'Analys och kategorisering' after 'Analysera och kategorisera': the same list as nouns.
   const nouns = leadingWords(bo);
@@ -405,7 +429,7 @@ function participleOfActivityVerb(bo: string, act: string): boolean {
     return true;
   return nouns
     .flatMap((n) => [n, ...withoutParticle(n, act)])
-    .some((b) => verbs.some((a) => participleOf(b, a) || nounOfWork(b, a)));
+    .some((b) => verbs.some((a) => participleOf(b, a) || nounsOfWork(a).includes(b)));
 }
 
 /**

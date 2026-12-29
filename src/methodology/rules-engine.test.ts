@@ -202,6 +202,10 @@ describe("method checks work in English and read knowledge/", () => {
       ["Upprioriterad incident", "Prioritera upp tillbud"],
       ["Evaluation of supplier", "Evaluate supplier"],
       ["Classification", "Classify incident"],
+      ["Incidentanalys", "Analysera incident"],
+      ["Ärendeklassificering", "Klassificera ärenden"],
+      ["Incident analysis", "Analyze incident"],
+      ["Supplier evaluation", "Evaluate supplier"],
     ] as const)
       expect(checkBusinessObjectValue(pack, bo, act).rule, bo).toBe("status-echo");
     for (const [bo, act] of [
@@ -220,6 +224,10 @@ describe("method checks work in English and read knowledge/", () => {
       ["Korrigeringsplan", "Analysera incident"],
       ["Beställning", "Beställa vara"],
       ["Analysresultat", "Analysera prov"],
+      ["Orsaksanalys", "Analysera incident"],
+      ["Riskanalys", "Dokumentera risk"],
+      ["Kunderbjudande", "Erbjuda kund"],
+      ["Anställningsbeslut", "Besluta om anställning"],
       ["Uppdrag", "Prioritera upp tillbud"],
       ["Arkivpost", "Arkivera ärendet"],
       ["Bedömning av incidenttyp och prioritet", "Registrera och prioritera incident"],
