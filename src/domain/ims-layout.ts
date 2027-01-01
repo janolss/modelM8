@@ -41,6 +41,7 @@ export interface LayoutEdge {
   to: string;
   type: string;
   condition?: string;
+  conditions?: Record<string, string>;
   points?: Array<{ x: number; y: number }>;
 }
 
@@ -73,6 +74,13 @@ export function layoutIms(
   locales: readonly string[],
   metrics: LayoutMetrics,
 ): Layout {
+  const space = (r: ImsProposal["relations"][number]) => {
+    const sizes = [r.condition, ...Object.values(r.conditions ?? {})].map(conditionSize);
+    return {
+      width: Math.max(...sizes.map((s) => s.width)),
+      height: Math.max(...sizes.map((s) => s.height)),
+    };
+  };
   const nodes = new Map<string, Node>();
   for (const a of p.activities) nodes.set(a.id, { ...a, type: "activity" });
   for (const o of p.objects) nodes.set(o.id, o);
@@ -154,7 +162,7 @@ export function layoutIms(
         const own = metrics.size(what.type).width;
         const text = Math.max(
           own,
-          conditionSize(r.condition).width,
+          space(r).width,
           ...(metrics.inside(what.type)
             ? []
             : locales.map((l) => metrics.label(titleIn(what, l)).width)),
@@ -167,7 +175,7 @@ export function layoutIms(
         textEdge = middle + text / 2;
         return middle;
       });
-      const room = Math.max(0, ...row.map((r) => conditionSize(r.condition).height));
+      const room = Math.max(0, ...row.map((r) => space(r).height));
       const usual = top ? metrics.gaps.top : metrics.gaps.bottom;
       let turnAt = room ? 6 : Math.round(usual / 2);
       // An arrow from the side passes under the name of the result it reaches in under.
@@ -213,6 +221,7 @@ export function layoutIms(
           to: n.id,
           type: r.type,
           condition: r.condition,
+          conditions: r.conditions,
           // 2c8 refuses a point that repeats, as when the arrow goes straight.
           points:
             start.x === end.x
@@ -220,7 +229,7 @@ export function layoutIms(
               : [start, { x: start.x, y: turn }, { x: end.x, y: turn }, end],
         });
         if (r.condition) {
-          const said = conditionSize(r.condition);
+          const said = space(r);
           out.said.push({
             x: middle - Math.floor(said.width / 2),
             y: top ? start.y + 4 : start.y - 4 - said.height,
@@ -279,7 +288,7 @@ export function layoutIms(
     const width = Math.max(...here.map((n) => metrics.size(n.type).width));
     const said = flow
       .filter((r) => layer.get(r.from) === before && layer.get(r.to) === at && r.condition)
-      .map((r) => conditionSize(r.condition).width + CLEAR);
+      .map((r) => space(r).width + CLEAR);
     const usual = Math.max(metrics.gaps.right, ...said);
     let middle = (before === undefined ? SPINE_START_X : edge + usual) + Math.round(width / 2);
     for (let again = true; again; ) {
@@ -345,6 +354,7 @@ export function layoutIms(
     to: r.to,
     type: r.type,
     condition: r.condition,
+    conditions: r.conditions,
   }));
   for (const n of spine) {
     const dx = middles.get(n.id) ?? 0;

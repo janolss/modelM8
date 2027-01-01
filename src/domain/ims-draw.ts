@@ -22,6 +22,7 @@ import { prepareImsModel, readImsProposal } from "./ims-proposal.js";
 import { checkImsModel, type ImsCanvas, symbolType } from "./ims-readback.js";
 import { validateIms } from "./ims-validation.js";
 import { ProcessWriter } from "./process-writer.js";
+import { plainText } from "./translation-check.js";
 import { LABEL_CHAR_WIDTH } from "./writer/constants.js";
 import { alternativeSymbolFor, toApiModelType, toApiObjectType } from "./writer/object-type-map.js";
 import { withTitle } from "./writer/writer-base.js";
@@ -36,9 +37,12 @@ export type DrawImsArgs = {
   modelId?: string;
   /** Node id (or the process id) to a symbol that must be used, e.g. from a catalog binding. */
   symbols?: Record<string, string>;
+  /** Activity id to its description per locale, beside the one in the proposal's language. */
+  previousDescriptions?: Record<string, Record<string, string>>;
+  descriptions?: Record<string, Record<string, string>>;
 };
 
-type Language = { uuid?: string; name?: string; defaultLanguage?: boolean };
+type Language = { uuid?: string; name?: string; locale?: string; defaultLanguage?: boolean };
 
 /** Sideways moves to try, nearest first. */
 const SHIFTS = [0, ...Array.from({ length: 100 }, (_, i) => [(i + 1) * 10, (i + 1) * -10]).flat()];
@@ -90,7 +94,7 @@ export class ImsDrawer extends ProcessWriter {
     const found = new Map<string, string>();
     for (const locale of wanted) {
       const name = LANGUAGE_NAMES[locale.split("_")[0]];
-      const match = page.data?.find((l) => name?.test(l.name ?? ""));
+      const match = page.data?.find((l) => l.locale === locale || name?.test(l.name ?? ""));
       if (match?.uuid) found.set(locale, match.uuid);
     }
     const primary = found.get(wanted[0]) ?? (await this.defaultLanguageId(repositoryId));
@@ -150,8 +154,18 @@ export class ImsDrawer extends ProcessWriter {
       ...p.objects,
       ...(p.gateways ?? []),
     ];
-    const wanted = [p.language, ...nodes.flatMap((n) => Object.keys(n.titles ?? {}))];
+    const translated = { ...args.descriptions };
+    for (const a of p.activities) if (a.descriptions) translated[a.id] = a.descriptions;
+    const wanted = [
+      p.language,
+      ...Object.values(translated).flatMap((d) => Object.keys(d)),
+      ...p.relations.flatMap((r) => Object.keys(r.conditions ?? {})),
+      ...nodes.flatMap((n) => Object.keys(n.titles ?? {})),
+    ];
     const languages = await this.locales(repositoryId, [...new Set(wanted)]);
+    for (const locale of wanted)
+      if (!languages.has(locale))
+        throw new Error(`${NOTHING_WRITTEN} Missing repository language ${locale}`);
     const locales = [...languages.keys()];
     const metrics = await this.metrics(repositoryId);
     const layout = layoutIms(p, locales, metrics);
@@ -162,6 +176,7 @@ export class ImsDrawer extends ProcessWriter {
     const describedBy = p.activities.some((a) => a.description)
       ? await this.descriptionType(repositoryId)
       : undefined;
+
     // Given symbols are verified before anything is created.
     const symbols: Record<string, string> = {};
     for (const [node, id] of Object.entries(args.symbols ?? {})) {
@@ -172,12 +187,48 @@ export class ImsDrawer extends ProcessWriter {
         throw new Error(`${NOTHING_WRITTEN} Symbol ${id} of node ${node} has the wrong type.`);
       symbols[node] = id;
     }
+    // Recover a partial first drawing with no receipt. Resolve every placed symbol
+    // before creating anything. Ambiguous names must not silently duplicate a flow.
+    if (args.modelId && !Object.keys(symbols).length) {
+      const existing = await this.canvas(repositoryId, args.modelId);
+      const placed = new Set(
+        (existing.vertices ?? []).map((v) =>
+          typeof v.symbol === "string" ? v.symbol : v.symbol?.uuid,
+        ),
+      );
+      const primary = languages.get(p.language);
+      const normalized = (s: string) => stripSoftBreaks(s).trim().toLowerCase();
+      for (const id of placed) {
+        if (!id || !primary)
+          throw new Error(`${NOTHING_WRITTEN} Missing existing symbol or language.`);
+        const actual = await symbolResource.get(this.client, repositoryId, id, "ALL");
+        const title = actual.titles?.[primary]?.title;
+        const matches = nodes.filter(
+          (n) =>
+            title &&
+            symbolType(n.type) === symbolType(actual.objectType ?? "") &&
+            normalized(titleIn(n, p.language)) === normalized(title),
+        );
+        // A single shared symbol may have multiple placements in the same proposal.
+        const variants = new Set(
+          matches.map((n) => JSON.stringify(locales.map((lang) => normalized(titleIn(n, lang))))),
+        );
+        if (variants.size !== 1 || matches.some((n) => Object.hasOwn(symbols, n.id)))
+          throw new Error(
+            `${NOTHING_WRITTEN} Cannot uniquely bind existing symbol ${id}. Check the model before drawing.`,
+          );
+        for (const n of matches) symbols[n.id] = id;
+      }
+    }
     const made = { symbols: 0, vertices: 0, edges: 0 };
     let modelId = args.modelId;
     try {
       const cache = new Map<string, string>();
       for (const node of nodes) {
-        const key = `${symbolType(node.type)} ${titleIn(node, p.language).trim().toLowerCase()}`;
+        const key = JSON.stringify([
+          symbolType(node.type),
+          ...locales.map((lang) => titleIn(node, lang).trim().toLowerCase()),
+        ]);
         let id = symbols[node.id] ?? cache.get(key);
         if (!id) {
           const found = await this.findOrCreate(repositoryId, node, p.language, languages);
@@ -205,6 +256,37 @@ export class ImsDrawer extends ProcessWriter {
         if (!created.uuid) throw new Error("2c8 returned no model id");
         modelId = created.uuid;
       }
+      if (p.titles && Object.keys(p.titles).length) {
+        const path = "/api/v1/repositories/{repositoryId}/models/{modelId}" as const;
+        const pathParams = { repositoryId, modelId };
+        type Titles = { titles?: Record<string, { title?: string }> };
+        const read = async () => (await this.client.request({ path, pathParams })) as Titles;
+        const had = await read();
+        const changes: Record<string, { title: string; translated: boolean }> = {};
+        for (const [locale, title] of Object.entries(p.titles)) {
+          const id = languages.get(locale);
+          if (!id) throw new Error(`Missing model language ${locale}`);
+          const old = had.titles?.[id]?.title;
+          if (old === title) continue;
+          if (old && old !== p.title) throw new Error(`Model title conflict ${locale}`);
+          changes[id] = { title, translated: true };
+        }
+        if (Object.keys(changes).length) {
+          await this.client.request({
+            path,
+            pathParams,
+            method: "PATCH",
+            body: { titles: changes },
+          });
+          const actual = await read();
+          for (const [id, v] of Object.entries(changes))
+            if (actual.titles?.[id]?.title !== v.title)
+              throw new Error(`Model title readback failed ${id}`);
+        }
+      }
+      const localLabels = new Map(
+        layout.edges.map((r) => [`${r.from}>${r.to}>${r.type}`, r.conditions]),
+      );
       const conditions = new Map(
         layout.edges.map((e) => [`${e.from}>${e.to}>${e.type}`, e.condition]),
       );
@@ -387,7 +469,14 @@ export class ImsDrawer extends ProcessWriter {
         const condition = conditions.get(`${edge.from}>${edge.to}>${edge.type}`) ?? "";
         // On the arrow of a satellite the condition stands by the satellite, where there is room;
         // on a flow line it stands where it covers nothing.
-        const size = condition ? conditionSize(condition) : { width: 40, height: 20 };
+        const variants = localLabels.get(`${edge.from}>${edge.to}>${edge.type}`) ?? {};
+        const sizes = [condition, ...Object.values(variants)].map(conditionSize);
+        const size = condition
+          ? {
+              width: Math.max(...sizes.map((s) => s.width)),
+              height: Math.max(...sizes.map((s) => s.height)),
+            }
+          : { width: 40, height: 20 };
         const place = edge.points
           ? bySatellite(points, from.vertex, to.vertex, size)
           : placeCondition(points, size, condition ? [...boxes, ...names, ...said] : []);
@@ -406,6 +495,10 @@ export class ImsDrawer extends ProcessWriter {
             language === fallback ? label : { ...label, translated: true },
           ]),
         );
+        for (const [locale, text] of Object.entries(variants)) {
+          const id = languages.get(locale);
+          if (id) labels[id] = { ...label, title: text, rawTitle: text, translated: true };
+        }
         await this.client.request({
           method: "POST",
           path: "/api/v1/repositories/{repositoryId}/models/{modelId}/canvas/edges",
@@ -423,9 +516,11 @@ export class ImsDrawer extends ProcessWriter {
       const descriptions = describedBy
         ? await this.describe(
             repositoryId,
-            p.activities,
+            p.activities.filter((a) => a.description),
             symbols,
-            languages.get(p.language) as string,
+            translated,
+            args.previousDescriptions ?? {},
+            languages,
             describedBy,
           )
         : 0;
@@ -434,8 +529,10 @@ export class ImsDrawer extends ProcessWriter {
         symbols,
         canvas: await this.canvas(repositoryId, modelId),
         inside: metrics.inside,
+        languages,
         wanted: layout,
       });
+      await this.checkTitles(repositoryId, p, symbols, languages, check);
       return {
         data: { modelId, revision: p.revision, symbols, created: made, descriptions, ...check },
         methodologyNotes: check.ok
@@ -453,23 +550,59 @@ export class ImsDrawer extends ProcessWriter {
     }
   }
 
+  private async checkTitles(
+    repositoryId: string,
+    p: ReturnType<typeof readImsProposal>,
+    symbols: Record<string, string>,
+    languages: Map<string, string>,
+    check: ReturnType<typeof checkImsModel>,
+  ) {
+    const nodes = [
+      { id: p.processId, titles: p.titles },
+      ...p.activities,
+      ...p.objects,
+      ...(p.gateways ?? []),
+    ];
+    for (const node of nodes) {
+      if (!node.titles || !Object.keys(node.titles).length) continue;
+      const symbolId = symbols[node.id];
+      // SIMPLE returns only uuid and objectType. Only ALL includes the language slots.
+      const actual = symbolId
+        ? await symbolResource.get(this.client, repositoryId, symbolId, "ALL")
+        : undefined;
+      for (const [locale, expected] of Object.entries(node.titles)) {
+        const id = languages.get(locale);
+        const title = id ? actual?.titles?.[id]?.title : undefined;
+        if (!title || stripSoftBreaks(title).trim() !== stripSoftBreaks(expected).trim()) {
+          check.findings.push({ code: "unexpected-title", node: node.id, detail: locale });
+          check.ok = false;
+        }
+      }
+    }
+  }
+
   /** Read a model back and compare it with the proposal. Writes nothing. */
   async check(args: DrawImsArgs & { modelId: string; symbols: Record<string, string> }) {
     const metrics = await this.metrics(args.repositoryId);
     const p = readImsProposal(args.proposal);
     const nodes = [p, ...p.activities, ...p.objects, ...(p.gateways ?? [])];
-    const locales = new Set([p.language, ...nodes.flatMap((n) => Object.keys(n.titles ?? {}))]);
-    return {
-      data: checkImsModel({
-        proposal: p,
-        wanted: layoutIms(p, [...locales], metrics),
-        symbols: args.symbols,
-        canvas: await this.canvas(args.repositoryId, args.modelId),
-        inside: metrics.inside,
-      }),
-      methodologyNotes: [],
-      nextSuggestedTools: [],
-    };
+    const locales = new Set([
+      p.language,
+      ...nodes.flatMap((n) => Object.keys(n.titles ?? {})),
+      ...p.relations.flatMap((r) => Object.keys(r.conditions ?? {})),
+      ...p.activities.flatMap((a) => Object.keys(a.descriptions ?? {})),
+    ]);
+    const languages = await this.locales(args.repositoryId, [...locales]);
+    const check = checkImsModel({
+      proposal: p,
+      languages,
+      wanted: layoutIms(p, [...locales], metrics),
+      symbols: args.symbols,
+      canvas: await this.canvas(args.repositoryId, args.modelId),
+      inside: metrics.inside,
+    });
+    await this.checkTitles(args.repositoryId, p, args.symbols, languages, check);
+    return { data: check, methodologyNotes: [], nextSuggestedTools: [] };
   }
 
   private async descriptionType(repositoryId: string) {
@@ -488,33 +621,63 @@ export class ImsDrawer extends ProcessWriter {
   }
 
   /**
-   * How the work is done goes into the activity's description, not into more symbols. A text
-   * that somebody has written there already is left alone.
+   * How the work is done goes into the activity's description, not into more symbols, in every
+   * language given. A text that somebody has written there already is left alone.
    */
   private async describe(
     repositoryId: string,
     activities: ReadonlyArray<{ id: string; description?: string }>,
     symbols: Record<string, string>,
-    language: string,
+    others: Record<string, Record<string, string>>,
+    previous: Record<string, Record<string, string>>,
+    languages: Map<string, string>,
     type: string,
   ) {
-    const told = activities.filter((a) => a.description);
+    const [own, ...rest] = [...languages];
     type Described = { descriptionType?: string; content?: Record<string, { value?: string }> };
     let written = 0;
-    for (const a of told) {
+    for (const a of activities) {
       const pathParams = { repositoryId, symbolId: symbols[a.id] };
       const had = (await this.client.request({
         path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions",
         pathParams,
       })) as { data?: Described[] };
-      const text = had.data?.find((d) => d.descriptionType === type)?.content?.[language]?.value;
-      if (text?.replace(/<[^>]*>|&nbsp;/g, "").trim()) continue;
+      const content = had.data?.find((d) => d.descriptionType === type)?.content ?? {};
+      const text = (id: string) => plainText(content[id]?.value);
+      const missing: Record<string, { value: string }> = {};
+
+      const update = (locale: string, id: string, value: string) => {
+        const html = asHtml(value);
+        if (text(id) === plainText(html)) return;
+        const old = previous[a.id]?.[locale];
+        if (!text(id) || (old && text(id) === plainText(asHtml(old))))
+          missing[id] = { value: html };
+        else
+          throw new Error(`Description conflict on ${a.id} (${locale}); preserved existing text`);
+      };
+      update(own[0], own[1], a.description as string);
+      for (const [locale, id] of rest) {
+        const said = others[a.id]?.[locale]?.trim();
+        if (said) update(locale, id, said);
+      }
+      if (!Object.keys(missing).length) continue;
+      const kept = Object.entries(content).flatMap(([id, v]) =>
+        plainText(v?.value) ? [[id, { value: v.value as string }]] : [],
+      );
       await this.client.request({
         method: "PATCH",
         path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions/{descriptionTypeId}",
         pathParams: { ...pathParams, descriptionTypeId: type },
-        body: { content: { [language]: { value: asHtml(a.description as string) } } },
+        body: { content: { ...Object.fromEntries(kept), ...missing } },
       });
+      const read = (await this.client.request({
+        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions",
+        pathParams,
+      })) as { data?: Described[] };
+      const verified = read.data?.find((d) => d.descriptionType === type)?.content;
+      for (const [id, value] of Object.entries(missing))
+        if (plainText(verified?.[id]?.value) !== plainText(value.value))
+          throw new Error(`Description readback failed on ${a.id} (${id})`);
       written++;
     }
     return written;

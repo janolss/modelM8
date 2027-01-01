@@ -407,7 +407,7 @@ export abstract class ReaderProcess extends ReaderProcessMap {
       translations,
       summaryText: summaryLines.join("\n"),
       methodologyNotes: [
-        "translations covers the model title, the symbols on the canvas and edge labels in every repository language. Linked documents are not included.",
+        "translations covers the model title, the symbols on the canvas, edge labels and the descriptions of activities in every repository language. Linked documents are not included.",
         "review_process_model checks methodology (BO in/out, performers, no join/gateway, no role fan-out, compound performer titles, orphan performers, role→CONTROLS) and layout (overlap, spine alignment, spacing, FLOW sides, crossings, multi-I/O stacking).",
         "Text-to-model / create flows should end with this review; fix errors before considering the model done.",
         "Visual goal: readable for end users — straight baselines, orthogonal FLOW, no spaghetti.",

@@ -98,3 +98,51 @@ it("checks every repository language, also beyond the first page", async () => {
   expect(check.languages.map((l) => l.id)).toEqual(["en", "sv", "de"]);
   expect(check.untranslated.map((u) => u.languageId)).toEqual(["de"]);
 });
+
+it("a description of an activity must be there in every language", async () => {
+  const check = (content: Record<string, { value: string }>, unchangedTitles?: string[]) =>
+    checkTranslations(
+      {
+        request: async (req: { path: string }) =>
+          req.path.endsWith("/languages")
+            ? {
+                data: [
+                  { uuid: "en", name: "English", defaultLanguage: true },
+                  { uuid: "sv", name: "Svenska" },
+                ],
+                total: 2,
+              }
+            : req.path.endsWith("/descriptions")
+              ? { data: [{ descriptionType: "d", content }] }
+              : { objectType: "ACTIVITY", titles: both("Plan audit", "Planera revision") },
+      } as unknown as TwoC8Client,
+      {
+        repositoryId: "r",
+        modelId: "m",
+        model: { titles: both("Audit", "Revision") },
+        canvas: { vertices: [{ symbol: "a" }], edges: [] },
+        unchangedTitles,
+      },
+    );
+  const english = { en: { value: "<p>Do it</p>" } };
+  const missing = await check(english);
+  expect(missing.passed).toBe(false);
+  expect(missing.untranslated).toMatchObject([
+    { kind: "description", id: "a", title: "Plan audit", languageId: "sv", reason: "missing" },
+  ]);
+  expect(translationFindings(missing)).toMatchObject([
+    { id: "untranslated-description", severity: "error" },
+  ]);
+  const copied = await check({ ...english, sv: { value: "<p>Do it</p>" } });
+  expect(copied.untranslated[0].reason).toBe("same-as-default");
+  // Unless it is said to be the same on purpose. One that is missing is still missing.
+  const same = {
+    en: { value: "<p>R&amp;D <b>rule</b></p>" },
+    sv: { value: "<p>R&amp;D rule</p>" },
+  };
+  expect((await check(same, ["r&d rule"])).passed).toBe(true);
+  expect((await check(english, ["do it"])).passed).toBe(false);
+  expect((await check({ ...english, sv: { value: "<p>Gör det</p>" } })).passed).toBe(true);
+  // An activity without a description is no fault.
+  expect((await check({ en: { value: "<p>&nbsp;</p>" } })).passed).toBe(true);
+});

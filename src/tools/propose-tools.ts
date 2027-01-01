@@ -276,6 +276,13 @@ export function registerProposeTools(server: ToolRegistrar, ctx: ToolContext): v
             .record(z.string(), uuid)
             .optional()
             .describe("Node id to an existing symbol that must be used"),
+          previousDescriptions: z.record(z.string(), z.record(z.string(), z.string())).optional(),
+          descriptions: z
+            .record(z.string(), z.record(z.string(), z.string()))
+            .optional()
+            .describe(
+              "Activity id to its description per locale (sv_SE), for the languages other than the proposal's. Only missing texts are written.",
+            ),
         },
       },
       async (args) =>

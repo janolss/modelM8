@@ -58,6 +58,7 @@ export const CORRECTIONS: Record<string, string[]> = {
   "overview-kind-missing": [],
   "flow-details-missing": [],
   "untranslated-title": ["update_titles"],
+  "untranslated-description": ["update_symbol_description"],
   "title-verb-form": ["update_titles"],
   // Whether it is a process of its own is a judgement about the sources, not an edit.
   "activity-looks-like-process": [],

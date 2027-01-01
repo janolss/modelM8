@@ -50,7 +50,8 @@ function fake() {
   type Titles = Record<string, { title: string }>;
   const canvas: Required<ImsCanvas> = { vertices: [], edges: [] };
   const writes: string[] = [];
-  const described = new Map<string, unknown[]>();
+  const described = new Map<string, Array<{ content?: Record<string, unknown> }>>();
+  let modelTitles: Titles = {};
   let next = 0;
   const id = () => `${String(++next).padStart(8, "0")}-0000-4000-8000-000000000000`;
   const request = async (r: {
@@ -69,7 +70,14 @@ function fake() {
           { uuid: "en", name: "English" },
         ],
       };
-    if (r.path.endsWith("/models")) return { uuid: id() };
+    if (r.path.endsWith("/models")) {
+      modelTitles = r.body?.titles as Titles;
+      return { uuid: id() };
+    }
+    if (r.path.endsWith("/models/{modelId}")) {
+      if (method === "PATCH") Object.assign(modelTitles, r.body?.titles);
+      return { titles: modelTitles };
+    }
     if (r.path.endsWith("/canvas")) return structuredClone(canvas);
     if (r.path.endsWith("/vertices")) {
       const body = r.body as Record<string, unknown>;
@@ -87,10 +95,17 @@ function fake() {
     const symbolId = r.pathParams?.symbolId ?? "";
     if (r.path.endsWith("/descriptions")) return { data: described.get(symbolId) ?? [] };
     if (r.path.endsWith("/descriptions/{descriptionTypeId}")) {
-      described.set(symbolId, [{ ...r.body, descriptionType: r.pathParams?.descriptionTypeId }]);
+      described.set(symbolId, [
+        { ...(r.body as object), descriptionType: r.pathParams?.descriptionTypeId },
+      ]);
       return {};
     }
-    if (r.path.endsWith("/symbols/{symbolId}")) return symbols.get(r.pathParams?.symbolId ?? "");
+    if (r.path.endsWith("/symbols/{symbolId}")) {
+      const symbol = symbols.get(r.pathParams?.symbolId ?? "");
+      if (symbol && r.query?.projection === "SIMPLE")
+        return { uuid: symbol.uuid, objectType: symbol.objectType };
+      return symbol;
+    }
     if (r.path.endsWith("/symbols") && method === "POST") {
       const body = r.body as { objectType: string; titles: Titles };
       const symbol = { uuid: id(), ...body, objectType: body.objectType.toUpperCase() };
@@ -101,7 +116,7 @@ function fake() {
     return config;
   };
   const client = { request } as unknown as ConstructorParameters<typeof ImsDrawer>[0];
-  return { drawer: new ImsDrawer(client, pack), canvas, symbols, writes };
+  return { drawer: new ImsDrawer(client, pack), canvas, symbols, writes, described };
 }
 
 const metrics: LayoutMetrics = {
@@ -295,6 +310,127 @@ describe("drawing", () => {
     });
     expect(again.data.descriptions).toBe(0);
   });
+  it("writes a description in every language and only fills in what is missing", async () => {
+    const two = fake();
+    const p = sample();
+    p.activities[0].description = "- registrera";
+    const activity = p.activities[0].id;
+    const first = await two.drawer.draw({ repositoryId: "repo", proposal: p });
+    // The model was drawn in one language: the same call with the other completes it.
+    const args = {
+      repositoryId: "repo",
+      proposal: p,
+      modelId: first.data.modelId,
+      symbols: first.data.symbols,
+      descriptions: { [activity]: { en_GB: "- register" } },
+    };
+    expect((await two.drawer.draw(args)).data.descriptions).toBe(1);
+    const content = two.described.get(first.data.symbols[activity])?.[0].content;
+    expect(Object.values(content ?? {})).toEqual([
+      { value: "<ul><li>registrera</li></ul>" },
+      { value: "<ul><li>register</li></ul>" },
+    ]);
+    expect((await two.drawer.draw(args)).data.descriptions).toBe(0);
+  });
+  it("checks condition labels in the correct language slot", async () => {
+    const two = fake();
+    const p = sample();
+    const r = p.relations.find((r) => r.type === "CONTROLS");
+    if (!r) throw new Error("no control");
+    r.condition = "Om godkänd";
+    r.conditions = { en_GB: "If approved" };
+    const { data } = await two.drawer.draw({ repositoryId: "repo", proposal: p });
+    const edge = two.canvas.edges.find((e) => e.labels?.en?.title === "If approved");
+    expect(edge?.labels?.sv?.title).toBe("Om godkänd");
+    if (!edge?.labels?.en) throw new Error("missing label");
+    edge.labels.en.title = "Om godkänd";
+    const seen = await two.drawer.check({
+      repositoryId: "repo",
+      proposal: p,
+      symbols: data.symbols,
+      modelId: data.modelId,
+    });
+    expect(seen.data.findings.map((f) => f.code)).toContain("missing-condition");
+  });
+  it("updates a previous translation but preserves a manual edit", async () => {
+    const two = fake();
+    const p = sample();
+    const a = p.activities[0];
+    a.description = "Spara";
+    a.descriptions = { en_GB: "Save" };
+    const first = await two.drawer.draw({ repositoryId: "repo", proposal: p });
+    const args = {
+      repositoryId: "repo",
+      proposal: p,
+      modelId: first.data.modelId,
+      symbols: first.data.symbols,
+      previousDescriptions: { [a.id]: { sv_SE: "Spara", en_GB: "Save" } },
+    };
+    a.description = "Spara filen";
+    a.descriptions.en_GB = "Save the file";
+    expect((await two.drawer.draw(args)).data.descriptions).toBe(1);
+    expect((await two.drawer.draw(args)).data.descriptions).toBe(0);
+    const content = two.described.get(first.data.symbols[a.id])?.[0].content;
+    if (!content) throw new Error("no descriptions");
+    content.en = { value: "Manual" };
+    await expect(two.drawer.draw(args)).rejects.toThrow("Description conflict");
+    expect(content.en).toEqual({ value: "Manual" });
+  });
+  it("reads actual translated titles and reports a changed title without rewriting it", async () => {
+    const two = fake();
+    const proposal = sample();
+    const { data } = await two.drawer.draw({ repositoryId: "repo", proposal });
+    expect(data.findings).toEqual([]);
+    const args = { repositoryId: "repo", proposal, modelId: data.modelId, symbols: data.symbols };
+    const symbol = two.symbols.get(data.symbols.k1);
+    if (!symbol) throw new Error("no requirement");
+    const before = two.writes.length;
+    expect((await two.drawer.check(args)).data.ok).toBe(true);
+    symbol.titles.en.title = "Manual edit";
+    const seen = await two.drawer.check(args);
+    expect(seen.data.ok).toBe(false);
+    expect(seen.data.findings).toEqual([{ code: "unexpected-title", node: "k1", detail: "en_GB" }]);
+    expect(two.writes).toHaveLength(before);
+    expect(symbol.titles.en.title).toBe("Manual edit");
+  });
+  it("resumes a drawing without a receipt and refuses an ambiguous binding before any write", async () => {
+    const two = fake();
+    const proposal = sample();
+    const { data } = await two.drawer.draw({ repositoryId: "repo", proposal });
+    const args = { repositoryId: "repo", proposal, modelId: data.modelId };
+    const before = two.writes.length;
+    const resumed = await two.drawer.draw(args);
+    expect(resumed.data.symbols).toEqual(data.symbols);
+    expect(two.writes).toHaveLength(before);
+    const extra = structuredClone(two.canvas.vertices[0]);
+    const src = two.symbols.get(extra.symbol as string);
+    if (!src) throw new Error("no symbol");
+    two.symbols.set("duplicate", { ...src, uuid: "duplicate" });
+    two.canvas.vertices.push({ ...extra, uuid: "other", symbol: "duplicate" });
+    await expect(two.drawer.draw(args)).rejects.toThrow("Cannot uniquely bind");
+    expect(two.writes).toHaveLength(before);
+  });
+  it("adds only a missing input when a previous drawing has no receipt", async () => {
+    const two = fake();
+    const proposal = sample();
+    const { data } = await two.drawer.draw({ repositoryId: "repo", proposal });
+    const v = two.canvas.vertices.find((v) => v.symbol === data.symbols.b1);
+    if (!v) throw new Error("no input");
+    two.canvas.vertices = two.canvas.vertices.filter((n) => n !== v);
+    two.canvas.edges = two.canvas.edges.filter(
+      (e) => e.fromVertex !== v.uuid && e.toVertex !== v.uuid,
+    );
+    const args = { repositoryId: "repo", proposal, modelId: data.modelId };
+    const old = structuredClone(two.canvas.vertices);
+    const recovered = await two.drawer.draw(args);
+    expect(recovered.data.created.vertices).toBe(1);
+    expect(recovered.data.created.edges).toBe(1);
+    expect(two.canvas.vertices.slice(0, old.length)).toEqual(old);
+    expect(recovered.data.findings).toEqual([]);
+    const before = two.writes.length;
+    expect((await two.drawer.draw(args)).data.ok).toBe(true);
+    expect(two.writes).toHaveLength(before);
+  });
   it("reports steps that stand too far apart or off the line", async () => {
     const two = fake();
     const p = sample();
@@ -428,6 +564,18 @@ describe("drawing", () => {
         inside: (type) => metrics.inside(symbolType(type)),
       }).findings.map((f) => f.code);
     };
+    expect(
+      check((c) => {
+        for (const uuid of ["foreign", "role", "input", "output"])
+          c.vertices.push({ uuid, symbol: uuid });
+        for (const [fromVertex, toVertex] of [
+          ["role", "foreign"],
+          ["input", "foreign"],
+          ["foreign", "output"],
+        ])
+          c.edges.push({ fromVertex, toVertex, edgeType: "FLOW" });
+      }),
+    ).toEqual([...Array(4).fill("unexpected-placement"), ...Array(3).fill("unexpected-relation")]);
     const requirement = (c: Required<ImsCanvas>) => {
       const vertex = c.vertices.find((v) => v.symbol === data.symbols.k1);
       const edge = c.edges.find((e) => e.fromVertex === vertex?.uuid);

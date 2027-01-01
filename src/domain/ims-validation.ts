@@ -136,9 +136,16 @@ export function validateIms(pack: MethodologyPack, raw: unknown) {
               [{ title: withoutNames(title), objectType: item.type }],
               lang.split("_")[0],
             ).some((left) => left.rule === "title-language"));
+        // An older proposal can carry an imperative in a translated slot. A source
+        // text retained after unsuccessful translation is still reported for review.
+        const badSwedishTranslation =
+          issue.rule === "title-verb-form" &&
+          lang.split(/[_-]/u)[0] === "sv" &&
+          p.language.split(/[_-]/u)[0] !== "sv" &&
+          norm(title) !== norm(item.title);
         add(
           issue.rule,
-          properName ? "warning" : "review",
+          badSwedishTranslation ? "error" : properName ? "warning" : "review",
           path,
           title,
           `Follow naming rules for ${item.type} (${lang})`,

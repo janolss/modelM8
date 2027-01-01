@@ -2,11 +2,12 @@ import { readAllPages } from "../api/paginate.js";
 import type { TwoC8Client } from "../api/twoc8-client.js";
 import type { CanvasDto, LocalizedTitle, ModelView, SymbolView } from "../api/types.js";
 import { mapWithConcurrency } from "../util/concurrency.js";
+import { ACTIVITY_TYPES } from "../util/model-type-sets.js";
 import type { ReviewFinding } from "./process-review.js";
-import { symbolIdOf } from "./reader/vertex-utils.js";
+import { normType, symbolIdOf } from "./reader/vertex-utils.js";
 
 export interface UntranslatedTitle {
-  kind: "model" | "symbol" | "edge";
+  kind: "model" | "symbol" | "edge" | "description";
   id: string;
   /** The title in the default language (or whichever title exists). */
   title: string;
@@ -27,6 +28,16 @@ export interface TranslationCheck {
   forms: Array<{ language: string; title: string; objectType: string }>;
   error?: string;
 }
+
+/** The words of a description, without its markup. */
+export const plainText = (html?: string) =>
+  (html ?? "")
+    .replace(/<[^>]*>|&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const withoutEntities = (text: string) =>
+  text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 type Titles = Record<string, { title?: string } | undefined> | undefined;
 
@@ -112,6 +123,41 @@ export async function checkTranslations(
 
     const declared = new Set((args.unchangedTitles ?? []).map((t) => t.trim().toLowerCase()));
     const unchanged = new Set<string>();
+    // How an activity is done is read by the same people as its title.
+    const activities = symbols.flatMap((s, i) =>
+      ACTIVITY_TYPES.has(normType(s.objectType ?? "")) ? [{ id: symbolIds[i], symbol: s }] : [],
+    );
+    type Described = { content?: Record<string, { value?: string } | undefined> };
+    const described = await mapWithConcurrency(activities, 8, ({ id }) =>
+      client.request<{ data?: Described[] }>({
+        path: "/api/v1/repositories/{repositoryId}/symbols/{symbolId}/descriptions",
+        pathParams: { repositoryId: args.repositoryId, symbolId: id },
+      }),
+    );
+    activities.forEach(({ id, symbol }, i) => {
+      for (const { content } of described[i].data ?? []) {
+        const text = (language: { id: string }) => plainText(content?.[language.id]?.value);
+        if (!result.languages.some(text)) continue;
+        const titles = symbol.titles as Titles;
+        const title =
+          plain(titles, base.id) || others.map((l) => plain(titles, l.id)).find(Boolean) || "";
+        for (const language of result.languages) {
+          const same = language.id !== base.id && text(language) === text(base);
+          if (text(language) && !same) continue;
+          // Said to be the same on purpose, as a title can be.
+          if (same && declared.has(withoutEntities(text(base)).toLowerCase())) continue;
+          result.untranslated.push({
+            kind: "description",
+            id,
+            title,
+            languageId: language.id,
+            language: language.name,
+            reason: text(language) ? "same-as-default" : "missing",
+          });
+        }
+      }
+    });
+
     for (const { kind, id, titles } of subjects) {
       const original = plain(titles, base.id);
       const any = original || others.map((l) => plain(titles, l.id)).find(Boolean) || "";
@@ -153,17 +199,30 @@ export function translationFindings(check: TranslationCheck): ReviewFinding[] {
       },
     ];
   }
-  if (!check.untranslated.length) return [];
-  // One finding: the objects and their ids are listed once, in translations.untranslated.
-  return [
-    {
+  // One finding of each sort: the objects and their ids are listed once, in translations.untranslated.
+  const described = check.untranslated.filter((u) => u.kind === "description");
+  const titled = check.untranslated.filter((u) => u.kind !== "description");
+  const names = (of: UntranslatedTitle[]) => [...new Set(of.map((u) => u.title))];
+  const findings: ReviewFinding[] = [];
+  if (titled.length)
+    findings.push({
       id: "untranslated-title",
       severity: "warning",
       category: "translation",
-      message: `${check.untranslated.length} title(s) are missing or identical to the default language; see translations.untranslated.`,
+      message: `${titled.length} title(s) are missing or identical to the default language; see translations.untranslated.`,
       suggestion:
         "update_titles (items) with the ids in translations.untranslated and real text for each language; a proper name that is the same everywhere goes in unchangedTitles.",
-      titles: [...new Set(check.untranslated.map((u) => u.title))],
-    },
-  ];
+      titles: names(titled),
+    });
+  if (described.length)
+    findings.push({
+      id: "untranslated-description",
+      severity: "error",
+      category: "translation",
+      message: `${described.length} activity description(s) lack a repository language; see translations.untranslated with kind description.`,
+      suggestion:
+        "Write the same description in every repository language. A model drawn with draw_ims_proposal: draw it again with the same modelId and descriptions. Otherwise update_symbol_description with body { content: { languageId: { value } } } for each language.",
+      titles: names(described),
+    });
+  return findings;
 }

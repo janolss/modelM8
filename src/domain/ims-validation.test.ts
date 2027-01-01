@@ -18,6 +18,24 @@ it("accepts typed reuse and is read-only", () => {
   expect(validateIms(pack, p).ok).toBe(true);
   expect(p).toEqual(frozen);
 });
+it("rejects translated imperatives before drawing and accepts their infinitives", () => {
+  const p = sample();
+  p.language = "en_GB";
+  p.title = "Sell managed services";
+  p.activities[0].title = "Prepare proposal";
+  p.titles = { sv_SE: "Sälj hanterade tjänster" };
+  p.activities[0].titles = { sv_SE: "Förbered förslag" };
+  const faults = (copy: ImsProposal) =>
+    validateIms(pack, copy).findings.filter(
+      (finding) => finding.severity === "error" && finding.code === "title-verb-form",
+    );
+  expect(faults(p)).toHaveLength(2);
+  p.titles.sv_SE = "Sälja hanterade tjänster";
+  p.activities[0].titles.sv_SE = "Förbereda förslag";
+  expect(faults(p)).toEqual([]);
+  p.activities[0].titles.sv_SE = p.activities[0].title;
+  expect(faults(p)).toEqual([]);
+});
 it.each<[string, (p: ImsProposal) => void]>([
   ["reversed", (p) => Object.assign(p.relations[4], { from: "a1", to: "k1" })],
   [

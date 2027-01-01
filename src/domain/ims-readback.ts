@@ -46,6 +46,7 @@ export function checkImsModel(args: {
   /** Node id (and the process id) to symbol id. */
   symbols: Record<string, string>;
   canvas: ImsCanvas;
+  languages?: Map<string, string>;
   /** Whether the type shows its label inside the symbol. */
   inside: (type: string) => boolean;
   /** Where the configured distances put everything. Without it distances are not judged. */
@@ -101,9 +102,19 @@ export function checkImsModel(args: {
     expected.add(`${from}>${to}>${lightNormType(type)}`);
   const between = (from: string, to: string) =>
     edges.filter((e) => refId(e.fromVertex) === from && refId(e.toVertex) === to);
-  const said = (edge: (typeof edges)[number], condition: string | undefined) =>
-    !condition ||
-    Object.values(edge.labels ?? {}).some((l) => l?.title?.trim() === condition.trim());
+  const said = (edge: (typeof edges)[number], r: ImsProposal["relations"][number]) => {
+    if (!r.condition) return true;
+    const label = (locale: string, text: string) => {
+      const id = args.languages?.get(locale);
+      return id
+        ? edge.labels?.[id]?.title?.trim() === text.trim()
+        : Object.values(edge.labels ?? {}).some((l) => l?.title?.trim() === text.trim());
+    };
+    return (
+      label(p.language, r.condition) &&
+      Object.entries(r.conditions ?? {}).every(([locale, text]) => label(locale, text))
+    );
+  };
   for (const r of p.relations) {
     const activity = r.type === "FLOW" ? undefined : r.to;
     const target = placed.get(r.to);
@@ -116,8 +127,7 @@ export function checkImsModel(args: {
       else {
         if (found.length > 1) add("duplicate-relation", r.from, r.to, r.type);
         if (found.some((e) => e.hideArrow)) add("hidden-arrow", r.from, r.to);
-        if (!found.some((e) => said(e, r.condition)))
-          add("missing-condition", r.from, r.to, r.condition);
+        if (!found.some((e) => said(e, r))) add("missing-condition", r.from, r.to, r.condition);
         accept(source, target, r.type);
       }
       continue;
@@ -150,8 +160,7 @@ export function checkImsModel(args: {
     accept(vertex, target, r.type);
     checkType(vertex, r.from, activity);
     if (found[0].hideArrow) add("hidden-arrow", r.from, activity);
-    if (!found.some((e) => said(e, r.condition)))
-      add("missing-condition", r.from, activity, r.condition);
+    if (!found.some((e) => said(e, r))) add("missing-condition", r.from, activity, r.condition);
     const a = byId.get(target);
     const v = byId.get(vertex);
     const above = (v?.y ?? 0) + (v?.height ?? 0) <= (a?.y ?? 0);
@@ -162,11 +171,17 @@ export function checkImsModel(args: {
   const nodeOf = (symbol: string) => Object.keys(symbols).find((node) => symbols[node] === symbol);
   for (const v of vertices) {
     const node = nodeOf(refId(v.symbol));
+    if (!node && !used.has(v.uuid ?? ""))
+      add("unexpected-placement", v.uuid ?? "", undefined, refId(v.symbol));
     if (node && !used.has(v.uuid ?? "")) add("duplicate-placement", node, undefined, v.uuid);
   }
   for (const e of edges) {
     const from = refId(e.fromVertex);
     const to = refId(e.toVertex);
+    if (!nodeOf(symbolOf(from)) || !nodeOf(symbolOf(to))) {
+      add("unexpected-relation", from, to, e.uuid);
+      continue;
+    }
     if (!used.has(from) || !used.has(to)) continue;
     if (!expected.has(`${from}>${to}>${lightNormType(e.edgeType)}`))
       add("unexpected-relation", nodeOf(symbolOf(from)) ?? from, nodeOf(symbolOf(to)), e.edgeType);

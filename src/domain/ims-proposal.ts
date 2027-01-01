@@ -36,6 +36,7 @@ const activity = z.strictObject({
   ...named,
   /** How the work is done: steps, conditions and requirements that the overview does not show. */
   description: text.optional(),
+  descriptions: titles.optional(),
   /** With several inputs: whether every one is needed or any one is enough. */
   inputMode: z.enum(["all", "any"]).optional(),
 });
@@ -45,6 +46,7 @@ const relation = z.strictObject({
   to: id,
   type: z.enum(["FLOW", "RACI_RESPONSIBLE", "IS_USED_BY", "CONTROLS"]),
   condition: text.optional(),
+  conditions: titles.optional(),
   interpretation: text.optional(),
   evidence: z.array(id),
 });
